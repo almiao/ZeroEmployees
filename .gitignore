@@ -1,5 +1,6 @@
 # Byte-compiled / optimized / DLL files
 node_modules/
+.playwright-cli/
 
 __pycache__/
 *.py[codz]
