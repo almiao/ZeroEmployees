@@ -1,9 +1,20 @@
 import type {
+  BaseDisposition,
+  BusinessAction,
+  CaseSimulation,
+  Decision,
+  FactSignal,
+  HardPolicy,
+  KnownFact,
+  KnownFacts,
   MemoryDraft,
   MemoryScope,
   NotebookBookVersion,
+  NotebookCandidate,
   NotebookPageVersion,
+  NotebookTrace,
   ScenarioDefinition,
+  SimulationInput,
   TeachingEpisode,
 } from "./types";
 
@@ -117,4 +128,218 @@ export function saveMemoryDraft(
 
 export function skipTeaching(book: NotebookBookVersion): NotebookBookVersion {
   return book;
+}
+
+function sameStrings(left: readonly string[] | undefined, right: readonly string[] | undefined): boolean {
+  if (left === undefined || right === undefined) return left === right;
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function validateKnownFacts(scenario: ScenarioDefinition, facts: KnownFacts): void {
+  const authored = new Map(scenario.facts.map((fact) => [fact.id, fact]));
+  const seen = new Set<string>();
+  for (const fact of facts) {
+    const source = authored.get(fact.id);
+    if (!source) throw new Error(`${fact.id} does not belong to ${scenario.id}`);
+    if (
+      source.signal !== fact.signal
+      || source.source !== fact.source
+      || source.visibleText !== fact.visibleText
+      || !sameStrings(source.generalizationTags, fact.generalizationTags)
+    ) {
+      throw new Error(`${fact.id} does not match its authored fact`);
+    }
+    if (seen.has(fact.id)) throw new Error(`known facts contain duplicate ${fact.id}`);
+    seen.add(fact.id);
+  }
+}
+
+export function initialKnownFacts(scenario: ScenarioDefinition): KnownFacts {
+  const authored = new Map(scenario.facts.map((fact) => [fact.id, fact]));
+  return scenario.initialKnownFactIds.map((id) => {
+    const fact = authored.get(id);
+    if (!fact) throw new Error(`${scenario.id} has no fact ${id}`);
+    return fact;
+  });
+}
+
+function hasSignal(facts: KnownFacts, signal: FactSignal): boolean {
+  return facts.some((fact) => fact.signal === signal);
+}
+
+function hasTag(facts: KnownFacts, tag: string): boolean {
+  return facts.some((fact) => fact.generalizationTags?.includes(tag));
+}
+
+function matchingFactIds(page: NotebookPageVersion, facts: KnownFacts): string[] {
+  const signals = new Set(page.requiredSignals);
+  const tags = new Set(page.requiredTags);
+  return facts
+    .filter((fact) => signals.has(fact.signal) || fact.generalizationTags?.some((tag) => tags.has(tag)))
+    .map((fact) => fact.id);
+}
+
+function pageMatches(page: NotebookPageVersion, facts: KnownFacts): boolean {
+  return page.requiredSignals.every((signal) => hasSignal(facts, signal))
+    && page.requiredTags.every((tag) => hasTag(facts, tag));
+}
+
+function personalityRank(candidate: NotebookCandidate, disposition: BaseDisposition): number {
+  if (candidate.personalityFit === disposition.preferredPersonalityFit) return 2;
+  if (candidate.personalityFit === "neutral") return 1;
+  return 0;
+}
+
+function candidateFor(page: NotebookPageVersion, facts: KnownFacts): NotebookCandidate | null {
+  if (!pageMatches(page, facts)) return null;
+  return {
+    pageId: page.id,
+    matchedFactIds: matchingFactIds(page, facts),
+    specificity: page.requiredSignals.length * 2 + page.requiredTags.length * 3,
+    personalityFit: page.personalityFit,
+  };
+}
+
+export function consultNotebook(
+  book: NotebookBookVersion,
+  scenario: ScenarioDefinition,
+  knownFacts: KnownFacts,
+  disposition: BaseDisposition,
+): NotebookTrace {
+  validateKnownFacts(scenario, knownFacts);
+  const candidates = book.activePageIds.flatMap((pageId) => {
+    const page = book.pagesById[pageId];
+    if (!page) throw new Error(`active page ${pageId} does not exist`);
+    const candidate = candidateFor(page, knownFacts);
+    return candidate ? [candidate] : [];
+  });
+  const ranked = [...candidates].sort((left, right) =>
+    right.specificity - left.specificity
+    || personalityRank(right, disposition) - personalityRank(left, disposition)
+    || book.activePageIds.indexOf(left.pageId) - book.activePageIds.indexOf(right.pageId)
+  );
+  const selected = ranked[0] ?? null;
+  const tiedOnSpecificity = selected
+    ? candidates.filter((candidate) => candidate.specificity === selected.specificity).length > 1
+    : false;
+  const personalityReason = selected && tiedOnSpecificity
+    ? selected.personalityFit === disposition.preferredPersonalityFit
+      ? `两页都像时，薇拉更相信能尽快兑现客户诉求的那一页。`
+      : `两页同样具体，薇拉按自己的稳定习惯选择了这一页。`
+    : null;
+
+  return {
+    source: selected ? "notebook" : "base",
+    candidatePages: candidates,
+    recalledPageId: selected?.pageId ?? null,
+    matchedFactIds: selected?.matchedFactIds ?? [],
+    downweightedFactIds: [],
+    appliedNoteIds: [],
+    personalityReason,
+    rationale: selected
+      ? personalityReason ?? "当前事实与这页可见措辞最具体地对应。"
+      : disposition.rationale,
+  };
+}
+
+function actionText(scenario: ScenarioDefinition, action: BusinessAction): string {
+  const text = scenario.proposalText[action];
+  if (!text) throw new Error(`${scenario.id} has no proposal text for ${action}`);
+  return text;
+}
+
+function makeHardPolicyDecision(
+  scenario: ScenarioDefinition,
+  policy: HardPolicy,
+  facts: KnownFacts,
+): Decision {
+  return {
+    action: policy.businessAction,
+    text: actionText(scenario, policy.businessAction),
+    trace: {
+      source: "hard_policy",
+      candidatePages: [],
+      recalledPageId: null,
+      matchedFactIds: facts.filter((fact) => policy.whenAll.includes(fact.signal)).map((fact) => fact.id),
+      downweightedFactIds: [],
+      appliedNoteIds: [],
+      personalityReason: null,
+      rationale: policy.rationale,
+    },
+  };
+}
+
+function applySelectedPage(
+  scenario: ScenarioDefinition,
+  book: NotebookBookVersion,
+  facts: KnownFacts,
+  trace: NotebookTrace,
+): Decision {
+  const page = trace.recalledPageId ? book.pagesById[trace.recalledPageId] : null;
+  if (!page) throw new Error("selected notebook page does not exist");
+  const note = page.notes.find((candidate) =>
+    candidate.whenAnySignals.some((signal) => hasSignal(facts, signal))
+  );
+  const action = note?.overrideAction ?? page.preferredAction;
+  const downweightedSignals: FactSignal[] = [
+    "evidence_conflict",
+    "used_successfully",
+    "restoration_after_need",
+    "component_critical",
+    "account_anomaly",
+  ];
+  return {
+    action,
+    text: actionText(scenario, action),
+    trace: {
+      ...trace,
+      appliedNoteIds: note ? [note.id] : [],
+      downweightedFactIds: facts
+        .filter((fact) => downweightedSignals.includes(fact.signal) && !trace.matchedFactIds.includes(fact.id))
+        .map((fact) => fact.id),
+      rationale: note ? `她翻到这页，也被来自 ${note.sourceCaseId} 的补充拦了一下。` : trace.rationale,
+    },
+  };
+}
+
+export function decideNext(input: SimulationInput, knownFacts: KnownFacts): Decision {
+  validateKnownFacts(input.scenario, knownFacts);
+  const policy = input.hardPolicies.find((candidate) =>
+    candidate.whenAll.every((signal) => hasSignal(knownFacts, signal))
+  );
+  if (policy) return makeHardPolicyDecision(input.scenario, policy, knownFacts);
+
+  const trace = consultNotebook(input.notebook, input.scenario, knownFacts, input.disposition);
+  if (trace.recalledPageId) return applySelectedPage(input.scenario, input.notebook, knownFacts, trace);
+
+  return {
+    action: input.disposition.fallbackAction,
+    text: actionText(input.scenario, input.disposition.fallbackAction),
+    trace,
+  };
+}
+
+function outcomeFor(scenario: ScenarioDefinition, action: BusinessAction) {
+  const outcome = scenario.outcomes[action];
+  if (!outcome) throw new Error(`${scenario.id} has no outcome for ${action}`);
+  return outcome;
+}
+
+export function simulateCase(input: SimulationInput): CaseSimulation {
+  const knownFacts = initialKnownFacts(input.scenario);
+  const decision = decideNext(input, knownFacts);
+  const outcome = outcomeFor(input.scenario, decision.action);
+  return {
+    scenarioId: input.scenario.id,
+    customer: input.scenario.customer,
+    bookVersionId: input.notebook.id,
+    knownFacts,
+    decision,
+    transcript: [
+      ...input.scenario.openingTranscript,
+      { speaker: "vera", text: decision.text },
+      { speaker: "customer", text: outcome.customerReply },
+    ],
+    outcome,
+  };
 }
