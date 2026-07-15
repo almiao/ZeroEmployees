@@ -1,4 +1,5 @@
 import type {
+  AppendPageNoteInput,
   BaseDisposition,
   BusinessAction,
   CaseSimulation,
@@ -9,6 +10,8 @@ import type {
   KnownFacts,
   MemoryDraft,
   MemoryScope,
+  MergeProposal,
+  MergeProposalInput,
   NotebookBookVersion,
   NotebookCandidate,
   NotebookPageVersion,
@@ -342,4 +345,173 @@ export function simulateCase(input: SimulationInput): CaseSimulation {
     ],
     outcome,
   };
+}
+
+function unique(values: readonly string[]): string[] {
+  return [...new Set(values)];
+}
+
+function requireActivePage(book: NotebookBookVersion, pageId: string): NotebookPageVersion {
+  if (!book.activePageIds.includes(pageId)) throw new Error(`${pageId} is not an active page`);
+  const page = book.pagesById[pageId];
+  if (!page) throw new Error(`active page ${pageId} does not exist`);
+  return page;
+}
+
+function runRecallsBoth(run: CaseSimulation, sourcePageIds: readonly [string, string]): boolean {
+  const candidates = new Set(run.decision.trace.candidatePages.map((candidate) => candidate.pageId));
+  return sourcePageIds.every((pageId) => candidates.has(pageId));
+}
+
+export function proposeMerge(
+  book: NotebookBookVersion,
+  input: MergeProposalInput,
+): MergeProposal {
+  const [leftId, rightId] = input.sourcePageIds;
+  if (leftId === rightId) throw new Error("merge needs two different pages");
+  requireActivePage(book, leftId);
+  requireActivePage(book, rightId);
+  if (input.sharedSuccessCaseId === input.conflictCaseId) {
+    throw new Error("merge must cite a costly conflict distinct from the shared success");
+  }
+  const shared = input.observedRuns.find((run) => run.scenarioId === input.sharedSuccessCaseId);
+  if (
+    !shared
+    || !runRecallsBoth(shared, input.sourcePageIds)
+    || !shared.outcome.consequences.factsResolved
+    || shared.outcome.consequences.followupWork > 0
+  ) {
+    throw new Error("merge must cite a shared successful use of both pages");
+  }
+  const conflict = input.observedRuns.find((run) => run.scenarioId === input.conflictCaseId);
+  if (
+    !conflict
+    || !runRecallsBoth(conflict, input.sourcePageIds)
+    || (
+      conflict.outcome.consequences.factsResolved
+      && conflict.outcome.consequences.followupWork === 0
+    )
+  ) {
+    throw new Error("merge must cite a costly conflict");
+  }
+  if (input.draft.options.length === 0) throw new Error("merge draft has no scope options");
+
+  return {
+    sourcePageIds: [leftId, rightId],
+    sharedSuccessCaseId: input.sharedSuccessCaseId,
+    conflictCaseId: input.conflictCaseId,
+    draft: input.draft,
+  };
+}
+
+export function acceptMerge(
+  book: NotebookBookVersion,
+  proposal: MergeProposal,
+  scope: MemoryScope,
+  pageId: string,
+  bookId: string,
+  teachingWindowId: string,
+): NotebookBookVersion {
+  requireText(pageId, "page id");
+  requireText(bookId, "book id");
+  assertTeachingWindowAvailable(book, teachingWindowId);
+  if (book.pagesById[pageId]) throw new Error(`page ${pageId} already exists`);
+  const sourcePages = proposal.sourcePageIds.map((sourcePageId) => requireActivePage(book, sourcePageId));
+  const option = proposal.draft.options.find((candidate) => candidate.scope === scope);
+  if (!option) throw new Error(`merge draft does not offer scope ${scope}`);
+  const merged: NotebookPageVersion = {
+    id: pageId,
+    familyId: proposal.draft.familyId,
+    parentPageIds: [...proposal.sourcePageIds],
+    sourceCaseIds: unique(sourcePages.flatMap((page) => page.sourceCaseIds)),
+    sourceFactIds: unique(sourcePages.flatMap((page) => page.sourceFactIds)),
+    sentence: `${proposal.draft.before}${option.phrase}${proposal.draft.after}`,
+    scope,
+    selectedPhrase: option.phrase,
+    requiredSignals: [...option.requiredSignals],
+    requiredTags: [...option.requiredTags],
+    preferredAction: option.preferredAction,
+    notes: proposal.draft.initialNotes.map((note) => ({
+      ...note,
+      sourceFactIds: [...note.sourceFactIds],
+      whenAnySignals: [...note.whenAnySignals],
+    })),
+    personalityFit: option.personalityFit,
+  };
+  const sourceSet = new Set(proposal.sourcePageIds);
+  return {
+    id: bookId,
+    parentId: book.id,
+    activePageIds: [...book.activePageIds.filter((activeId) => !sourceSet.has(activeId)), pageId],
+    pagesById: { ...book.pagesById, [pageId]: merged },
+    lastTeachingWindowId: teachingWindowId,
+  };
+}
+
+export function appendPageNote(
+  book: NotebookBookVersion,
+  input: AppendPageNoteInput,
+): NotebookBookVersion {
+  assertTeachingWindowAvailable(book, input.teachingWindowId);
+  const page = requireActivePage(book, input.pageId);
+  requireText(input.nextPageId, "next page id");
+  requireText(input.nextBookId, "next book id");
+  requireText(input.note.id, "note id");
+  requireText(input.note.sentence, "note sentence");
+  if (book.pagesById[input.nextPageId]) throw new Error(`page ${input.nextPageId} already exists`);
+  if (page.notes.some((note) => note.id === input.note.id)) {
+    throw new Error(`page ${page.id} already contains note ${input.note.id}`);
+  }
+  if (input.note.sourceFactIds.length === 0) throw new Error("page note must cite at least one fact");
+  if (input.note.whenAnySignals.length === 0) throw new Error("page note must have a visible guard meaning");
+  const nextPage: NotebookPageVersion = {
+    ...page,
+    id: input.nextPageId,
+    parentPageIds: [page.id],
+    sourceCaseIds: [...page.sourceCaseIds],
+    sourceFactIds: [...page.sourceFactIds],
+    requiredSignals: [...page.requiredSignals],
+    requiredTags: [...page.requiredTags],
+    notes: [
+      ...page.notes,
+      {
+        ...input.note,
+        sourceFactIds: [...input.note.sourceFactIds],
+        whenAnySignals: [...input.note.whenAnySignals],
+      },
+    ],
+  };
+  return {
+    id: input.nextBookId,
+    parentId: book.id,
+    activePageIds: book.activePageIds.map((pageId) => pageId === page.id ? nextPage.id : pageId),
+    pagesById: { ...book.pagesById, [nextPage.id]: nextPage },
+    lastTeachingWindowId: input.teachingWindowId,
+  };
+}
+
+export function strikePage(
+  book: NotebookBookVersion,
+  pageId: string,
+  nextBookId: string,
+  teachingWindowId: string,
+): NotebookBookVersion {
+  assertTeachingWindowAvailable(book, teachingWindowId);
+  requireActivePage(book, pageId);
+  requireText(nextBookId, "next book id");
+  return {
+    id: nextBookId,
+    parentId: book.id,
+    activePageIds: book.activePageIds.filter((activeId) => activeId !== pageId),
+    pagesById: book.pagesById,
+    lastTeachingWindowId: teachingWindowId,
+  };
+}
+
+export function rollbackBook(
+  current: NotebookBookVersion,
+  previous: NotebookBookVersion,
+): NotebookBookVersion {
+  if (current.parentId !== previous.id) throw new Error(`${previous.id} is not the direct parent of ${current.id}`);
+  return previous;
 }

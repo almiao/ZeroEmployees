@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  acceptMerge,
+  appendPageNote,
   compileMemoryDraft,
   consultNotebook,
   createNotebookBook,
+  proposeMerge,
+  rollbackBook,
   saveMemoryDraft,
   simulateCase,
   skipTeaching,
+  strikePage,
 } from "./engine";
 import type {
   BaseDisposition,
@@ -263,5 +268,160 @@ describe("V0.3 multi-page recall", () => {
       candidatePages: [],
       recalledPageId: null,
     });
+  });
+});
+
+function observedConflictRuns(book: NotebookBookVersion) {
+  const shared = conflictScenario("shared-success");
+  const costly = conflictScenario("page-collision");
+  costly.outcomes = {
+    ...costly.outcomes,
+    dispatch_part: {
+      action: "dispatch_part",
+      customerReply: "其实没有缺，先别寄。",
+      summary: "两页都像，薇拉急着补件，留下了重复配送。",
+      consequences: { factsResolved: false, cashSpent: 18, followupWork: 2, customerGoal: "partial" },
+    },
+  };
+  return [shared, costly].map((scenario) => simulateCase({
+    scenario,
+    notebook: book,
+    disposition: DIRECT_DISPOSITION,
+    hardPolicies: [],
+  }));
+}
+
+function mergeDraft(book: NotebookBookVersion): MemoryDraft {
+  const pageA = book.pagesById["page-a"];
+  const pageB = book.pagesById["page-b"];
+  return {
+    familyId: "restore-localized-goal",
+    sourceCaseIds: [...pageA.sourceCaseIds, ...pageB.sourceCaseIds],
+    sourceFactIds: [...new Set([...pageA.sourceFactIds, ...pageB.sourceFactIds])],
+    before: "以后遇到",
+    editablePhrase: "问题集中在一件东西上",
+    after: "，先确认事实，再让客户按时恢复使用。",
+    options: [
+      {
+        scope: "bounded",
+        phrase: "确认问题集中在一件可单独处理的东西上",
+        requiredSignals: ["issue_localized"],
+        requiredTags: ["scope:small-part"],
+        preferredAction: "dispatch_part",
+        personalityFit: "direct_resolution",
+      },
+      {
+        scope: "broad",
+        phrase: "客户说问题集中在一样东西上",
+        requiredSignals: ["issue_localized"],
+        requiredTags: [],
+        preferredAction: "dispatch_part",
+        personalityFit: "direct_resolution",
+      },
+    ],
+    initialNotes: [{
+      id: "merged-check-evidence",
+      sourceCaseId: "page-collision",
+      sourceFactIds: ["conflict-evidence"],
+      sentence: "但记录互相对不上时，先停下来确认。",
+      whenAnySignals: ["evidence_conflict", "used_successfully"],
+      overrideAction: "hold_and_verify",
+    }],
+  };
+}
+
+describe("V0.3 player-initiated merge", () => {
+  it("requires two active pages and observed shared benefit plus conflict cost", () => {
+    const book = bookWithTwoMatchingPages();
+    const runs = observedConflictRuns(book);
+
+    expect(() => proposeMerge(book, {
+      sourcePageIds: ["page-a", "missing-page"],
+      sharedSuccessCaseId: "shared-success",
+      conflictCaseId: "page-collision",
+      observedRuns: runs,
+      draft: mergeDraft(book),
+    })).toThrow("missing-page is not an active page");
+
+    expect(() => proposeMerge(book, {
+      sourcePageIds: ["page-a", "page-b"],
+      sharedSuccessCaseId: "shared-success",
+      conflictCaseId: "shared-success",
+      observedRuns: runs,
+      draft: mergeDraft(book),
+    })).toThrow("must cite a costly conflict");
+  });
+
+  it("creates a dual-parent page and keeps both source pages immutable", () => {
+    const book = bookWithTwoMatchingPages();
+    const proposal = proposeMerge(book, {
+      sourcePageIds: ["page-a", "page-b"],
+      sharedSuccessCaseId: "shared-success",
+      conflictCaseId: "page-collision",
+      observedRuns: observedConflictRuns(book),
+      draft: mergeDraft(book),
+    });
+    const merged = acceptMerge(book, proposal, "bounded", "page-c", "book-3", "review-two");
+
+    expect(merged.activePageIds).toEqual(["page-c"]);
+    expect(merged.pagesById["page-c"]).toMatchObject({
+      parentPageIds: ["page-a", "page-b"],
+      sourceCaseIds: [SOURCE.id],
+    });
+    expect(merged.pagesById["page-a"]).toBe(book.pagesById["page-a"]);
+    expect(merged.pagesById["page-b"]).toBe(book.pagesById["page-b"]);
+    expect(merged.lastTeachingWindowId).toBe("review-two");
+  });
+
+  it("makes merge mutually exclusive with another teaching action in the same window", () => {
+    const book = bookWithTwoMatchingPages();
+    const proposal = proposeMerge(book, {
+      sourcePageIds: ["page-a", "page-b"],
+      sharedSuccessCaseId: "shared-success",
+      conflictCaseId: "page-collision",
+      observedRuns: observedConflictRuns(book),
+      draft: mergeDraft(book),
+    });
+    const merged = acceptMerge(book, proposal, "bounded", "page-c", "book-3", "review-two");
+
+    expect(() => appendPageNote(merged, {
+      pageId: "page-c",
+      nextPageId: "page-c-v2",
+      nextBookId: "book-4",
+      teachingWindowId: "review-two",
+      note: {
+        id: "another-note",
+        sourceCaseId: "page-collision",
+        sourceFactIds: ["conflict-evidence"],
+        sentence: "再核一下。",
+        whenAnySignals: ["evidence_conflict"],
+        overrideAction: "hold_and_verify",
+      },
+    })).toThrow("teaching window review-two is already used");
+  });
+
+  it("supports a sourced note, striking a page, and exact book rollback as alternatives", () => {
+    const book = bookWithTwoMatchingPages();
+    const noted = appendPageNote(book, {
+      pageId: "page-a",
+      nextPageId: "page-a-v2",
+      nextBookId: "book-note",
+      teachingWindowId: "review-two",
+      note: {
+        id: "evidence-note",
+        sourceCaseId: "page-collision",
+        sourceFactIds: ["conflict-evidence"],
+        sentence: "记录冲突时先核实。",
+        whenAnySignals: ["evidence_conflict"],
+        overrideAction: "hold_and_verify",
+      },
+    });
+    const struck = strikePage(book, "page-b", "book-struck", "review-two");
+
+    expect(noted.activePageIds).toEqual(["page-a-v2", "page-b"]);
+    expect(noted.pagesById["page-a"].notes).toEqual([]);
+    expect(noted.pagesById["page-a-v2"].parentPageIds).toEqual(["page-a"]);
+    expect(struck.activePageIds).toEqual(["page-a"]);
+    expect(rollbackBook(noted, book)).toBe(book);
   });
 });
