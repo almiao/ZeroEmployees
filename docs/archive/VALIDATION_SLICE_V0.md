@@ -6,7 +6,7 @@
 
 目标版本:V0 灰盒试玩(历史规格)
 
-归档说明:本版本完成了一次内部自测后,其“静态工单 + 通用动作选择 + 历史回测”交互被判定无法有效验证“带一个会学习的数字同事”。详细结论见 `V0_FINDINGS.md`;后续 V0.2 与 V0.2.1 历史规格见 `VALIDATION_SLICE_V0_2.md`、`VALIDATION_SLICE_V0_2_1.md`,当前设计规格见 `../VALIDATION_SLICE_V0_2_2.md`。
+归档说明:本版本完成了一次内部自测后,其“静态工单 + 通用动作选择 + 历史回测”交互被判定无法有效验证“带一个会学习的数字同事”。详细结论见 `V0_FINDINGS.md`;后续 V0.2、V0.2.1 与 V0.2.2 历史规格见 `VALIDATION_SLICE_V0_2.md`、`VALIDATION_SLICE_V0_2_1.md`、`VALIDATION_SLICE_V0_2_2.md`,当前设计规格见 `../VALIDATION_SLICE_V0_3.md`。
 
 预计单次时长:18–22 分钟
 

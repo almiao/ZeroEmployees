@@ -58,7 +58,8 @@ V0.2.1 已完成本地实现、自动化测试、生产构建和内部浏览器�
 
 ## 5. 版本状态
 
-- 当前设计规格:[`../VALIDATION_SLICE_V0_2_2.md`](../VALIDATION_SLICE_V0_2_2.md)。
+- 当时转入的 V0.2.2 规格:[`VALIDATION_SLICE_V0_2_2.md`](VALIDATION_SLICE_V0_2_2.md)。
+- 当前设计规格:[`../VALIDATION_SLICE_V0_3.md`](../VALIDATION_SLICE_V0_3.md)。
 - 历史可玩快照:`src/v021`，仍标记为 V0.2.1。
 - 当前可玩实现:`src/v022`，标记为 V0.2.2。
 - V0.2.1 原规格:[`VALIDATION_SLICE_V0_2_1.md`](VALIDATION_SLICE_V0_2_1.md)。

@@ -10,7 +10,7 @@
 
 前序结论:[`V0_FINDINGS.md`](V0_FINDINGS.md)
 
-归档说明:以下“当前”均指 V0.2 实施当时。停止招募原因见 [`V0_2_FINDINGS.md`](V0_2_FINDINGS.md);当前设计规格见 [`../VALIDATION_SLICE_V0_2_2.md`](../VALIDATION_SLICE_V0_2_2.md)。
+归档说明:以下“当前”均指 V0.2 实施当时。停止招募原因见 [`V0_2_FINDINGS.md`](V0_2_FINDINGS.md);后续 V0.2.2 历史规格见 [`VALIDATION_SLICE_V0_2_2.md`](VALIDATION_SLICE_V0_2_2.md),当前设计规格见 [`../VALIDATION_SLICE_V0_3.md`](../VALIDATION_SLICE_V0_3.md)。
 
 ## 1. 这次到底验证什么
 

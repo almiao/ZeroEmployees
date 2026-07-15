@@ -6,7 +6,7 @@
 
 当前可玩基线:V0.2.2（`src/v022`）
 
-设计转向说明:[`archive/V0_2_1_TRANSITION.md`](archive/V0_2_1_TRANSITION.md)
+设计转向说明:[`V0_2_1_TRANSITION.md`](V0_2_1_TRANSITION.md)
 
 预计主体验:8–12 分钟
 
