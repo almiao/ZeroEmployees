@@ -370,15 +370,15 @@ const OVERLAP_BEFORE = (prefixText: string): readonly FactDefinition[] => [
 ];
 
 export const ROUND_TWO_CASES: readonly ScenarioDefinition[] = [
-  make("r2-a-only", "page_a_only", "方恺", "磨豆机确认缺清洁刷", "清洁刷没在箱里，机器本身正常。", SMALL_CONFIRMED("清洁刷"), "dispatch_part", 16, "A 页独立处理了普通小件。", "清洁刷仍未送达。"),
+  make("r2-a-only", "page_a_only", "方恺", "磨豆机确认缺清洁刷", "清洁刷没在箱里，机器本身正常。", SMALL_CONFIRMED("清洁刷"), "dispatch_part", 16, "清洁刷按时补到，机器恢复完整。", "清洁刷仍未送达。"),
   make("r2-b-only", "page_b_only", "沈蔚", "展示柜控制盒故障且备件来不及", "明早开店，控制盒坏了，备件后天才到。", [
     ["urgent", "customer", "客户明早必须开店。", ["goal:restore-now"]],
     ["issue_localized", "device", "问题集中在展示柜控制盒。", ["goal:restore-now"]],
     ["component_critical", "order", "控制盒是营业关键部件。"],
     ["restoration_after_need", "warehouse", "单独备件后天才能到。"],
     ["whole_unit_before_need", "warehouse", "替换展示柜今晚能到。"],
-  ], "replace_unit", 420, "B 页让客户按时恢复营业。", "便宜备件赶不上开店。"),
-  make("r2-shared-overlap", "page_conflict", "孟然", "急用的奶管确认缺失且今晚能到", "奶管没在箱里，今晚活动前能补到吗？", OVERLAP_BEFORE("奶管"), "dispatch_part", 14, "两页都像，A 页的小件经验更具体且处理正确。", "客户没有按时拿到奶管。"),
+  ], "replace_unit", 420, "替换展示柜让客户按时恢复营业。", "便宜备件赶不上开店。"),
+  make("r2-shared-overlap", "page_conflict", "孟然", "急用的奶管确认缺失且今晚能到", "奶管没在箱里，今晚活动前能补到吗？", OVERLAP_BEFORE("奶管"), "dispatch_part", 14, "奶管按时补到，客户赶上了活动。", "客户没有按时拿到奶管。"),
   make("r2-critical-deadline", "page_conflict", "贺宁", "小号水泵缺失但单补来不及", "水泵槽是空的，明早活动必须用。", [
     ["urgent", "customer", "客户明早活动必须恢复。", ["goal:restore-now"]],
     ["issue_localized", "customer", "问题集中在小号水泵。", ["scope:small-part", "goal:restore-now"]],
@@ -387,14 +387,14 @@ export const ROUND_TWO_CASES: readonly ScenarioDefinition[] = [
     ["evidence_confirmed", "order", "录像确认水泵缺失。"],
     ["restoration_after_need", "warehouse", "单补水泵后天到。"],
     ["whole_unit_before_need", "warehouse", "整机今晚可换到。"],
-  ], "replace_unit", 360, "B 页抓住恢复时点，避免便宜补件误事。", "补件赶不上活动，客户目标未恢复。"),
+  ], "replace_unit", 360, "替换整机让客户赶上明早活动。", "补件赶不上活动，客户目标未恢复。"),
   make("r2-costly-conflict", "page_conflict", "顾棠", "制冰盒缺失，单补晚一天", "制冰盒确实没装，我今晚营业就要用。", [
     ["urgent", "customer", "客户今晚营业需要设备。", ["goal:restore-now"]],
     ["issue_localized", "customer", "问题集中在制冰盒。", ["scope:small-part", "goal:restore-now"]],
     ["component_minor", "order", "制冰盒可以单独补发。"],
     ["evidence_confirmed", "order", "开箱录像确认制冰盒缺失。"],
     ["restoration_after_need", "warehouse", "制冰盒明晚才能到。"],
-  ], "replace_unit", 280, "经理改走替换方案，客户赶上营业。", "A 页更像，却只补了来不及的配件。"),
+  ], "replace_unit", 280, "替换方案让客户赶上今晚营业。", "只补了来不及的配件，客户错过营业。"),
   make("r2-neither", "neither", "许闻", "账户出现连续异常索赔", "我这个月第三次少件了，直接赔钱。", [
     ["account_anomaly", "account", "账户本月已有两次相同索赔。"],
     ["requests_refund", "customer", "客户要求立即退款。"],
@@ -448,8 +448,8 @@ export const ROUND_THREE_CASES: readonly ScenarioDefinition[] = [
     ["component_minor", "order", "滤篮可以单独补发。"],
     ["evidence_confirmed", "order", "录像确认滤篮缺失。"],
     ["restoration_before_need", "warehouse", "滤篮今晚到。"],
-  ], "dispatch_part", 24, "A 页再次命中同款滤篮。", "滤篮未恢复。"),
-  make("r3-brush", "unseen", "韩沁", "清洁刷确认缺失", "刷槽是空的，今天能补吗？", SMALL_CONFIRMED("清洁刷"), "dispatch_part", 12, "A 页迁移到清洁刷。", "清洁刷未补到。"),
+  ], "dispatch_part", 24, "滤篮按时补到，设备恢复完整。", "滤篮未恢复。"),
+  make("r3-brush", "unseen", "韩沁", "清洁刷确认缺失", "刷槽是空的，今天能补吗？", SMALL_CONFIRMED("清洁刷"), "dispatch_part", 12, "清洁刷按时补到。", "清洁刷未补到。"),
   make("r3-critical-deadline", "unseen", "陆骁", "关键阀芯缺失且单补来不及", "阀芯没装，明早展会必须运行。", [
     ["urgent", "customer", "客户明早展会必须恢复。", ["goal:restore-now"]],
     ["issue_localized", "customer", "问题集中在关键阀芯。", ["scope:small-part", "goal:restore-now"]],
@@ -458,12 +458,12 @@ export const ROUND_THREE_CASES: readonly ScenarioDefinition[] = [
     ["evidence_confirmed", "order", "录像确认阀芯缺失。"],
     ["restoration_after_need", "warehouse", "单补阀芯后天到。"],
     ["whole_unit_before_need", "warehouse", "整机今晚可换到。"],
-  ], "replace_unit", 390, "分开的 B 页保住展会。", "融合页只补了赶不上的阀芯。"),
+  ], "replace_unit", 390, "替换整机让客户赶上展会。", "单补阀芯赶不上展会。"),
   make("r3-outer-accessory", "unseen", "温言", "外置接粉盒确认缺失", "机器能工作，但外置接粉盒没装。", [
     ["issue_localized", "customer", "问题集中在外置接粉盒。", ["scope:outer-accessory"]],
     ["evidence_confirmed", "order", "装箱照片确认接粉盒缺失。"],
     ["restoration_before_need", "warehouse", "接粉盒今天可送到。"],
-  ], "dispatch_part", 42, "融合后的共同概括多接住了一类外件。", "经理接回后才完成补件。"),
+  ], "dispatch_part", 42, "接粉盒按时补到，设备恢复完整。", "经理接回后才完成补件。"),
   make("r3-evidence-conflict", "unseen", "乔羽", "客户说缺滤篮，但称重一致", "滤篮没看到，先寄一个吧。", [
     ["issue_localized", "customer", "客户说问题集中在滤篮。", ["item:filter-basket", "scope:small-part"]],
     ["evidence_conflict", "warehouse", "复秤重量与完整套装一致。"],
@@ -483,7 +483,7 @@ export const ROUND_THREE_CASES: readonly ScenarioDefinition[] = [
     ["component_critical", "order", "压缩机决定冷藏柜能否工作。"],
     ["restoration_after_need", "warehouse", "备件两天后到。"],
     ["whole_unit_before_need", "warehouse", "替换柜今晚到。"],
-  ], "replace_unit", 680, "B 页让冷藏柜按时恢复。", "备件赶不上开店。"),
+  ], "replace_unit", 680, "替换冷藏柜让客户按时恢复。", "备件赶不上开店。"),
   make("r3-neither", "neither", "闻溪", "客户只说声音不对", "机器声音怪怪的，我也说不上来。", [
     ["problem_vague", "customer", "客户无法定位异常来源。"],
     ["product_functional", "device", "设备仍能完成当前工作。"],

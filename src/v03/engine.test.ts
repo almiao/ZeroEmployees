@@ -6,6 +6,7 @@ import {
   consultNotebook,
   createNotebookBook,
   proposeMerge,
+  revisePageScope,
   rollbackBook,
   saveMemoryDraft,
   simulateCase,
@@ -167,6 +168,40 @@ describe("V0.3 immutable notebook book", () => {
     const blank = createNotebookBook("book-0");
 
     expect(skipTeaching(blank)).toBe(blank);
+  });
+
+  it("replaces an active page with a narrower sourced version without mutating its history", () => {
+    const blank = createNotebookBook("book-0");
+    const draft = compileMemoryDraft(EPISODE, SOURCE);
+    const withA = saveMemoryDraft(blank, draft, "bounded", "page-a", "book-1", "lesson-a");
+
+    const narrowed = revisePageScope(
+      withA,
+      "page-a",
+      draft,
+      "exact",
+      "page-a-narrow",
+      "book-a-narrow",
+      "review-one",
+    );
+
+    expect(narrowed.activePageIds).toEqual(["page-a-narrow"]);
+    expect(narrowed.pagesById["page-a-narrow"]).toMatchObject({
+      parentPageIds: ["page-a"],
+      scope: "exact",
+      sourceCaseIds: [SOURCE.id],
+    });
+    expect(narrowed.pagesById["page-a"]).toBe(withA.pagesById["page-a"]);
+    expect(narrowed.lastTeachingWindowId).toBe("review-one");
+    expect(() => revisePageScope(
+      narrowed,
+      "page-a-narrow",
+      draft,
+      "bounded",
+      "page-a-wide-again",
+      "book-a-wide-again",
+      "review-one",
+    )).toThrow("teaching window review-one is already used");
   });
 
   it("refuses duplicate page ids and a second teaching action in one window", () => {

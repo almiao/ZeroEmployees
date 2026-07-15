@@ -501,6 +501,54 @@ export function appendPageNote(
   };
 }
 
+export function revisePageScope(
+  book: NotebookBookVersion,
+  pageId: string,
+  draft: MemoryDraft,
+  scope: MemoryScope,
+  nextPageId: string,
+  nextBookId: string,
+  teachingWindowId: string,
+): NotebookBookVersion {
+  assertTeachingWindowAvailable(book, teachingWindowId);
+  const page = requireActivePage(book, pageId);
+  requireText(nextPageId, "next page id");
+  requireText(nextBookId, "next book id");
+  if (book.pagesById[nextPageId]) throw new Error(`page ${nextPageId} already exists`);
+  if (draft.familyId !== page.familyId) throw new Error("revised page must keep its source family");
+  const option = draft.options.find((candidate) => candidate.scope === scope);
+  if (!option) throw new Error(`draft does not offer scope ${scope}`);
+
+  const nextPage: NotebookPageVersion = {
+    ...page,
+    id: nextPageId,
+    parentPageIds: [page.id],
+    sourceCaseIds: unique([...page.sourceCaseIds, ...draft.sourceCaseIds]),
+    sourceFactIds: unique([...page.sourceFactIds, ...draft.sourceFactIds]),
+    sentence: `${draft.before}${option.phrase}${draft.after}`,
+    scope,
+    selectedPhrase: option.phrase,
+    requiredSignals: [...option.requiredSignals],
+    requiredTags: [...option.requiredTags],
+    supportingSignals: [...(option.supportingSignals ?? [])],
+    preferredAction: option.preferredAction,
+    notes: page.notes.map((note) => ({
+      ...note,
+      sourceFactIds: [...note.sourceFactIds],
+      whenAnySignals: [...note.whenAnySignals],
+    })),
+    personalityFit: option.personalityFit,
+  };
+
+  return {
+    id: nextBookId,
+    parentId: book.id,
+    activePageIds: book.activePageIds.map((activeId) => activeId === page.id ? nextPage.id : activeId),
+    pagesById: { ...book.pagesById, [nextPage.id]: nextPage },
+    lastTeachingWindowId: teachingWindowId,
+  };
+}
+
 export function strikePage(
   book: NotebookBookVersion,
   pageId: string,

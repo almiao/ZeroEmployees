@@ -93,6 +93,16 @@ describe("V0.3 authored round structure", () => {
     }
   });
 
+  it("keeps outcome summaries inside the customer world instead of naming authored branches", () => {
+    const forbiddenAuthorLanguage = /(?:A|B|C) 页|两页|融合页|更具体且处理正确|更像/;
+
+    for (const scenario of V03_ALL_CASES) {
+      for (const outcome of Object.values(scenario.outcomes)) {
+        expect(outcome?.summary).not.toMatch(forbiddenAuthorLanguage);
+      }
+    }
+  });
+
   it("lets current facts make different pages win without consulting scenario ids", () => {
     const book = separateBook();
     const shared = ROUND_TWO_CASES.find((scenario) => scenario.id === "r2-shared-overlap")!;
