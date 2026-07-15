@@ -76,6 +76,7 @@ export function compileMemoryDraft(
       ...option,
       requiredSignals: [...option.requiredSignals],
       requiredTags: [...option.requiredTags],
+      supportingSignals: [...(option.supportingSignals ?? [])],
     })),
     initialNotes: (source.initialNotes ?? []).map((note) => ({
       ...note,
@@ -111,6 +112,7 @@ export function saveMemoryDraft(
     selectedPhrase: option.phrase,
     requiredSignals: [...option.requiredSignals],
     requiredTags: [...option.requiredTags],
+    supportingSignals: [...(option.supportingSignals ?? [])],
     preferredAction: option.preferredAction,
     notes: draft.initialNotes.map((note) => ({
       ...note,
@@ -176,9 +178,14 @@ function hasTag(facts: KnownFacts, tag: string): boolean {
 
 function matchingFactIds(page: NotebookPageVersion, facts: KnownFacts): string[] {
   const signals = new Set(page.requiredSignals);
+  const supportingSignals = new Set(page.supportingSignals);
   const tags = new Set(page.requiredTags);
   return facts
-    .filter((fact) => signals.has(fact.signal) || fact.generalizationTags?.some((tag) => tags.has(tag)))
+    .filter((fact) =>
+      signals.has(fact.signal)
+      || supportingSignals.has(fact.signal)
+      || fact.generalizationTags?.some((tag) => tags.has(tag))
+    )
     .map((fact) => fact.id);
 }
 
@@ -198,7 +205,9 @@ function candidateFor(page: NotebookPageVersion, facts: KnownFacts): NotebookCan
   return {
     pageId: page.id,
     matchedFactIds: matchingFactIds(page, facts),
-    specificity: page.requiredSignals.length * 2 + page.requiredTags.length * 3,
+    specificity: page.requiredSignals.length * 2
+      + page.requiredTags.length * 3
+      + page.supportingSignals.filter((signal) => hasSignal(facts, signal)).length,
     personalityFit: page.personalityFit,
   };
 }
@@ -430,6 +439,7 @@ export function acceptMerge(
     selectedPhrase: option.phrase,
     requiredSignals: [...option.requiredSignals],
     requiredTags: [...option.requiredTags],
+    supportingSignals: [...(option.supportingSignals ?? [])],
     preferredAction: option.preferredAction,
     notes: proposal.draft.initialNotes.map((note) => ({
       ...note,
@@ -472,6 +482,7 @@ export function appendPageNote(
     sourceFactIds: [...page.sourceFactIds],
     requiredSignals: [...page.requiredSignals],
     requiredTags: [...page.requiredTags],
+    supportingSignals: [...page.supportingSignals],
     notes: [
       ...page.notes,
       {

@@ -76,6 +76,7 @@ export interface MemoryScopeOption {
   phrase: string;
   requiredSignals: readonly FactSignal[];
   requiredTags: readonly string[];
+  supportingSignals?: readonly FactSignal[];
   preferredAction: BusinessAction;
   personalityFit: PersonalityFit;
 }
@@ -143,6 +144,7 @@ export interface NotebookPageVersion {
   selectedPhrase: string;
   requiredSignals: readonly FactSignal[];
   requiredTags: readonly string[];
+  supportingSignals: readonly FactSignal[];
   preferredAction: BusinessAction;
   notes: readonly PageNote[];
   personalityFit: PersonalityFit;
