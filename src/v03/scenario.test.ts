@@ -21,7 +21,23 @@ import {
   V03_ALL_CASES,
   V03_TEACHING_CASES,
 } from "./scenario";
-import type { NotebookBookVersion, ScenarioDefinition } from "./types";
+import type { MemoryScope, NotebookBookVersion, ScenarioDefinition } from "./types";
+
+function bookWithPage(
+  scenario: ScenarioDefinition,
+  episode: typeof TEACHING_EPISODE_A,
+  scope: MemoryScope,
+  pageId: string,
+): NotebookBookVersion {
+  return saveMemoryDraft(
+    createNotebookBook("book-0"),
+    compileMemoryDraft(episode, scenario),
+    scope,
+    pageId,
+    `book-${pageId}-${scope}`,
+    `lesson-${pageId}-${scope}`,
+  );
+}
 
 function separateBook(): NotebookBookVersion {
   const blank = createNotebookBook("book-0");
@@ -88,7 +104,11 @@ describe("V0.3 authored round structure", () => {
       expect(scenario.initialKnownFactIds.every((id) => factIds.has(id))).toBe(true);
       expect(scenario.facts.every((fact) => fact.visibleText.trim().length > 0)).toBe(true);
       for (const action of Object.keys(scenario.proposalText)) {
-        expect(scenario.outcomes[action as keyof typeof scenario.outcomes]).toBeDefined();
+        const authoredOutcome = scenario.outcomes[action as keyof typeof scenario.outcomes];
+        expect(authoredOutcome).toBeDefined();
+        expect(authoredOutcome?.revealedFactIds.every((id) => factIds.has(id))).toBe(true);
+        expect(authoredOutcome?.revealedFactIds.some((id) => scenario.initialKnownFactIds.includes(id))).toBe(false);
+        expect(new Set(authoredOutcome?.revealedFactIds).size).toBe(authoredOutcome?.revealedFactIds.length);
       }
     }
   });
@@ -101,6 +121,50 @@ describe("V0.3 authored round structure", () => {
         expect(outcome?.summary).not.toMatch(forbiddenAuthorLanguage);
       }
     }
+  });
+
+  it("reveals an authored counter-fact only after Vera acts", () => {
+    const broadA = bookWithPage(TEACHING_A, TEACHING_EPISODE_A, "broad", "page-a");
+    const accident = ROUND_ONE_CASES.find((scenario) => scenario.id === "r1-phantom")!;
+    const result = run(broadA, accident);
+
+    expect(result.knownFacts.map((fact) => fact.signal)).not.toContain("used_successfully");
+    expect(result.decision.action).toBe("dispatch_part");
+    expect(result.revealedFacts.map((fact) => fact.signal)).toEqual([
+      "evidence_conflict",
+      "used_successfully",
+    ]);
+    expect(result.outcome.revealedFactIds).toEqual(result.revealedFacts.map((fact) => fact.id));
+  });
+
+  it("makes A exact, bounded, broad, and skipped histories visibly different in round one", () => {
+    const histories = [
+      createNotebookBook("book-blank"),
+      bookWithPage(TEACHING_A, TEACHING_EPISODE_A, "exact", "page-a-exact"),
+      bookWithPage(TEACHING_A, TEACHING_EPISODE_A, "bounded", "page-a-bounded"),
+      bookWithPage(TEACHING_A, TEACHING_EPISODE_A, "broad", "page-a-broad"),
+    ];
+    const signatures = histories.map((book) => ROUND_ONE_CASES.map((scenario) => {
+      const result = run(book, scenario);
+      return `${result.decision.trace.recalledPageId ? "page" : "none"}:${result.decision.action}`;
+    }).join("|"));
+
+    expect(new Set(signatures).size).toBe(histories.length);
+  });
+
+  it("makes B exact, bounded, broad, and skipped histories visibly different in round two", () => {
+    const histories = [
+      createNotebookBook("book-blank"),
+      bookWithPage(TEACHING_B, TEACHING_EPISODE_B, "exact", "page-b-exact"),
+      bookWithPage(TEACHING_B, TEACHING_EPISODE_B, "bounded", "page-b-bounded"),
+      bookWithPage(TEACHING_B, TEACHING_EPISODE_B, "broad", "page-b-broad"),
+    ];
+    const signatures = histories.map((book) => ROUND_TWO_CASES.map((scenario) => {
+      const result = run(book, scenario);
+      return `${result.decision.trace.recalledPageId ? "page" : "none"}:${result.decision.action}`;
+    }).join("|"));
+
+    expect(new Set(signatures).size).toBe(histories.length);
   });
 
   it("lets current facts make different pages win without consulting scenario ids", () => {

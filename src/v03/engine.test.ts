@@ -53,6 +53,7 @@ const SOURCE: ScenarioDefinition = {
       customerReply: "可以。",
       summary: "客户恢复使用。",
       consequences: { factsResolved: true, cashSpent: 26, followupWork: 0, customerGoal: "met" },
+      revealedFactIds: [],
     },
   },
   teachingSource: {
@@ -133,12 +134,14 @@ function conflictScenario(id = "conflict-case"): ScenarioDefinition {
         customerReply: "这样就行。",
         summary: "补件恢复了使用。",
         consequences: { factsResolved: true, cashSpent: 18, followupWork: 0, customerGoal: "met" },
+        revealedFactIds: [],
       },
       hold_and_verify: {
         action: "hold_and_verify",
         customerReply: "等你确认。",
         summary: "经理复核后补件。",
         consequences: { factsResolved: true, cashSpent: 18, followupWork: 0, customerGoal: "met" },
+        revealedFactIds: [],
       },
     },
   };
@@ -316,6 +319,7 @@ function observedConflictRuns(book: NotebookBookVersion) {
       customerReply: "其实没有缺，先别寄。",
       summary: "两页都像，薇拉急着补件，留下了重复配送。",
       consequences: { factsResolved: false, cashSpent: 18, followupWork: 2, customerGoal: "partial" },
+      revealedFactIds: [],
     },
   };
   return [shared, costly].map((scenario) => simulateCase({

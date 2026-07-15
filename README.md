@@ -25,6 +25,7 @@ npm run build
 ## 关键文档
 
 - [`docs/VALIDATION_SLICE_V0_3.md`](docs/VALIDATION_SLICE_V0_3.md):当前设计规格,包含多轮教学、两页冲突、玩家主动融合和再次放权。
+- [`docs/V03_CASE_VALIDATION_MATRIX.md`](docs/V03_CASE_VALIDATION_MATRIX.md):V0.3 案例在不同教学历史下的翻页、正迁移、事故与失去正迁移矩阵。
 - [`docs/GAME_DESIGN_v3.md`](docs/GAME_DESIGN_v3.md):长期设计基线与不接真实 AI 的技术边界。
 - [`docs/archive/V0_2_2_TRANSITION.md`](docs/archive/V0_2_2_TRANSITION.md):V0.2.2 作者自测证据边界与 V0.3 转向。
 - [`docs/archive/V0_2_1_TRANSITION.md`](docs/archive/V0_2_1_TRANSITION.md):从 V0.2.1 到 V0.2.2 的设计转向、证据边界与可复用资产。

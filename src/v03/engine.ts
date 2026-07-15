@@ -341,11 +341,24 @@ export function simulateCase(input: SimulationInput): CaseSimulation {
   const knownFacts = initialKnownFacts(input.scenario);
   const decision = decideNext(input, knownFacts);
   const outcome = outcomeFor(input.scenario, decision.action);
+  const authoredFacts = new Map(input.scenario.facts.map((fact) => [fact.id, fact]));
+  const revealedFacts = outcome.revealedFactIds.map((id) => {
+    const fact = authoredFacts.get(id);
+    if (!fact) throw new Error(`${input.scenario.id} has no revealed fact ${id}`);
+    if (input.scenario.initialKnownFactIds.includes(id)) {
+      throw new Error(`${input.scenario.id} reveals fact ${id} that was already known`);
+    }
+    return fact;
+  });
+  if (new Set(outcome.revealedFactIds).size !== outcome.revealedFactIds.length) {
+    throw new Error(`${input.scenario.id} reveals duplicate facts`);
+  }
   return {
     scenarioId: input.scenario.id,
     customer: input.scenario.customer,
     bookVersionId: input.notebook.id,
     knownFacts,
+    revealedFacts,
     decision,
     transcript: [
       ...input.scenario.openingTranscript,

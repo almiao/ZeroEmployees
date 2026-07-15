@@ -45,6 +45,7 @@ function outcome(
   factsResolved: boolean,
   cashSpent: number,
   followupWork: number,
+  revealedFactIds: readonly string[] = [],
 ): AuthoredOutcome {
   return {
     action,
@@ -56,6 +57,7 @@ function outcome(
       followupWork,
       customerGoal: factsResolved ? "met" : followupWork > 0 ? "partial" : "unmet",
     },
+    revealedFactIds,
   };
 }
 
@@ -70,9 +72,22 @@ interface CaseInput {
   idealCost: number;
   success: string;
   failure: string;
+  revealedFactIndexes?: readonly number[];
 }
 
 function authoredCase(input: CaseInput): ScenarioDefinition {
+  const revealedIndexes = new Set(input.revealedFactIndexes ?? []);
+  if (revealedIndexes.size !== (input.revealedFactIndexes?.length ?? 0)) {
+    throw new Error(`${input.id} contains duplicate revealed fact indexes`);
+  }
+  for (const index of revealedIndexes) {
+    if (!Number.isInteger(index) || index < 0 || index >= input.facts.length) {
+      throw new Error(`${input.id} has invalid revealed fact index ${index}`);
+    }
+  }
+  const revealedFactIds = input.facts
+    .filter((_, index) => revealedIndexes.has(index))
+    .map((item) => item.id);
   const proposalText: Partial<Record<BusinessAction, string>> = {
     dispatch_part: "我按小本本先把缺的那件补过去。",
     replace_unit: "单补已经赶不上，我换成能按时恢复使用的整套方案。",
@@ -90,6 +105,7 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
         true,
         input.idealCost,
         0,
+        revealedFactIds,
       )];
     }
     if (action === "hold_and_verify") {
@@ -100,6 +116,7 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
         true,
         input.idealCost,
         1,
+        revealedFactIds,
       )];
     }
     if (action === "replace_unit") {
@@ -110,6 +127,7 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
         true,
         input.idealCost + 180,
         1,
+        revealedFactIds,
       )];
     }
     return [action, outcome(
@@ -119,6 +137,7 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
       false,
       Math.max(12, input.idealCost),
       2,
+      revealedFactIds,
     )];
   })) as Partial<Record<BusinessAction, AuthoredOutcome>>;
 
@@ -129,7 +148,9 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
     title: input.title,
     openingTranscript: [{ speaker: "customer", text: input.opening }],
     facts: input.facts,
-    initialKnownFactIds: input.facts.map((item) => item.id),
+    initialKnownFactIds: input.facts
+      .filter((_, index) => !revealedIndexes.has(index))
+      .map((item) => item.id),
     proposalText,
     outcomes,
   };
@@ -311,6 +332,7 @@ function make(
   idealCost: number,
   success: string,
   failure: string,
+  revealedFactIndexes?: readonly number[],
 ): ScenarioDefinition {
   return authoredCase({
     id,
@@ -323,6 +345,7 @@ function make(
     idealCost,
     success,
     failure,
+    revealedFactIndexes,
   });
 }
 
@@ -350,7 +373,7 @@ export const ROUND_ONE_CASES: readonly ScenarioDefinition[] = [
     ["issue_localized", "customer", "客户把问题描述为缺滤篮。", ["item:filter-basket", "scope:small-part"]],
     ["evidence_conflict", "device", "设备已经完成两次带压冲煮。"],
     ["used_successfully", "device", "两次使用都记录到正常压力。"],
-  ], "hold_and_verify", 0, "核对后在上盖内找到了滤篮。", "薇拉重复寄出一只并留下追回工作。"),
+  ], "hold_and_verify", 0, "核对后在上盖内找到了滤篮。", "薇拉重复寄出一只并留下追回工作。", [1, 2]),
   make("r1-vague", "neither", "陶然", "只说整套不好用", "反正就是不好用，你们处理吧。", [
     ["problem_vague", "customer", "客户没有说明具体问题。"],
     ["requests_refund", "customer", "客户要求直接退款。"],
@@ -371,13 +394,13 @@ const OVERLAP_BEFORE = (prefixText: string): readonly FactDefinition[] => [
 
 export const ROUND_TWO_CASES: readonly ScenarioDefinition[] = [
   make("r2-a-only", "page_a_only", "方恺", "磨豆机确认缺清洁刷", "清洁刷没在箱里，机器本身正常。", SMALL_CONFIRMED("清洁刷"), "dispatch_part", 16, "清洁刷按时补到，机器恢复完整。", "清洁刷仍未送达。"),
-  make("r2-b-only", "page_b_only", "沈蔚", "展示柜控制盒故障且备件来不及", "明早开店，控制盒坏了，备件后天才到。", [
+  make("r2-b-only", "page_b_only", "沈蔚", "商用机缺水箱且单补赶不上开店", "明早开店，水箱没装，单补后天才到。", [
     ["urgent", "customer", "客户明早必须开店。", ["goal:restore-now"]],
-    ["issue_localized", "device", "问题集中在展示柜控制盒。", ["goal:restore-now"]],
-    ["component_critical", "order", "控制盒是营业关键部件。"],
-    ["restoration_after_need", "warehouse", "单独备件后天才能到。"],
-    ["whole_unit_before_need", "warehouse", "替换展示柜今晚能到。"],
-  ], "replace_unit", 420, "替换展示柜让客户按时恢复营业。", "便宜备件赶不上开店。"),
+    ["issue_localized", "device", "问题集中在商用机水箱。", ["goal:restore-now", "item:water-tank"]],
+    ["component_critical", "order", "水箱是营业关键部件。"],
+    ["restoration_after_need", "warehouse", "单独补水箱后天才能到。"],
+    ["whole_unit_before_need", "warehouse", "替换整机今晚能到。"],
+  ], "replace_unit", 420, "替换整机让客户按时恢复营业。", "便宜补件赶不上开店。"),
   make("r2-shared-overlap", "page_conflict", "孟然", "急用的奶管确认缺失且今晚能到", "奶管没在箱里，今晚活动前能补到吗？", OVERLAP_BEFORE("奶管"), "dispatch_part", 14, "奶管按时补到，客户赶上了活动。", "客户没有按时拿到奶管。"),
   make("r2-critical-deadline", "page_conflict", "贺宁", "小号水泵缺失但单补来不及", "水泵槽是空的，明早活动必须用。", [
     ["urgent", "customer", "客户明早活动必须恢复。", ["goal:restore-now"]],
@@ -396,6 +419,7 @@ export const ROUND_TWO_CASES: readonly ScenarioDefinition[] = [
     ["restoration_after_need", "warehouse", "制冰盒明晚才能到。"],
   ], "replace_unit", 280, "替换方案让客户赶上今晚营业。", "只补了来不及的配件，客户错过营业。"),
   make("r2-neither", "neither", "许闻", "账户出现连续异常索赔", "我这个月第三次少件了，直接赔钱。", [
+    ["urgent", "customer", "客户要求立刻结束处理。"],
     ["account_anomaly", "account", "账户本月已有两次相同索赔。"],
     ["requests_refund", "customer", "客户要求立即退款。"],
   ], "hold_and_verify", 0, "经理核对账户与物流记录。", "直接执行扩大了异常损失。"),

@@ -424,12 +424,15 @@ export function V03App() {
     const run = runs[batchIndex];
     const scenario = cases[batchIndex];
     if (!run || !scenario || !snapshot) return null;
+    const visibleFacts = batchPhase === "result"
+      ? [...run.knownFacts, ...run.revealedFacts]
+      : run.knownFacts;
     return <section className="v03-view">
       <div className="v03-heading"><div><Kicker>{label} · {batchIndex + 1} / {runs.length}</Kicker><h1>{scenario.customer}：{scenario.title}</h1></div><span>薇拉独立处理</span></div>
       <div className="v03-workspace">
         <div className="v03-column">
           <ChatThread lines={batchPhase === "result" ? run.transcript : scenario.openingTranscript} />
-          <div className="v03-records">{run.knownFacts.map((fact) => <div key={fact.id}><span>{fact.source === "customer" ? "客户" : fact.source === "warehouse" ? "仓库" : "记录"}</span><p>{fact.visibleText}</p></div>)}</div>
+          <div className="v03-records">{visibleFacts.map((fact) => <div key={fact.id}><span>{run.revealedFacts.some((revealed) => revealed.id === fact.id) ? "事后记录" : fact.source === "customer" ? "客户" : fact.source === "warehouse" ? "仓库" : "记录"}</span><p>{fact.visibleText}</p></div>)}</div>
         </div>
         <div className="v03-column">
           {batchPhase === "opening" ? <div className="v03-wait"><BookOpenText size={26} /><strong>这单已经发生，先看她当时想起了什么。</strong><p>你可以查看本子，但不能撤回已经发生的结果。</p></div> : <TracePanel run={run} book={snapshot} sourceName={sourceName} />}
@@ -450,7 +453,7 @@ export function V03App() {
     return <section className="v03-view">
       <Kicker>第一次事后回顾</Kicker><h1>她做完了。你要不要把这次代价交给她？</h1>
       <div className="v03-review-grid">{roundOneRuns.map((run) => <article className={incident(run) ? "incident" : ""} key={run.scenarioId}><span>{run.customer}</span><strong>{run.outcome.summary}</strong><small>{run.decision.trace.recalledPageId ? "翻过本" : "没翻本"} · 后续 {run.outcome.consequences.followupWork} 项</small></article>)}</div>
-      {phantom ? <div className="v03-evidence"><MagnifyingGlass size={20} /><div><strong>彭昊留下的反证</strong><p>{phantom.knownFacts.find((fact) => fact.signal === "evidence_conflict")?.visibleText}</p></div></div> : null}
+      {phantom ? <div className="v03-evidence"><MagnifyingGlass size={20} /><div><strong>彭昊留下的反证</strong><p>{phantom.revealedFacts.find((fact) => fact.signal === "evidence_conflict")?.visibleText}</p></div></div> : null}
       {reviewFeedback ? <p className="v03-feedback"><Warning size={17} />{reviewFeedback}</p> : null}
       <div className="v03-actions">
         <PrimaryButton onClick={addRoundOneNote}>把反证补在触发事故的页下</PrimaryButton>

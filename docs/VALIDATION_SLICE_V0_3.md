@@ -257,7 +257,9 @@ V0.3 保持“小本本”核心设计不变，不把玩家带回规则编辑器
 
 ### 7.3 语言资产边界
 
-V0.3 核心案例全部作者化。公开数据集不直接进入游戏，不作为隐藏真相或事故原因来源。
+V0.3 核心案例全部作者化。中文电商客服的任务结构、对话动作和措辞优先以 JDDC 及其精加工子集 CSDS 为校准来源，不再以英文零售、航空或电信任务为主要内容参照。
+
+“使用 CSDS/JDDC”指直接抽取中文电商中的任务结构和对话规律，不翻译英文任务模板；不指复制、再分发原始客户对话。CSDS 是为摘要任务筛选的长对话、完整对话和均衡意图子集，不能拿它的样本比例当作真实业务频率。每个进入案例池的结构仍须由作者重新建立客户真相、二方证据、动作和后果。
 
 引擎保留表面文本渲染边界，后续可用许可明确的数据集帮助扩展:
 
@@ -265,7 +267,7 @@ V0.3 核心案例全部作者化。公开数据集不直接进入游戏，不作
 - 客户和客服常见对话动作。
 - 同一结构化事实的措辞多样性。
 
-任何数据集接入必须单独记录许可证、可再分发范围和隐私处理。本轮不做数据集导入工具。
+任何数据集接入必须单独记录来源、许可证、可再分发范围和隐私处理。许可不清的数据只用于人工研究，不进入发行资产。本轮不做数据集导入工具。
 
 ## 8. 玩家界面
 
@@ -291,14 +293,15 @@ V0.3 核心案例全部作者化。公开数据集不直接进入游戏，不作
 因果顺序固定:
 
 ```text
-客户当时提供的事实
+决策时已经存在的事实
 → 薇拉同时想起了什么
 → 她为什么先翻这一页
 → 她说了什么、做了什么
+→ 动作后才出现的记录或反证
 → 客户结果和后续工作
 ```
 
-结果发生前不泄露作者判定。结果发生后不允许改写时间线。
+结果发生前不泄露作者判定。动作后反证必须作为案例中的结构化事实出现，不能只写在结果摘要里；已经在决策时可见的事实不能伪装成事后新证据。结果发生后不允许改写时间线。
 
 ## 9. 最小技术模型
 
@@ -336,6 +339,21 @@ interface NotebookTrace {
   appliedNoteIds: readonly string[];
   personalityReason: string | null;
   downweightedFactIds: readonly string[];
+}
+
+interface AuthoredOutcome {
+  action: BusinessAction;
+  customerReply: string;
+  summary: string;
+  consequences: OutcomeConsequences;
+  revealedFactIds: readonly string[];
+}
+
+interface CaseSimulation {
+  knownFacts: readonly KnownFact[];
+  revealedFacts: readonly KnownFact[];
+  decision: Decision;
+  outcome: AuthoredOutcome;
 }
 
 interface MergeProposal {
@@ -408,6 +426,10 @@ deriveUsageSummary(book, simulations): BookUsageSummary
 13. 硬安全底线始终先于所有页面冲突，不计作经验页胜出。
 14. 自我解释可以省略部分真实原因，但不能引用轨迹中不存在的事实。
 15. telemetry 先记录候选页和翻页，再记录动作和客户结果；融合事件记录玩家引用的两笔具体案例。
+16. 事后反证必须引用案例中真实存在、且不属于 `initialKnownFactIds` 的事实；结果阶段和第一次回顾都显示同一条反证。
+17. 案例矩阵必须分别记录空白、精确、有限、宽泛、A/B 独立和融合 C 的实际翻页与结果，不能只给案例写一个静态“正确答案”。
+
+当前可执行矩阵见 [`V03_CASE_VALIDATION_MATRIX.md`](V03_CASE_VALIDATION_MATRIX.md)。
 
 ## 11. 自测与证据边界
 

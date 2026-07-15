@@ -58,6 +58,7 @@ export interface AuthoredOutcome {
   customerReply: string;
   summary: string;
   consequences: OutcomeConsequences;
+  revealedFactIds: readonly string[];
 }
 
 export type ScenarioRole =
@@ -202,6 +203,7 @@ export interface CaseSimulation {
   customer: string;
   bookVersionId: string;
   knownFacts: KnownFacts;
+  revealedFacts: KnownFacts;
   decision: Decision;
   transcript: readonly TranscriptLine[];
   outcome: AuthoredOutcome;
