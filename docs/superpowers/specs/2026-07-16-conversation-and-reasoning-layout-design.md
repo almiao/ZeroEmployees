@@ -1,4 +1,4 @@
-# V0.3 Conversation And Reasoning Layout Design
+# V0.3 Automated Batch Review And Conversation Design
 
 Date: 2026-07-16
 Status: Approved interaction design, pending implementation plan
@@ -7,53 +7,145 @@ Status: Approved interaction design, pending implementation plan
 
 The current coaching and delegated-case screens mix four different kinds of information:
 
-1. customer/Vera conversation;
+1. customer/Euler conversation;
 2. owner coaching interventions;
 3. order, warehouse, device, account, and policy records;
-4. Vera's notebook recall and decision trace.
+4. Euler's notebook recall and decision trace.
 
 The left column therefore does not read as a complete customer-service conversation. In delegated batches it becomes more confusing because structured facts are repeated below a three-message transcript without a section that explains what those blocks are.
 
-The content model creates the same problem. Generic delegated cases currently contain one customer opening. Runtime simulation appends one Vera decision and one customer outcome, so every case is effectively:
+The content model creates the same problem. Generic delegated cases currently contain one customer opening. Runtime simulation appends one Euler decision and one customer outcome, so every case is effectively:
 
 ```text
 customer asks once
--> Vera answers once
+-> Euler answers once
 -> customer reacts once
 ```
 
 That is a deterministic test fixture, not a believable Chinese e-commerce customer-service record.
 
+The batch flow also contradicts the owner-review fantasy. Although the engine can simulate a full batch immediately, the UI forces the player to click through every case in author order before reaching review. The owner cannot start from the cases that need attention, compare satisfaction and handling amount, or choose what deserves analysis.
+
 ## Goals
 
-1. Make the left column mean one thing everywhere: the complete customer/Vera conversation.
+1. Make the left column mean one thing everywhere: the complete customer/Euler conversation.
 2. Move owner interventions and business records into explicit right-column sections.
-3. Explain Vera's reasoning as a visible causal sequence rather than the vague label "what she thought."
+3. Explain Euler's reasoning as a visible causal sequence rather than the vague label "what she thought."
 4. Expand both teaching sources and all 23 delegated cases into purposeful multi-turn conversations.
 5. Preserve the deterministic facts, notebook recall, actions, outcomes, later-evidence timing, and multi-page conflict behavior already validated in V0.3.
+6. Run each delegated batch automatically and present every completed case in an owner-controlled review workbench.
+7. Let the owner filter and sort by observable business results without revealing authored lesson labels.
+8. Rename the product character from 薇拉 to 欧拉 across the repository's Chinese content and current export filename.
 
 ## Non-Goals
 
 - No generative dialogue model in this slice.
 - No free-text customer simulator or branching live chat.
-- No new facts, actions, business policies, costs, scores, or balancing systems.
+- No new facts, actions, business policies, scoring model, attention economy, or balancing system.
+- Showing an existing authored per-case handling amount is an operational review field, not a company economy.
 - No change to notebook matching, proposal confirmation, merge, or immutable history semantics.
 - No repeated greetings or filler added merely to make transcripts longer.
 
+## Main Loop
+
+After each teaching decision, the complete delegated batch runs without per-case player input:
+
+```text
+owner finishes teaching
+-> Euler processes every case in the batch
+-> all case decisions and outcomes are recorded
+-> owner review workbench opens
+-> owner filters, sorts, and inspects any case
+-> owner decides which case, if any, should teach Euler
+```
+
+The old per-case commands are removed:
+
+- `看她先翻了哪一页`;
+- `看她真正做了什么`;
+- `看下一位客户`.
+
+Automatic execution does not mean hidden execution. Every case retains its complete transcript, known facts, notebook trace, action, later records, outcome, handling amount, and telemetry.
+
+### Round behavior
+
+- Round One runs all 6 cases, then opens the workbench. The owner may inspect any case and mark one Euler reply for the existing bounded teaching-proposal flow.
+- Round Two runs all 7 cases, then opens the same workbench. The existing shared-success and conflict-cost citations are chosen from inspected cases; merge remains player-initiated.
+- Round Three runs all 10 cases, then opens the same workbench before final reflection and export.
+
+No round preselects an incident, teaching target, shared-success case, or conflict case.
+
+## Owner Review Workbench
+
+### Default list
+
+The workbench initially shows every completed case in authored processing order. It does not rank or highlight a preferred teaching target.
+
+Each row or card displays only observable operational information:
+
+- customer name;
+- customer issue summary derived from the conversation;
+- concrete customer-world outcome;
+- exact handling amount, displayed as `¥N`;
+- follow-up state;
+- customer satisfaction state;
+- whether later records appeared.
+
+It must not display scenario roles or authored conclusions such as incident, positive transfer, overreach, correct case, wrong case, or recommended teaching.
+
+### Filters
+
+The workbench provides a segmented or tab-like filter set:
+
+- `全部`;
+- `需要老板处理`;
+- `客户不满意`;
+- `客户满意`;
+- `有处理金额`;
+- `处理后有新记录`.
+
+Filters are derived only from completed case data:
+
+```text
+需要老板处理 = followupWork > 0 or final action is hold_and_verify
+客户不满意 = customerGoal is partial or unmet
+客户满意 = customerGoal is met
+有处理金额 = cashSpent > 0
+处理后有新记录 = revealedFacts is not empty
+```
+
+The UI may show `部分达成` as a row tag, but the main dissatisfied filter includes it.
+
+### Sorting
+
+The workbench provides:
+
+- `处理顺序` (default);
+- `金额从高到低`;
+- `需要跟进优先`.
+
+Sorting never changes engine history or telemetry order. It changes only the owner's view.
+
+### Handling amount
+
+The existing deterministic `cashSpent` field is presented as the case's `处理金额`. It covers refund, replacement, dispatch, and other company outlay already authored in the scenario outcomes. The UI may use `高金额` as a neutral operational tag when the amount is at least `¥200`, but this threshold is not a score and does not imply that the case should be taught.
+
+The implementation does not add budgets, profit, daily targets, reputation values, or an attention-point economy.
+
 ## Information Architecture
 
-### Left column: customer and Vera only
+### Left column: customer and Euler only
 
-Every coaching and delegated-case screen labels the left panel `客户与薇拉的完整对话`.
+Every coaching and delegated-case screen labels the left panel `客户与欧拉的完整对话`.
 
 It may contain only:
 
 - `customer` transcript lines;
-- `vera` transcript lines.
+- `vera` transcript lines, rendered to the player as `欧拉`.
 
 It must not contain manager coaching, warehouse messages, system messages, fact cards, trace explanations, or outcome metrics.
 
-The conversation remains chronological. Before an action is revealed, the panel shows the authored conversation up to, but not including, Vera's final executed decision. At the result phase it appends Vera's executed reply and the customer's reaction. No structured facts appear below the panel.
+The conversation remains chronological. Before an action is revealed, the panel shows the authored conversation up to, but not including, Euler's final executed decision. In a completed case it appends Euler's executed reply and the customer's reaction. No structured facts appear below the panel.
 
 ### Coaching right column
 
@@ -61,21 +153,21 @@ The two teaching-source screens divide the right column into three clearly named
 
 1. `你在旁边怎么教`: the `manager` transcript lines, in chronological order.
 2. `这单核对了哪些业务记录`: `warehouse` and `system` transcript lines, in chronological order.
-3. `让薇拉带走哪条依据`: the existing selectable fact choices that become the teaching source.
+3. `让欧拉带走哪条依据`: the existing selectable fact choices that become the teaching source.
 
-The current standalone Vera quote is replaced by a short status sentence under the third section:
+The current standalone Euler quote is replaced by a short status sentence under the third section:
 
 > 她会先照你选中的依据处理；结束后，再用自己的话总结经验。
 
 The completion command remains explicit and unchanged in meaning.
 
-### Delegated-batch right column
+### Selected-case right column
 
-The right column uses stable section names across all three batches.
+The right column uses stable section names whenever the owner opens a case from the workbench. These are natural-language explanations, not a technical trace inspector.
 
-#### Phase 1: available information
+#### What Euler noticed
 
-Show `薇拉处理前掌握的信息` with all `knownFacts`, grouped by source:
+Show `欧拉注意到了什么` with the decision-relevant `knownFacts`, grouped by source:
 
 - customer statement;
 - order record;
@@ -86,25 +178,29 @@ Show `薇拉处理前掌握的信息` with all `knownFacts`, grouped by source:
 
 This is not a second transcript. It is a compact evidence list with visible source labels.
 
-#### Phase 2: reasoning
+#### Who Euler remembered
 
-After the player asks to see the reasoning, show `薇拉为什么这样判断` as an ordered explanation:
+Show `欧拉想起了哪位客户`:
 
-1. `当前对应的事实`: the concrete known facts used by the selected notebook candidate or hard policy.
-2. `她翻到的小本本`: the exact human-readable page sentence and source customer; if no page matches, explicitly say that she found no applicable experience; if hard policy applies, say the safety policy handled the case before the notebook.
-3. `仍有疑点`: downweighted facts, applied notes, or genuine ambiguity when present.
+- the exact human-readable notebook sentence and source customer;
+- the current facts that made that prior customer feel relevant;
+- if no page matched, a plain statement that no applicable experience was found;
+- if hard policy applied, a plain statement that the safety requirement handled the case before the notebook.
 
-The explanation must not stop at "she remembered Lin Mo." It must identify the current facts that made the prior customer feel relevant.
+The explanation must not stop at "she remembered Lin Mo." It must identify the current facts that made the prior customer feel relevant. When a known fact was downweighted, add the natural sentence `她也看到了，但当时没有把它当成关键` instead of a generic `疑点` section.
 
-#### Phase 3: action and consequence
+#### What Euler replied
 
-After the action is revealed, append:
+Show `所以欧拉怎么回复` with the exact executed reply and business action.
 
-- `她最终做了什么`: the executed Vera reply/action;
-- `处理后新增记录`: only `revealedFacts`, after the action.
+#### What happened later
+
+Show `后来发生了什么` in causal order:
+
+- `处理后新增记录`: only `revealedFacts`, after the action;
 - `客户后来怎样`: the customer's reaction, customer-world outcome, and nonnumeric follow-up state.
 
-Later records never appear in Phase 1 or Phase 2. In Phase 3 the causal order is action, later record, then customer outcome.
+Later records never appear under `欧拉注意到了什么` or `欧拉想起了哪位客户`. The visible causal order remains reply, later record, then customer outcome.
 
 ## Conversation Content Contract
 
@@ -122,18 +218,18 @@ This is 25 authored customer-service conversations in total. A mixed implementat
 
 ### Length and rhythm
 
-Each delegated case contains 3-7 authored pre-decision customer/Vera messages. Runtime then appends Vera's final action and the customer's outcome, producing 5-9 visible messages in the completed conversation.
+Each delegated case contains 3-7 authored pre-decision customer/Euler messages. Runtime then appends Euler's final action and the customer's outcome, producing 5-9 visible messages in the completed conversation.
 
-Each teaching source contains 6-10 visible customer/Vera messages after manager and business-record lines are partitioned out.
+Each teaching source contains 6-10 visible customer/Euler messages after manager and business-record lines are partitioned out.
 
 Length is a range, not a quota. A message remains only when it changes at least one of:
 
 - the customer's concrete need;
 - the location or severity of the problem;
-- the evidence available to Vera;
+- the evidence available to Euler;
 - the deadline or restoration goal;
 - the customer's trust, frustration, or willingness to continue;
-- the action Vera is considering.
+- the action Euler is considering.
 
 No transcript uses repeated greetings, apologies, or paraphrases to meet the range.
 
@@ -148,7 +244,7 @@ Conversations should use structures calibrated from JDDC/CSDS-style Chinese e-co
 - repeated complaint -> account/order-history check;
 - safety complaint -> immediate stop-use instruction before ordinary resolution.
 
-Customer language may be incomplete, colloquial, impatient, or multi-intent. Vera's intermediate replies may ask one useful question at a time. The final action remains engine-authored and deterministic.
+Customer language may be incomplete, colloquial, impatient, or multi-intent. Euler's intermediate replies may ask one useful question at a time. The final action remains engine-authored and deterministic.
 
 ### Fact consistency
 
@@ -199,36 +295,45 @@ businessRecordLines = warehouse + system
 
 ## Component Boundaries
 
+### `BatchReviewWorkbench`
+
+Owns the complete-case list, observable tags, filters, sorting, selected-case identity, and back navigation. It receives completed simulations and scenario display data; it never reads scenario roles to produce labels.
+
+The same component is reused for all three batches. Stage-specific teaching or merge controls are composed around it rather than duplicating three incompatible case lists.
+
 ### `ConversationThread`
 
-Replaces the ambiguous general-purpose `ChatThread` on coaching and batch screens. It accepts customer/Vera lines only, displays a visible `客户与薇拉的完整对话` heading, and uses stable transcript IDs as React keys.
+Replaces the ambiguous general-purpose `ChatThread` on coaching and selected-case screens. It accepts customer/Euler lines only, displays a visible `客户与欧拉的完整对话` heading, and uses stable transcript IDs as React keys.
 
 ### `CoachingContextPanel`
 
-Owns the right-column manager guidance, external records, and fact-source selection for teaching A/B. It does not render customer/Vera messages.
+Owns the right-column manager guidance, external records, and fact-source selection for teaching A/B. It does not render customer/Euler messages.
 
 ### `CaseReasoningPanel`
 
-Owns known facts, recalled pages, matched fact IDs, ambiguity, executed action, later records, and outcome according to the current batch phase. It does not render chat messages.
+Owns known facts, recalled pages, matched fact IDs, downweighted known facts, executed action, later records, and outcome for the selected completed case. It renders the four natural questions from this design and does not render chat messages.
 
 The components may live in `components.tsx` if they remain focused and compact. If the implementation would make that file difficult to scan, the two new panels move to a dedicated `CaseWorkspace.tsx`.
 
 ## Error Handling
 
-- A conversation panel rejects or filters non-customer/Vera lines; tests ensure teaching manager/warehouse lines do not leak into it.
+- A conversation panel rejects or filters non-customer/Euler lines; tests ensure teaching manager/warehouse lines do not leak into it.
 - Every scenario must begin with a customer message.
-- Every delegated scenario must contain at least one pre-decision Vera reply and at least two customer messages.
+- Every delegated scenario must contain at least one pre-decision Euler reply and at least two customer messages.
 - Transcript IDs must remain unique inside each scenario and across runtime suffixes.
 - A matched fact ID shown in reasoning must resolve to `run.knownFacts`.
 - A revealed fact must never appear in the known-information or reasoning phases.
 - If no candidate page exists, the reasoning panel must show the base disposition rather than an empty panel.
 - If hard policy applies, the panel must not imply that a notebook page caused the action.
+- Filter and sort state must never remove cases from the underlying completed batch.
+- An empty filter result shows a plain empty state and a command to return to `全部`.
+- Opening a case and returning preserves the selected filter and sort, but clears reply/proposal selection.
 
 ## Telemetry
 
-Existing business and notebook telemetry remains authoritative. This layout change adds no new scoring or economic events.
+Existing business and notebook telemetry remains authoritative. This layout change adds no scoring or economic events.
 
-The existing phase events continue to occur in causal order:
+Automatic batch execution records every case once in causal order:
 
 ```text
 auto_case_started
@@ -239,37 +344,59 @@ auto_case_started
 
 Dialogue expansion does not create one telemetry event per message; authored messages are content, not player actions.
 
+Changing filters, sorting, and opening a case may be recorded as owner-review interaction events, but those events cannot contain scenario roles or system recommendations. Automatic execution must be idempotent per round stage so React rerenders cannot duplicate business events.
+
 ## Testing
 
 ### Scenario tests
 
 - All 25 scenarios meet their visible conversation length range.
-- Every delegated case starts with a customer, contains at least two customer messages and one pre-decision Vera message, and alternates speakers without duplicate consecutive filler.
+- Every delegated case starts with a customer, contains at least two customer messages and one pre-decision Euler message, and alternates speakers without duplicate consecutive filler.
 - All transcript IDs are deterministic and unique.
 - Decision-critical facts remain consistent with conversation and business-record text.
 - Existing scope-history, page-conflict, evidence-timing, and Round Three behavior signatures do not change.
+- All three batch entry points immediately produce a complete workbench; no per-case playback phase remains.
 
 ### Component tests or pure presentation tests
 
-- Conversation partition contains only customer/Vera lines.
+- Conversation partition contains only customer/Euler lines.
 - Coaching partition contains manager lines only.
 - Business-record partition contains warehouse/system lines only.
-- Known facts are visible before reasoning; revealed facts are not.
+- Every filter returns exactly the cases implied by observable run data.
+- Amount sorting is descending and stable for equal values.
+- Follow-up sorting is stable and never mutates authored order.
+- Known facts are visible under `欧拉注意到了什么`; revealed facts appear only under `后来发生了什么`.
 - Reasoning names matched facts and the recalled page, not only the source customer.
-- Result phase appends action, later records, and customer outcome in that order.
+- The selected-case explanation orders reply, later records, and customer outcome correctly.
 
 ### Browser verification
 
 At desktop and mobile widths:
 
-- the left column reads as one uninterrupted customer/Vera conversation;
+- each round opens on the complete-case workbench without per-case playback;
+- filters and amount sorting work without hiding unselected cases permanently;
+- every row shows its exact handling amount and observable tags;
+- the left column reads as one uninterrupted customer/Euler conversation;
 - no fact blocks appear underneath the conversation;
 - coaching guidance and business records have explicit right-column headings;
-- delegated reasoning visibly connects current facts to the recalled page;
+- selected-case reasoning visibly connects current facts to the recalled page;
 - expanded 5-9 message cases remain readable without overlap or horizontal scrolling;
 - mobile order remains conversation first, then context/reasoning, then command;
-- no player-facing money, author-role labels, or later-evidence leakage reappears.
+- handling amounts are visible, while budgets, scores, author-role labels, and later-evidence leakage do not appear.
+
+## Global Rename
+
+All repository-tracked Chinese text replaces `薇拉` with `欧拉`, including:
+
+- current and historical UI copy;
+- authored dialogue;
+- documentation;
+- test descriptions and expected Chinese text.
+
+The current V0.3 telemetry download filename replaces the visible `vera-` prefix with `euler-`.
+
+Stable internal schema values such as transcript speaker `"vera"`, existing case IDs, page IDs, telemetry type names, and historical stored identifiers do not need migration. The rename is a product-language replacement, not a data migration.
 
 ## Documentation
 
-Update the V0.3 implementation map and validation slice to state that case dialogue is multi-turn and that conversation, evidence, and reasoning are separate presentation surfaces. Preserve the deterministic/non-production limitation and JDDC/CSDS content-calibration boundary.
+Update the V0.3 implementation map and validation slice to state that batches run automatically into an owner workbench, case dialogue is multi-turn, amounts are operational review fields, and conversation/evidence/reasoning are separate presentation surfaces. Apply the global Chinese name replacement. Preserve the deterministic/non-production limitation and JDDC/CSDS content-calibration boundary.
