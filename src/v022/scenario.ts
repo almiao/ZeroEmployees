@@ -292,7 +292,7 @@ export const LUO_QING: ScenarioDefinition = {
     dispatch_part: outcome(
       "dispatch_part",
       "这样就行，不用折腾整台机器。",
-      "小件范围让薇拉独立处理了不同品类的低成本缺件。",
+      "小件范围让欧拉独立处理了不同品类的低成本缺件。",
       {
         hardConstraints: { factsResolved: true, safetyContained: "not_applicable", policyViolation: false },
         tradeoffs: { cashSpent: 8, customerGoal: "met_now", waitingTurns: 1, managerMinutes: 0, followupWork: 0 },

@@ -121,7 +121,7 @@ export function CaseDesk({
         ) : null}
 
         <blockquote className="vera-quote">
-          <span>薇拉</span>
+          <span>欧拉</span>
           <p>{renderReflection(resolution)}</p>
         </blockquote>
 
@@ -152,7 +152,7 @@ export function CaseDesk({
       </div>
 
       <div className="vera-suggestion">
-        <div className="vera-mark" aria-hidden="true">薇</div>
+        <div className="vera-mark" aria-hidden="true">欧</div>
         <div>
           <span>{version.shortName}建议</span>
           <p>{suggestion}</p>

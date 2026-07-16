@@ -64,7 +64,7 @@ export function AppFrame({
   return (
     <div className="v021-shell">
       <header className="v021-header">
-        <div className="v021-brand"><span>零员工公司</span><strong>薇拉的第一班</strong></div>
+        <div className="v021-brand"><span>零员工公司</span><strong>欧拉的第一班</strong></div>
         <div className="v021-local"><ShieldCheck size={17} weight="fill" aria-hidden="true" />记录只保存在本机</div>
       </header>
       <div className="v021-layout">
@@ -84,10 +84,10 @@ export function AppFrame({
           </ol>
         </nav>
         <main className="v021-main">{children}</main>
-        <aside className="v021-vera" aria-label="薇拉当前状态">
+        <aside className="v021-vera" aria-label="欧拉当前状态">
           <div className="v021-identity">
-            <div className="v021-avatar" aria-hidden="true">薇</div>
-            <div><span>数字同事</span><strong>薇拉</strong><small>总想尽快结束眼前的焦虑</small></div>
+            <div className="v021-avatar" aria-hidden="true">欧</div>
+            <div><span>数字同事</span><strong>欧拉</strong><small>总想尽快结束眼前的焦虑</small></div>
           </div>
           <section className="v021-memory">
             <div><Brain size={18} weight="duotone" aria-hidden="true" /><span>当前工作记忆</span></div>

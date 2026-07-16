@@ -637,7 +637,7 @@ import type {
 
 const SPEAKER_NAMES: Record<TranscriptLine["speaker"], string> = {
   customer: "客户",
-  vera: "薇拉",
+  vera: "欧拉",
   warehouse: "仓库记录",
   system: "工作台",
   manager: "你",
@@ -671,7 +671,7 @@ const scenario = run ? scenarioById.get(run.scenarioId) : undefined;
 ```tsx
 return <section className="v03-view">
   <Kicker>第一次事后回顾</Kicker>
-  <h1>薇拉做完了这一批。你想先复盘哪一单？</h1>
+  <h1>欧拉做完了这一批。你想先复盘哪一单？</h1>
   <p className="v03-lead">每一单都可以打开。先看聊天和后续记录，再决定有没有一句话值得教。</p>
   <div className="v03-review-case-list">
     {runs.map((run) => {
@@ -699,7 +699,7 @@ When a case is selected, render a back button, the full transcript, outcome, fac
     aria-pressed={selectedTranscriptLineId === line.id}
     onClick={() => onMarkReply(line.id)}
   >
-    <span>薇拉的回复</span><p>{line.text}</p><small>标记这句进行复盘</small>
+    <span>欧拉的回复</span><p>{line.text}</p><small>标记这句进行复盘</small>
   </button>
 ) : (
   <article className={`v03-chat-line ${line.speaker}`} key={line.id}>
@@ -712,7 +712,7 @@ Render the two evidence blocks in this order so later facts cannot be mistaken f
 
 ```tsx
 <section className="v03-known-records">
-  <h2>薇拉回复时，工作台已有的记录</h2>
+  <h2>欧拉回复时，工作台已有的记录</h2>
   {run.knownFacts.map((fact) => <p key={fact.id}>{fact.visibleText}</p>)}
 </section>
 <section className="v03-later-records">
@@ -998,7 +998,7 @@ git commit -m "style: add responsive V0.3 case review workspace"
 Add this paragraph after the current V0.3 overview in `README.md`:
 
 ```md
-第一次事后回顾采用“老板选 case、标记薇拉具体回复、查看有限教学提案、确认后才写入小本本”的流程。当前提案由作者预写并绑定来源 case/回复；未来可以由 AI 生成候选，但仍必须满足同一来源校验和显式确认契约。
+第一次事后回顾采用“老板选 case、标记欧拉具体回复、查看有限教学提案、确认后才写入小本本”的流程。当前提案由作者预写并绑定来源 case/回复；未来可以由 AI 生成候选，但仍必须满足同一来源校验和显式确认契约。
 ```
 
 Add the approved design spec to the document index:
@@ -1014,7 +1014,7 @@ Replace the relevant bullets in `src/v03/README.md` with:
 ```md
 1. `types.ts`:不可变本子、双父融合页、稳定对话行 ID，以及带来源的有限教学提案契约。
 2. `engine.ts`:事实驱动的多页召回、冲突、补句、改范围、融合和确定性对话结果。
-3. `review.ts`:校验老板标记的薇拉回复，按具体 `(case, reply)` 返回作者提案，并在确认后调用不可变引擎。
+3. `review.ts`:校验老板标记的欧拉回复，按具体 `(case, reply)` 返回作者提案，并在确认后调用不可变引擎。
 4. `scenario.ts`:两位实时辅导客户和三批确定性案例矩阵；矩阵说明见 `docs/V03_CASE_VALIDATION_MATRIX.md`。
 5. `ReviewOneWorkspace.tsx` / `V03App.tsx`:老板逐单复盘、标记具体回复、确认教学提案，以及后续双页冲突与再次放权。
 6. `telemetry.ts`:V0.3 本地事件流和 `v03-1` JSON 导出。
@@ -1025,7 +1025,7 @@ Replace the relevant bullets in `src/v03/README.md` with:
 In `docs/VALIDATION_SLICE_V0_3.md`, rewrite section 3.2 so it explicitly states:
 
 ```md
-玩家先看到第一批全部完成记录，不预选事故，也不显示作者标签。玩家一次打开一单，阅读完整聊天、处理结果和动作后新增记录，再标记一条具体的薇拉回复作为复盘对象。
+玩家先看到第一批全部完成记录，不预选事故，也不显示作者标签。玩家一次打开一单，阅读完整聊天、处理结果和动作后新增记录，再标记一条具体的欧拉回复作为复盘对象。
 
 只有标记回复后，系统才显示 2–3 个带来源的有限提案。当前提案由作者预写；未来 AI 可以生成候选，但不能自行选择 case、回复或写入小本本。玩家确认后最多生成一个不可变本子快照；选择“这次不教”则保留同一个本子对象并正常进入下一轮。
 ```
@@ -1033,14 +1033,14 @@ In `docs/VALIDATION_SLICE_V0_3.md`, rewrite section 3.2 so it explicitly states:
 Keep “反证” only where it describes the temporal data model, and add this plain-language definition at the first remaining occurrence:
 
 ```md
-这里的“反证”只指动作后出现、能够否定薇拉当时判断的新记录，例如设备已经正常冲煮的日志；它来自案例的 `revealedFactIds`，不是系统事后编的一句评价。玩家界面只把它显示为“处理后新增记录”。
+这里的“反证”只指动作后出现、能够否定欧拉当时判断的新记录，例如设备已经正常冲煮的日志；它来自案例的 `revealedFactIds`，不是系统事后编的一句评价。玩家界面只把它显示为“处理后新增记录”。
 ```
 
 Add acceptance checks:
 
 ```md
 18. 第一次回顾初始状态没有预选 case；任意完成 case 都能打开，返回列表会清空已标记回复和提案选择。
-19. 只有薇拉回复可标记；提案必须引用现存 case 和该回复的稳定 ID，确认前本子不变化。
+19. 只有欧拉回复可标记；提案必须引用现存 case 和该回复的稳定 ID，确认前本子不变化。
 20. 彭昊的执行回复给出“核实后补发 / 圈窄原经验 / 这次不教”三项；其他回复不为了奖励点击而伪造行为规则。
 ```
 

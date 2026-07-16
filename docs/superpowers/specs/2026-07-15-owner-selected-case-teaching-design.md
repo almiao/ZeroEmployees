@@ -1,11 +1,13 @@
 # V0.3 Owner-Selected Case Teaching Design
 
 Date: 2026-07-15
-Status: Approved interaction design, pending implementation plan
+Status: Approved interaction design, implemented
+
+Implementation plan: [`../plans/2026-07-15-owner-selected-case-teaching.md`](../plans/2026-07-15-owner-selected-case-teaching.md)
 
 ## Problem
 
-The current first review screen identifies the important incident for the player, labels its later evidence as a "counterexample," and immediately offers notebook operations. This skips the central owner decision: deciding which customer conversation deserves attention and which AI reply should become teaching material.
+The previous first review screen identified the important incident for the player, labeled its later evidence as a "counterexample," and immediately offered notebook operations. This skipped the central owner decision: deciding which customer conversation deserves attention and which AI reply should become teaching material.
 
 V0.3 should test a smaller but more authentic loop:
 
@@ -18,7 +20,7 @@ The player must discover the teaching target. The system may propose what to rem
 1. Present the full delegated batch as ordinary customer-service records without preselecting the authored incident.
 2. Let the player open any case and read its complete conversation and later records.
 3. Let the player mark one specific Vera reply as the review target.
-4. Present two or three authored teaching choices only after the player marks a reply.
+4. Present at least one deterministic reply-scoped teaching choice after the player marks any Round One Vera reply, and add notebook-changing choices only when the evidence supports them.
 5. Require explicit player confirmation before changing the notebook.
 6. Preserve "do not teach" as a complete branch.
 7. Keep the proposal boundary replaceable: authored proposals now, AI-generated proposals later.
@@ -61,19 +63,19 @@ The marked reply, the facts available when it was sent, and records revealed lat
 
 ### 4. Review teaching proposals
 
-After a reply is marked, the system shows authored options grounded in that case. For the current Peng Hao incident, the options are:
+After a reply is marked, the deterministic catalog always shows at least one option grounded in that exact case and line: `rewrite_reply`, presented as `只教这句`, stores a coaching point and a better hypothetical reply without changing the completed transcript or notebook. For the current Peng Hao incident, the evidence supports two additional notebook choices:
 
-1. Add a sourced exception: when a customer reports a missing part, check usage, packing, or warehouse records before dispatching another part.
-2. Narrow the existing experience to the confirmed same-product missing-part case.
-3. Do not teach from this case yet.
+1. Rewrite only this reply with the authored coaching point and revised wording.
+2. Add a sourced exception: when a customer reports a missing part, check usage, packing, or warehouse records before dispatching another part.
+3. Narrow the existing experience to the confirmed same-product missing-part case.
 
-Not every selected case must produce a new rule. A case may support only keeping the current notebook or declining to teach. The UI must not invent a rule merely to reward selection.
+Not every selected case must produce a new notebook rule. Every Round One Vera reply has the reply-scoped fallback, while a case without sufficient evidence exposes no notebook-changing choice. Declining to teach remains a separate branch; the UI must not invent a notebook rule merely to reward selection.
 
-Current proposals are authored data. A future proposal provider may use an AI model, but it must return the same bounded proposal contract and cannot mutate the notebook.
+Current proposals come from an authored deterministic catalog. A future proposal provider may use an AI model, but it must return the same bounded, sourced proposal contract and cannot mutate the notebook. Failed, invalid, stale, or out-of-bounds AI output is discarded and the deterministic fallback for the marked reply remains available.
 
-### 5. Confirm the notebook change
+### 5. Confirm the teaching choice
 
-The player sees the exact human-readable sentence that will be added or revised before confirming it. Confirmation creates the immutable notebook snapshot through existing engine operations. Rejecting all proposals leaves the current book unchanged.
+The player sees the exact human-readable coaching or notebook sentence before confirming it. Nothing is written before confirmation. Confirming `rewrite_reply` records only the reply-level lesson and leaves the exact same book; confirming an evidence-supported append-note or revise-scope effect creates the immutable notebook snapshot through existing engine operations. Rejecting all proposals leaves the current book unchanged.
 
 ## Interaction States
 
@@ -81,9 +83,10 @@ The player sees the exact human-readable sentence that will be added or revised 
 batch review
   -> case opened
       -> Vera reply marked
-          -> authored proposals shown
-              -> confirm proposal -> notebook snapshot -> next teaching round
-              -> do not teach     -> unchanged book    -> next teaching round
+          -> deterministic reply fallback and supported notebook proposals shown
+              -> confirm reply lesson   -> unchanged book    -> next teaching round
+              -> confirm notebook effect -> notebook snapshot -> next teaching round
+              -> do not teach            -> unchanged book    -> next teaching round
           -> unmark reply
       -> return to batch
 ```
@@ -109,6 +112,7 @@ interface CaseReviewTarget {
 
 ```ts
 type TeachingProposalEffect =
+  | { kind: "rewrite_reply"; coachingPoint: string; revisedText: string }
   | { kind: "append_note"; pageId: string; note: PageNote }
   | { kind: "revise_scope"; pageId: string; scope: MemoryScope }
   | { kind: "keep_book" };
@@ -123,9 +127,9 @@ interface TeachingProposal {
 }
 ```
 
-The authored proposal catalog is keyed by the stable review target. It may inspect the current active book to omit effects that cannot be applied. The UI never implements notebook mutations directly; confirmed effects route through `appendPageNote`, `revisePageScope`, or the unchanged-book branch.
+The authored proposal catalog is keyed by the stable review target and always supplies at least one `rewrite_reply` entry for every Round One Vera reply. It may inspect the current active book to omit notebook effects that cannot be applied. The UI never implements notebook mutations directly; confirmed effects route through `appendPageNote`, `revisePageScope`, or the reply-correction/unchanged-book branch.
 
-The future AI proposal provider must produce proposals conforming to this interface, including source case and reply IDs. Proposals without traceable sources are invalid.
+The future AI proposal provider must produce proposals conforming to this interface, including source case and reply IDs. Proposals without traceable, target-matching sources are invalid; provider failure or invalid output must leave the deterministic catalog available.
 
 ## Current Demo Scope
 
@@ -134,8 +138,9 @@ The first implementation changes the first post-batch review only:
 - all six Round One cases are inspectable;
 - one case is open at a time;
 - one Vera reply is markable;
-- Peng Hao's problematic dispatch reply has authored append-note, narrow-scope, and keep-book proposals;
-- other selections remain inspectable and may return only applicable authored options rather than fabricated lessons;
+- every Round One Vera reply has an authored deterministic `rewrite_reply` fallback;
+- Peng Hao's problematic dispatch reply additionally has authored append-note and narrow-scope proposals;
+- other selections retain the reply-scoped fallback but expose notebook-changing options only when supported, rather than fabricating rules;
 - the existing second teaching source, two-page conflict, merge, and third-round validation stay unchanged.
 
 This keeps the implementation focused on player agency without turning the slice into a general rule-authoring system.
@@ -145,9 +150,9 @@ This keeps the implementation focused on player agency without turning the slice
 - A proposal cannot be confirmed unless its source case and transcript line exist in the completed batch.
 - A notebook effect cannot target a missing or inactive page.
 - Later records cannot be presented as facts known when the marked reply was sent.
-- If the selected reply has no authored behavioral proposal, the player can return to the batch or keep the book unchanged.
+- If the selected reply has no evidence-supported notebook proposal, the deterministic reply-scoped fallback remains available; the player can still return to the batch or decline to teach.
 - Reopening another case clears the marked reply and proposal selection.
-- Confirming one proposal is atomic and creates at most one notebook snapshot.
+- Confirming one proposal is atomic; `rewrite_reply` creates no notebook snapshot, and a notebook effect creates at most one.
 
 ## Telemetry
 
@@ -166,18 +171,19 @@ Record the player's discovery sequence without recording hidden author labels:
 
 - Runtime transcript lines receive stable deterministic IDs.
 - Proposal lookup returns options only for the exact marked case/reply target.
+- Every Round One Vera reply returns at least one deterministic `rewrite_reply` option.
 - Invalid case, reply, page, or proposal sources are rejected.
 - Confirming append-note and revise-scope proposals calls existing immutable engine paths.
-- Keeping the book returns the exact same book object.
+- Confirming `rewrite_reply`, declining to teach, or rejecting invalid AI output returns the exact same book object.
 
 ### Branch tests
 
 - No case is preselected when Round One review opens.
 - The player can inspect a successful case, return, and then inspect another case.
 - Proposals remain hidden until a Vera reply is marked.
-- Peng Hao's marked dispatch reply exposes the three authored choices.
-- Confirming each choice produces a distinct later history where expected.
-- A case without a behavioral proposal does not fabricate one.
+- Peng Hao's marked dispatch reply exposes one reply-scoped fallback plus the two evidence-supported notebook choices.
+- Confirming the reply-scoped choice leaves the notebook history unchanged; confirming each notebook choice produces a distinct later history.
+- A case without sufficient notebook evidence still exposes its deterministic reply-scoped fallback but does not fabricate a notebook rule.
 
 ### Browser verification
 

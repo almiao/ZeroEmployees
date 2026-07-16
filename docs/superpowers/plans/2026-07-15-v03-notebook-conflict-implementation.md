@@ -334,7 +334,7 @@ Round-one review permits note, scope revision, or no teaching. Round-two review 
 
 - [ ] **Step 5: Build player-initiated merge conversation**
 
-The button text is “这两页也许是一回事，和薇拉重新聊聊”. Vera proposes the merged sentence and names both source customers. The player can accept, circle, resay, or abandon. No UI says rules, priority, coverage, or recommended.
+The button text is “这两页也许是一回事，和欧拉重新聊聊”. Vera proposes the merged sentence and names both source customers. The player can accept, circle, resay, or abandon. No UI says rules, priority, coverage, or recommended.
 
 - [ ] **Step 6: Build third-round settlement and export**
 

@@ -8,7 +8,7 @@ export interface V03TelemetryEvent {
 }
 
 export interface V03TelemetrySnapshot {
-  schemaVersion: "v03-1";
+  schemaVersion: "v03-3";
   build: "validation-v0.3";
   sessionId: string;
   startedAt: string | null;
@@ -22,6 +22,10 @@ const STORAGE_KEY = "zero-employees.v03-session";
 function makeSessionId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return `v03-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+export function v03ExportFilename(sessionId: string): string {
+  return `euler-v03-validation-${sessionId}.json`;
 }
 
 export class V03TelemetryRecorder {
@@ -58,7 +62,7 @@ export class V03TelemetryRecorder {
 
   snapshot(extra: Record<string, unknown> = {}): V03TelemetrySnapshot {
     return {
-      schemaVersion: "v03-1",
+      schemaVersion: "v03-3",
       build: "validation-v0.3",
       sessionId: this.sessionId,
       startedAt: this.startedAt,
@@ -73,7 +77,7 @@ export class V03TelemetryRecorder {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `vera-v03-validation-${this.sessionId}.json`;
+    link.download = v03ExportFilename(this.sessionId);
     document.body.appendChild(link);
     link.click();
     link.remove();

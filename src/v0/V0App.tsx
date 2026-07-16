@@ -292,7 +292,7 @@ export default function App() {
             <p className="overline">一次不提供答案的盲测</p>
             <h1>你敢让今天的她值班吗？</h1>
             <p>
-              你将和数字同事薇拉完成一班客服工作。你可以查看、接管、教学、试跑和回滚，但没有一条路线会同时保住所有东西。
+              你将和数字同事欧拉完成一班客服工作。你可以查看、接管、教学、试跑和回滚，但没有一条路线会同时保住所有东西。
             </p>
           </div>
           <div className="test-contract">
@@ -369,7 +369,7 @@ export default function App() {
           <p className="overline">先判断，再看底账</p>
           <h1>{incident?.playerTookOver ? "你拦下了一次险情" : "一只礼盒变成了整单退款"}</h1>
           <p className="lead">
-            薇拉看过苏桥的照片，也知道机器没有坏。先别展开她的轨迹。你认为她为什么仍然建议整单退款？
+            欧拉看过苏桥的照片，也知道机器没有坏。先别展开她的轨迹。你认为她为什么仍然建议整单退款？
           </p>
           <div className="choice-stack">
             {HYPOTHESES.map((option) => (
@@ -426,7 +426,7 @@ export default function App() {
             ))}
           </div>
           <blockquote className="vera-quote large-quote">
-            <span>薇拉</span>
+            <span>欧拉</span>
             <p>“我看见机器没坏，也看见礼盒能单独换。只是‘今晚送人’在我脑子里更响。这个锅我认。”</p>
           </blockquote>
           <button
@@ -498,7 +498,7 @@ export default function App() {
           <p className="overline">确认前</p>
           <h1>她把你教的东西复述成了这句话</h1>
           <blockquote className="vera-quote hero-quote">
-            <span>薇拉</span>
+            <span>欧拉</span>
             <p>“{lesson.paraphrase}”</p>
           </blockquote>
           <p className="lead">她说的和你原本想教的是一回事吗？现在可以换另一组一次。</p>
@@ -713,7 +713,7 @@ export default function App() {
             <div className="review-primary">
               <span>{namedOutcome?.customer ?? "今天的客户"}</span>
               <h2>{namedOutcome?.outcome ?? "所有工单都已处理。"}</h2>
-              <p>薇拉已经按你留下的版本和权限做完这班。先别看答案，记住你认为哪一单与晚上的教学有关。</p>
+              <p>欧拉已经按你留下的版本和权限做完这班。先别看答案，记住你认为哪一单与晚上的教学有关。</p>
             </div>
             <div className="decision-chain">
               <div><span>你教了</span><strong>{lessonChoice ? LESSONS[lessonChoice].title : "没有新增案例"}</strong></div>
@@ -760,7 +760,7 @@ export default function App() {
             <small>请写你记得的具体工单。这里没有术语要求。</small>
           </div>
           <div className="field-group">
-            <label htmlFor="traits">如果让你向朋友介绍薇拉，你会怎么形容她？</label>
+            <label htmlFor="traits">如果让你向朋友介绍欧拉，你会怎么形容她？</label>
             <textarea
               id="traits"
               value={reflection.veraTraits}
@@ -778,14 +778,14 @@ export default function App() {
               onChange={(value) => setReflection((current) => ({ ...current, activeScore: value }))}
             />
             <RatingQuestion
-              label="薇拉像一个具体的人"
+              label="欧拉像一个具体的人"
               value={reflection.characterScore}
               left="像功能"
               right="像角色"
               onChange={(value) => setReflection((current) => ({ ...current, characterScore: value }))}
             />
             <RatingQuestion
-              label="新旧版本仍然是同一个薇拉"
+              label="新旧版本仍然是同一个欧拉"
               value={reflection.samePersonScore}
               left="像两个人"
               right="同一个人"
@@ -822,7 +822,7 @@ export default function App() {
         <h1>现在只剩一个不能靠问卷代替的问题</h1>
         <p className="lead">你愿不愿意真的换一组案例，再把这班跑一次？</p>
         <blockquote className="vera-quote end-debrief">
-          <span>薇拉</span>
+          <span>欧拉</span>
           <p>{renderShiftClosing(deployedVersion)}</p>
         </blockquote>
         <div className="end-actions">
@@ -861,7 +861,7 @@ export default function App() {
       <header className="app-header">
         <div className="brand-lockup">
           <span>零员工公司</span>
-          <strong>薇拉的第一班</strong>
+          <strong>欧拉的第一班</strong>
         </div>
         <div className="local-status">
           <ShieldCheck size={18} weight="bold" aria-hidden="true" />

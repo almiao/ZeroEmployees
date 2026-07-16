@@ -16,6 +16,7 @@ import type {
   NotebookCandidate,
   NotebookPageVersion,
   NotebookTrace,
+  PageNote,
   ScenarioDefinition,
   SimulationInput,
   TeachingEpisode,
@@ -64,6 +65,8 @@ export function compileMemoryDraft(
     throw new Error("teaching episode contains duplicate facts");
   }
   if (source.options.length === 0) throw new Error("teaching source has no scope options");
+  const initialNotes = source.initialNotes ?? [];
+  for (const note of initialNotes) validateAuthoredNote(note, scenario, "teaching note");
 
   return {
     familyId: source.familyId,
@@ -78,17 +81,14 @@ export function compileMemoryDraft(
       requiredTags: [...option.requiredTags],
       supportingSignals: [...(option.supportingSignals ?? [])],
     })),
-    initialNotes: (source.initialNotes ?? []).map((note) => ({
-      ...note,
-      sourceFactIds: [...note.sourceFactIds],
-      whenAnySignals: [...note.whenAnySignals],
-    })),
+    initialNotes: initialNotes.map(clonePageNote),
   };
 }
 
 export function saveMemoryDraft(
   book: NotebookBookVersion,
   draft: MemoryDraft,
+  sourceScenarios: readonly ScenarioDefinition[],
   scope: MemoryScope,
   pageId: string,
   bookId: string,
@@ -96,6 +96,7 @@ export function saveMemoryDraft(
 ): NotebookBookVersion {
   requireText(pageId, "page id");
   requireText(bookId, "book id");
+  validateDraftSources(draft, sourceScenarios);
   if (book.pagesById[pageId]) throw new Error(`page ${pageId} already exists`);
   assertTeachingWindowAvailable(book, teachingWindowId);
   const option = draft.options.find((candidate) => candidate.scope === scope);
@@ -114,11 +115,7 @@ export function saveMemoryDraft(
     requiredTags: [...option.requiredTags],
     supportingSignals: [...(option.supportingSignals ?? [])],
     preferredAction: option.preferredAction,
-    notes: draft.initialNotes.map((note) => ({
-      ...note,
-      sourceFactIds: [...note.sourceFactIds],
-      whenAnySignals: [...note.whenAnySignals],
-    })),
+    notes: draft.initialNotes.map(clonePageNote),
     personalityFit: option.personalityFit,
   };
 
@@ -231,13 +228,19 @@ export function consultNotebook(
     || book.activePageIds.indexOf(left.pageId) - book.activePageIds.indexOf(right.pageId)
   );
   const selected = ranked[0] ?? null;
-  const tiedOnSpecificity = selected
-    ? candidates.filter((candidate) => candidate.specificity === selected.specificity).length > 1
-    : false;
+  const sameSpecificity = selected
+    ? candidates.filter((candidate) => candidate.specificity === selected.specificity)
+    : [];
+  const tiedOnSpecificity = sameSpecificity.length > 1;
+  const selectedPersonalityRank = selected ? personalityRank(selected, disposition) : -1;
+  const personalityBreaksTie = tiedOnSpecificity
+    && sameSpecificity.filter((candidate) => (
+      personalityRank(candidate, disposition) === selectedPersonalityRank
+    )).length === 1;
   const personalityReason = selected && tiedOnSpecificity
-    ? selected.personalityFit === disposition.preferredPersonalityFit
-      ? `两页都像时，薇拉更相信能尽快兑现客户诉求的那一页。`
-      : `两页同样具体，薇拉按自己的稳定习惯选择了这一页。`
+    ? personalityBreaksTie
+      ? `两页同样具体时，欧拉按“${disposition.label}”的稳定习惯选择了这一页。`
+      : "两页同样具体且人格倾向相同，欧拉按小本中的先后顺序选择了这一页。"
     : null;
 
   return {
@@ -362,8 +365,8 @@ export function simulateCase(input: SimulationInput): CaseSimulation {
     decision,
     transcript: [
       ...input.scenario.openingTranscript,
-      { speaker: "vera", text: decision.text },
-      { speaker: "customer", text: outcome.customerReply },
+      { id: `${input.scenario.id}-decision`, speaker: "vera", text: decision.text },
+      { id: `${input.scenario.id}-outcome`, speaker: "customer", text: outcome.customerReply },
     ],
     outcome,
   };
@@ -373,6 +376,129 @@ function unique(values: readonly string[]): string[] {
   return [...new Set(values)];
 }
 
+function samePageNote(left: PageNote, right: PageNote): boolean {
+  return left.id === right.id
+    && left.sourceCaseId === right.sourceCaseId
+    && sameStrings(left.sourceFactIds, right.sourceFactIds)
+    && sameStrings(left.sourceTranscriptLineIds, right.sourceTranscriptLineIds)
+    && left.sentence === right.sentence
+    && sameStrings(left.whenAnySignals, right.whenAnySignals)
+    && left.overrideAction === right.overrideAction;
+}
+
+function clonePageNote(note: PageNote): PageNote {
+  return {
+    ...note,
+    sourceFactIds: [...note.sourceFactIds],
+    sourceTranscriptLineIds: [...note.sourceTranscriptLineIds],
+    whenAnySignals: [...note.whenAnySignals],
+  };
+}
+
+function cloneMemoryDraft(draft: MemoryDraft): MemoryDraft {
+  return {
+    ...draft,
+    sourceCaseIds: [...draft.sourceCaseIds],
+    sourceFactIds: [...draft.sourceFactIds],
+    options: draft.options.map((option) => ({
+      ...option,
+      requiredSignals: [...option.requiredSignals],
+      requiredTags: [...option.requiredTags],
+      supportingSignals: option.supportingSignals ? [...option.supportingSignals] : undefined,
+    })),
+    initialNotes: draft.initialNotes.map(clonePageNote),
+  };
+}
+
+function requireUniqueIds(ids: readonly string[], field: string): void {
+  if (new Set(ids).size !== ids.length) throw new Error(`${field} must not contain duplicates`);
+}
+
+function validatePageNoteRunProvenance(
+  note: PageNote,
+  sourceRun: CaseSimulation,
+  label: string,
+): void {
+  if (note.sourceCaseId !== sourceRun.scenarioId) {
+    throw new Error(`${label} source case ${note.sourceCaseId} does not match run ${sourceRun.scenarioId}`);
+  }
+  if (note.sourceTranscriptLineIds.length === 0) {
+    throw new Error(`${label} must cite at least one Vera reply`);
+  }
+  requireUniqueIds(note.sourceTranscriptLineIds, `${label} source transcript line ids`);
+  for (const lineId of note.sourceTranscriptLineIds) {
+    const line = sourceRun.transcript.find((candidate) => candidate.id === lineId);
+    if (!line) throw new Error(`${label} source line ${lineId} does not exist in run ${sourceRun.scenarioId}`);
+    if (line.speaker !== "vera") throw new Error(`${label} source line ${lineId} is not a Vera reply`);
+  }
+  if (note.sourceFactIds.length === 0) throw new Error(`${label} must cite at least one fact`);
+  requireUniqueIds(note.sourceFactIds, `${label} source fact ids`);
+  const factIds = new Set([...sourceRun.knownFacts, ...sourceRun.revealedFacts].map((fact) => fact.id));
+  for (const factId of note.sourceFactIds) {
+    if (!factIds.has(factId)) {
+      throw new Error(`${label} source fact ${factId} does not exist in run ${sourceRun.scenarioId}`);
+    }
+  }
+}
+
+function validateAuthoredNote(note: PageNote, scenario: ScenarioDefinition, label: string): void {
+  if (note.sourceCaseId !== scenario.id) {
+    throw new Error(`${label} source case ${note.sourceCaseId} does not match scenario ${scenario.id}`);
+  }
+  if (note.sourceTranscriptLineIds.length === 0) throw new Error(`${label} must cite at least one Vera reply`);
+  requireUniqueIds(note.sourceTranscriptLineIds, `${label} source transcript line ids`);
+  for (const lineId of note.sourceTranscriptLineIds) {
+    const line = scenario.openingTranscript.find((candidate) => candidate.id === lineId);
+    if (!line) throw new Error(`${label} source line ${lineId} does not exist`);
+    if (line.speaker !== "vera") throw new Error(`${label} source line ${lineId} is not a Vera reply`);
+  }
+  if (note.sourceFactIds.length === 0) throw new Error(`${label} must cite at least one fact`);
+  requireUniqueIds(note.sourceFactIds, `${label} source fact ids`);
+  const factIds = new Set(scenario.facts.map((fact) => fact.id));
+  for (const factId of note.sourceFactIds) {
+    if (!factIds.has(factId)) throw new Error(`${label} source fact ${factId} does not exist`);
+  }
+}
+
+function validateDraftSources(
+  draft: MemoryDraft,
+  sourceScenarios: readonly ScenarioDefinition[],
+): void {
+  requireUniqueIds(sourceScenarios.map((scenario) => scenario.id), "source scenario ids");
+  requireUniqueIds(draft.sourceCaseIds, "draft source case ids");
+  const scenariosById = new Map(sourceScenarios.map((scenario) => [scenario.id, scenario]));
+  for (const sourceCaseId of draft.sourceCaseIds) {
+    if (!scenariosById.has(sourceCaseId)) {
+      throw new Error(`draft source case ${sourceCaseId} does not exist`);
+    }
+  }
+  requireUniqueIds(draft.sourceFactIds, "draft source fact ids");
+  const factIds = new Set(sourceScenarios.flatMap((scenario) => scenario.facts.map((fact) => fact.id)));
+  for (const sourceFactId of draft.sourceFactIds) {
+    if (!factIds.has(sourceFactId)) throw new Error(`draft source fact ${sourceFactId} does not exist`);
+  }
+  for (const note of draft.initialNotes) {
+    const scenario = scenariosById.get(note.sourceCaseId);
+    if (!scenario) throw new Error(`draft note source case ${note.sourceCaseId} does not exist`);
+    validateAuthoredNote(note, scenario, "draft note");
+  }
+}
+
+function mergePageNotes(notes: readonly PageNote[]): PageNote[] {
+  const byId = new Map<string, PageNote>();
+  for (const note of notes) {
+    const existing = byId.get(note.id);
+    if (existing) {
+      if (!samePageNote(existing, note)) {
+        throw new Error(`merge note ${note.id} has conflicting definitions`);
+      }
+      continue;
+    }
+    byId.set(note.id, note);
+  }
+  return [...byId.values()].map(clonePageNote);
+}
+
 function requireActivePage(book: NotebookBookVersion, pageId: string): NotebookPageVersion {
   if (!book.activePageIds.includes(pageId)) throw new Error(`${pageId} is not an active page`);
   const page = book.pagesById[pageId];
@@ -380,9 +506,28 @@ function requireActivePage(book: NotebookBookVersion, pageId: string): NotebookP
   return page;
 }
 
-function runRecallsBoth(run: CaseSimulation, sourcePageIds: readonly [string, string]): boolean {
+function pageDescendsFrom(
+  book: NotebookBookVersion,
+  pageId: string,
+  ancestorPageId: string,
+  visited = new Set<string>(),
+): boolean {
+  if (pageId === ancestorPageId) return true;
+  if (visited.has(pageId)) return false;
+  visited.add(pageId);
+  const page = book.pagesById[pageId];
+  return page?.parentPageIds.some((parentId) =>
+    pageDescendsFrom(book, parentId, ancestorPageId, visited)) ?? false;
+}
+
+function runRecallsBoth(
+  book: NotebookBookVersion,
+  run: CaseSimulation,
+  sourcePageIds: readonly [string, string],
+): boolean {
   const candidates = new Set(run.decision.trace.candidatePages.map((candidate) => candidate.pageId));
-  return sourcePageIds.every((pageId) => candidates.has(pageId));
+  return sourcePageIds.every((pageId) => [...candidates].some((candidatePageId) =>
+    pageDescendsFrom(book, pageId, candidatePageId)));
 }
 
 export function proposeMerge(
@@ -399,7 +544,7 @@ export function proposeMerge(
   const shared = input.observedRuns.find((run) => run.scenarioId === input.sharedSuccessCaseId);
   if (
     !shared
-    || !runRecallsBoth(shared, input.sourcePageIds)
+    || !runRecallsBoth(book, shared, input.sourcePageIds)
     || !shared.outcome.consequences.factsResolved
     || shared.outcome.consequences.followupWork > 0
   ) {
@@ -408,7 +553,7 @@ export function proposeMerge(
   const conflict = input.observedRuns.find((run) => run.scenarioId === input.conflictCaseId);
   if (
     !conflict
-    || !runRecallsBoth(conflict, input.sourcePageIds)
+    || !runRecallsBoth(book, conflict, input.sourcePageIds)
     || (
       conflict.outcome.consequences.factsResolved
       && conflict.outcome.consequences.followupWork === 0
@@ -417,51 +562,65 @@ export function proposeMerge(
     throw new Error("merge must cite a costly conflict");
   }
   if (input.draft.options.length === 0) throw new Error("merge draft has no scope options");
+  for (const note of input.draft.initialNotes) {
+    const sourceRun = input.observedRuns.find((run) => run.scenarioId === note.sourceCaseId);
+    if (!sourceRun) {
+      throw new Error(`merge note ${note.id} source case ${note.sourceCaseId} does not exist in observed runs`);
+    }
+    validatePageNoteRunProvenance(note, sourceRun, `merge note ${note.id}`);
+  }
 
   return {
     sourcePageIds: [leftId, rightId],
     sharedSuccessCaseId: input.sharedSuccessCaseId,
     conflictCaseId: input.conflictCaseId,
-    draft: input.draft,
+    draft: cloneMemoryDraft(input.draft),
   };
 }
 
 export function acceptMerge(
   book: NotebookBookVersion,
   proposal: MergeProposal,
+  observedRuns: readonly CaseSimulation[],
   scope: MemoryScope,
   pageId: string,
   bookId: string,
   teachingWindowId: string,
 ): NotebookBookVersion {
+  const validatedProposal = proposeMerge(book, {
+    sourcePageIds: proposal.sourcePageIds,
+    sharedSuccessCaseId: proposal.sharedSuccessCaseId,
+    conflictCaseId: proposal.conflictCaseId,
+    observedRuns,
+    draft: proposal.draft,
+  });
   requireText(pageId, "page id");
   requireText(bookId, "book id");
   assertTeachingWindowAvailable(book, teachingWindowId);
   if (book.pagesById[pageId]) throw new Error(`page ${pageId} already exists`);
-  const sourcePages = proposal.sourcePageIds.map((sourcePageId) => requireActivePage(book, sourcePageId));
-  const option = proposal.draft.options.find((candidate) => candidate.scope === scope);
+  const sourcePages = validatedProposal.sourcePageIds.map((sourcePageId) => requireActivePage(book, sourcePageId));
+  const option = validatedProposal.draft.options.find((candidate) => candidate.scope === scope);
   if (!option) throw new Error(`merge draft does not offer scope ${scope}`);
   const merged: NotebookPageVersion = {
     id: pageId,
-    familyId: proposal.draft.familyId,
-    parentPageIds: [...proposal.sourcePageIds],
+    familyId: validatedProposal.draft.familyId,
+    parentPageIds: [...validatedProposal.sourcePageIds],
     sourceCaseIds: unique(sourcePages.flatMap((page) => page.sourceCaseIds)),
     sourceFactIds: unique(sourcePages.flatMap((page) => page.sourceFactIds)),
-    sentence: `${proposal.draft.before}${option.phrase}${proposal.draft.after}`,
+    sentence: `${validatedProposal.draft.before}${option.phrase}${validatedProposal.draft.after}`,
     scope,
     selectedPhrase: option.phrase,
     requiredSignals: [...option.requiredSignals],
     requiredTags: [...option.requiredTags],
     supportingSignals: [...(option.supportingSignals ?? [])],
     preferredAction: option.preferredAction,
-    notes: proposal.draft.initialNotes.map((note) => ({
-      ...note,
-      sourceFactIds: [...note.sourceFactIds],
-      whenAnySignals: [...note.whenAnySignals],
-    })),
+    notes: mergePageNotes([
+      ...sourcePages.flatMap((page) => page.notes),
+      ...validatedProposal.draft.initialNotes,
+    ]),
     personalityFit: option.personalityFit,
   };
-  const sourceSet = new Set(proposal.sourcePageIds);
+  const sourceSet = new Set(validatedProposal.sourcePageIds);
   return {
     id: bookId,
     parentId: book.id,
@@ -481,11 +640,11 @@ export function appendPageNote(
   requireText(input.nextBookId, "next book id");
   requireText(input.note.id, "note id");
   requireText(input.note.sentence, "note sentence");
+  validatePageNoteRunProvenance(input.note, input.sourceRun, "page note");
   if (book.pagesById[input.nextPageId]) throw new Error(`page ${input.nextPageId} already exists`);
   if (page.notes.some((note) => note.id === input.note.id)) {
     throw new Error(`page ${page.id} already contains note ${input.note.id}`);
   }
-  if (input.note.sourceFactIds.length === 0) throw new Error("page note must cite at least one fact");
   if (input.note.whenAnySignals.length === 0) throw new Error("page note must have a visible guard meaning");
   const nextPage: NotebookPageVersion = {
     ...page,
@@ -498,11 +657,7 @@ export function appendPageNote(
     supportingSignals: [...page.supportingSignals],
     notes: [
       ...page.notes,
-      {
-        ...input.note,
-        sourceFactIds: [...input.note.sourceFactIds],
-        whenAnySignals: [...input.note.whenAnySignals],
-      },
+      clonePageNote(input.note),
     ],
   };
   return {
@@ -545,11 +700,7 @@ export function revisePageScope(
     requiredTags: [...option.requiredTags],
     supportingSignals: [...(option.supportingSignals ?? [])],
     preferredAction: option.preferredAction,
-    notes: page.notes.map((note) => ({
-      ...note,
-      sourceFactIds: [...note.sourceFactIds],
-      whenAnySignals: [...note.whenAnySignals],
-    })),
+    notes: page.notes.map(clonePageNote),
     personalityFit: option.personalityFit,
   };
 

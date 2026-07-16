@@ -42,8 +42,66 @@ export type PersonalityFit = "direct_resolution" | "cautious_verification" | "ne
 export type MemoryScope = "exact" | "bounded" | "broad";
 
 export interface TranscriptLine {
+  id: string;
   speaker: "customer" | "vera" | "warehouse" | "system" | "manager";
   text: string;
+}
+
+export interface CaseReviewTarget {
+  readonly scenarioId: string;
+  readonly transcriptLineId: string;
+}
+
+export type TeachingProposalEffect =
+  | {
+    readonly kind: "rewrite_reply";
+    readonly coachingPoint: string;
+    readonly revisedText: string;
+  }
+  | { readonly kind: "append_note"; readonly pageId: string; readonly note: Readonly<PageNote> }
+  | { readonly kind: "revise_scope"; readonly pageId: string; readonly scope: MemoryScope }
+  | { readonly kind: "keep_book" };
+
+export interface TeachingProposal {
+  readonly id: string;
+  readonly sourceCaseIds: readonly string[];
+  readonly sourceTranscriptLineIds: readonly string[];
+  readonly label: string;
+  readonly notebookSentence: string | null;
+  readonly effect: TeachingProposalEffect;
+}
+
+export type ReviewVerdict = "approved" | "needs_coaching";
+
+export interface PlayerReviewAssessment {
+  readonly scope: "reply";
+  readonly caseId: string;
+  readonly transcriptLineId: string;
+  readonly verdict: ReviewVerdict;
+  readonly sourceBookVersionId: string;
+  readonly reviewBookVersionId: string;
+}
+
+export interface ConfirmedReviewTeaching {
+  readonly id: string;
+  readonly caseId: string;
+  readonly transcriptLineId: string;
+  readonly proposalId: string;
+  readonly effectKind: Exclude<TeachingProposalEffect["kind"], "keep_book">;
+  readonly previousBookId: string;
+  readonly resultingBookId: string;
+  readonly candidateSource: "ai" | "authored";
+  readonly providerId: string;
+  readonly snapshotId: string | null;
+  readonly model: string | null;
+  readonly promptVersion: string;
+  readonly proposalSnapshot: TeachingProposal;
+}
+
+export interface ReviewTwoAction {
+  readonly kind: "append_note" | "merge" | "strike_page";
+  readonly previousBookId: string;
+  readonly resultingBookId: string;
 }
 
 export interface OutcomeConsequences {
@@ -102,9 +160,32 @@ export interface ScenarioDefinition {
   proposalText: Partial<Record<BusinessAction, string>>;
   outcomes: Partial<Record<BusinessAction, AuthoredOutcome>>;
   teachingSource?: TeachingSource;
+  liveCoaching?: LiveCoachingScript;
 }
 
 export type TeachingAction = "ask" | "check" | "rewrite" | "approve";
+
+export interface LiveCoachingTurn {
+  readonly id: string;
+  readonly draftText: string;
+  readonly correctionReason: string;
+  readonly revisedDraftText: string;
+  readonly afterSendLines: readonly TranscriptLine[];
+  readonly revealedFactIds: readonly string[];
+}
+
+export interface LiveCoachingScript {
+  readonly scenarioId: string;
+  readonly openingLines: readonly TranscriptLine[];
+  readonly initialFactIds: readonly string[];
+  readonly turns: readonly LiveCoachingTurn[];
+}
+
+export interface LiveCoachingResult {
+  readonly actionSequence: readonly TeachingAction[];
+  readonly usedFactIds: readonly string[];
+  readonly rejectedTurnIds: readonly string[];
+}
 
 export interface TeachingEpisode {
   caseId: string;
@@ -129,6 +210,7 @@ export interface PageNote {
   id: string;
   sourceCaseId: string;
   sourceFactIds: readonly string[];
+  readonly sourceTranscriptLineIds: readonly string[];
   sentence: string;
   whenAnySignals: readonly FactSignal[];
   overrideAction: BusinessAction;
@@ -234,6 +316,7 @@ export interface MergeProposal {
 export interface AppendPageNoteInput {
   pageId: string;
   note: PageNote;
+  sourceRun: CaseSimulation;
   nextPageId: string;
   nextBookId: string;
   teachingWindowId: string;

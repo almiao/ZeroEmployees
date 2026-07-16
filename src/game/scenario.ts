@@ -3,7 +3,7 @@ import type { CoworkerVersion, SupportCase } from "./types";
 export const VERSIONS: Record<CoworkerVersion["id"], CoworkerVersion> = {
   v0: Object.freeze({
     id: "v0",
-    name: "到岗时的薇拉",
+    name: "到岗时的欧拉",
     shortName: "昨天的她",
     strategy: "warm",
     learnedFrom: [],
@@ -12,7 +12,7 @@ export const VERSIONS: Record<CoworkerVersion["id"], CoworkerVersion> = {
   }),
   "v1-missing": Object.freeze({
     id: "v1-missing",
-    name: "学过缺件案例的薇拉",
+    name: "学过缺件案例的欧拉",
     shortName: "补件版",
     strategy: "missing_first",
     parentId: "v0",
@@ -22,7 +22,7 @@ export const VERSIONS: Record<CoworkerVersion["id"], CoworkerVersion> = {
   }),
   "v1-evidence": Object.freeze({
     id: "v1-evidence",
-    name: "学过证据边界的薇拉",
+    name: "学过证据边界的欧拉",
     shortName: "核证版",
     strategy: "evidence_first",
     parentId: "v0",
