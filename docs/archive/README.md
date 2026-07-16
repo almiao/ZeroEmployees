@@ -2,7 +2,7 @@
 
 这里保存已经停止作为当前设计目标、但对后续决策仍有价值的验证规格与结论。归档设计可能仍对应仓库中最近一份可玩快照;“归档”不自动表示它经过外部试玩或已经被证伪。归档文件不是当前需求,不得从中直接恢复功能或沿用通过标准。
 
-当前设计规格见 [`../VALIDATION_SLICE_V0_3.md`](../VALIDATION_SLICE_V0_3.md);当前可玩实现是 `src/v03`。
+产品最高层方向见 [`../PRODUCT_NORTH_STAR.md`](../PRODUCT_NORTH_STAR.md)；当前首作方案见 [`../GAME_DESIGN_v3.md`](../GAME_DESIGN_v3.md)；当前验证规格见 [`../VALIDATION_SLICE_V0_3.md`](../VALIDATION_SLICE_V0_3.md)；当前可玩实现是 `src/v03`。
 
 ## V0
 
