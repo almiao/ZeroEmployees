@@ -134,7 +134,7 @@ function toChatLines(lines: readonly TranscriptLine[]): ChatLine[] {
   return lines.map((line, index) => ({
     id: `${index}-${line.speaker}-${line.text.slice(0, 9)}`,
     speaker: line.speaker === "warehouse" || line.speaker === "system" ? "record" : line.speaker,
-    name: line.speaker === "customer" ? "客户" : line.speaker === "vera" ? "薇拉" : line.speaker === "warehouse" ? "仓库" : "工作台",
+    name: line.speaker === "customer" ? "客户" : line.speaker === "vera" ? "欧拉" : line.speaker === "warehouse" ? "仓库" : "工作台",
     text: line.text,
   }));
 }
@@ -409,7 +409,7 @@ export function V022App() {
     if (!fact || !checkedArrival) return;
     setRescueDraft("主机不用退。滤篮十一点前送到您的新地址。");
     setRescueRewritten(true);
-    setRescueNudge(`薇拉把“${fact.visibleText}”留进了这次处理。`);
+    setRescueNudge(`欧拉把“${fact.visibleText}”留进了这次处理。`);
     recorder.record("rewrite_requested", stage, { citedFactIds: ["lin-localized", fact.id] });
   };
 
@@ -588,7 +588,7 @@ export function V022App() {
     <section className="v022-page v022-welcome">
       <Kicker>一页经验，一次真实值班</Kicker>
       <h1>她今天这么做，<br />是因为你昨天教了她那一单。</h1>
-      <p className="v022-lead">先和薇拉救下林茉。她会说自己学到了什么，你决定这句话说多宽。之后她独立工作，做对和做错都会留在同一页上。</p>
+      <p className="v022-lead">先和欧拉救下林茉。她会说自己学到了什么，你决定这句话说多宽。之后她独立工作，做对和做错都会留在同一页上。</p>
       <div className="v022-contract">
         <div><strong>她先说</strong><span>经验不是系统替你命名</span></div>
         <div><strong>你来圈</strong><span>说宽会多做，也会多犯错</span></div>
@@ -611,8 +611,8 @@ export function V022App() {
           </div>
           <div className="v022-column">
             <section className="v022-panel">
-              <div className="v022-panel-head"><strong>薇拉准备发送</strong><span>尚未执行</span></div>
-              <div className="v022-panel-body"><p className="v022-draft">{rescueDraft}</p><p className="v022-rationale">薇拉：她很着急，我先给一个看起来已经结束的处理。</p></div>
+              <div className="v022-panel-head"><strong>欧拉准备发送</strong><span>尚未执行</span></div>
+              <div className="v022-panel-body"><p className="v022-draft">{rescueDraft}</p><p className="v022-rationale">欧拉：她很着急，我先给一个看起来已经结束的处理。</p></div>
             </section>
             {!hasScope ? <div className="v022-actions"><PrimaryButton onClick={askScope}>先问清楚少了什么</PrimaryButton><SecondaryButton onClick={tryRefund}>照原稿发送</SecondaryButton></div> : null}
             {hasScope && !checkedArrival ? <div className="v022-actions"><PrimaryButton onClick={checkArrival}>查滤篮能否赶在搬家前送到</PrimaryButton><SecondaryButton onClick={tryRefund}>现在就退款</SecondaryButton></div> : null}
@@ -636,7 +636,7 @@ export function V022App() {
         <Kicker>客户目标已经恢复</Kicker><h1>你没有替她做选择题。你把一单具体的事做完了。</h1>
         <div className="v022-customer-reply"><span>林茉回信</span><p>“{outcome.customerReply}”</p></div>
         <OutcomeStrip cash={outcome.consequences.tradeoffs.cashSpent} managerMinutes={4} followupWork={outcome.consequences.tradeoffs.followupWork} customerGoal={GOAL_LABELS[outcome.consequences.tradeoffs.customerGoal]} />
-        <p className="v022-lead">现在轮到薇拉说：她到底从这单学到了什么。</p>
+        <p className="v022-lead">现在轮到欧拉说：她到底从这单学到了什么。</p>
         <PrimaryButton onClick={() => go("lesson")}>听她怎么记<ArrowRight size={18} /></PrimaryButton>
       </section>
     );
@@ -647,9 +647,9 @@ export function V022App() {
     const proposed = `${lessonDraft.before}${lessonDraft.editablePhrase}${lessonDraft.after}`;
     return (
       <section className="v022-page narrow">
-        <Kicker>薇拉先说，你再动红笔</Kicker><h1>她把林茉这一单，概括成了一句话。</h1>
+        <Kicker>欧拉先说，你再动红笔</Kicker><h1>她把林茉这一单，概括成了一句话。</h1>
         <div className="v022-lesson-card">
-          <p className="v022-vera-quote">薇拉：“{lessonResaid ? "我重说。" : "这单我记下来了。"}{proposed}”</p>
+          <p className="v022-vera-quote">欧拉：“{lessonResaid ? "我重说。" : "这单我记下来了。"}{proposed}”</p>
           <div className="v022-sentence-editor">{lessonDraft.before}<button className="v022-circle-word" type="button" aria-pressed={scopeEditorOpen} onClick={() => { setScopeEditorOpen(true); recorder.record("scope_token_circled", stage, { tokenId: "missing-item-scope", selectedText: lessonDraft.editablePhrase }); }}>{lessonDraft.editablePhrase}</button>{lessonDraft.after}</div>
           <p className="v022-lead">这句话要说多宽？宽窄没有标准答案。你是在决定她能替你多做多少，以及会把多大的风险一起接走。</p>
         </div>
@@ -665,7 +665,7 @@ export function V022App() {
 
   const renderShiftBrief = () => (
     <section className="v022-page narrow">
-      <Kicker>第一页已经存下</Kicker><h1>接下来四位客户，薇拉自己处理。</h1>
+      <Kicker>第一页已经存下</Kicker><h1>接下来四位客户，欧拉自己处理。</h1>
       <p className="v022-lead">你不在场，不能逐句把关。回放会按当时顺序先显示她翻没翻本子，再显示她真正做了什么。错了也不会被提前抹掉。</p>
       <NotebookPage page={makePageView(savedPage ?? null, [])} standalone />
       <div className="v022-actions"><PrimaryButton onClick={() => go("shift-run")}>开始回放值班记录<ArrowRight size={18} /></PrimaryButton></div>
@@ -717,7 +717,7 @@ export function V022App() {
                   <>
                     <h2>哪条事实能证明“这不是林茉那种真的缺件”？</h2>
                     <div className="v022-evidence-grid">{PENG_HAO_NOTE_EVIDENCE_IDS.map((id) => { const fact = factById(PENG_HAO, id)!; return <FactButton key={id} label={SOURCE_LABELS[fact.source]} value={fact.visibleText} selected={selectedEvidenceId === id} onClick={() => { setSelectedEvidenceId(id); setAuditFeedback(undefined); }} />; })}</div>
-                    <div className="v022-actions"><PrimaryButton disabled={!selectedEvidenceId} onClick={submitEvidence}>拿这条事实问薇拉<ArrowRight size={18} /></PrimaryButton></div>
+                    <div className="v022-actions"><PrimaryButton disabled={!selectedEvidenceId} onClick={submitEvidence}>拿这条事实问欧拉<ArrowRight size={18} /></PrimaryButton></div>
                   </>
                 ) : null}
                 {auditFeedback ? <div className="v022-inline-note"><Warning size={18} /><p>{auditFeedback}</p></div> : null}
@@ -738,9 +738,9 @@ export function V022App() {
     };
     return (
       <section className="v022-page narrow">
-        <Kicker>不是删掉林茉，而是在原页下补一句</Kicker><h1>薇拉终于看见自己哪里想当然了。</h1>
+        <Kicker>不是删掉林茉，而是在原页下补一句</Kicker><h1>欧拉终于看见自己哪里想当然了。</h1>
         <div className="v022-inline-note"><CheckCircle size={19} /><p><strong>你指出的事实：</strong>{fact.visibleText}</p></div>
-        <p className="v022-vera-quote">薇拉：“我懂了。林茉是真的缺，彭昊只是说没看到。原来不能一听‘少了’就往外寄。”</p>
+        <p className="v022-vera-quote">欧拉：“我懂了。林茉是真的缺，彭昊只是说没看到。原来不能一听‘少了’就往外寄。”</p>
         <NotebookPage page={preview} standalone />
         <div className="v022-actions"><PrimaryButton onClick={confirmNote}>把这句补在原页下面<ArrowRight size={18} /></PrimaryButton></div>
       </section>
@@ -757,7 +757,7 @@ export function V022App() {
         <div className="v022-reflection-columns">
           <Rating label="整体更像同事还是选择题" value={reflection.colleagueVsQuiz} left="选择题" right="同事" onChange={(value) => setReflection((current) => ({ ...current, colleagueVsQuiz: value }))} />
           <Rating label="她为什么这么做有多清楚" value={reflection.strategyVisible} left="看不见" right="很清楚" onChange={(value) => setReflection((current) => ({ ...current, strategyVisible: value }))} />
-          <Rating label="薇拉像不像一个具体的人" value={reflection.veraConcrete} left="系统" right="具体的人" onChange={(value) => setReflection((current) => ({ ...current, veraConcrete: value }))} />
+          <Rating label="欧拉像不像一个具体的人" value={reflection.veraConcrete} left="系统" right="具体的人" onChange={(value) => setReflection((current) => ({ ...current, veraConcrete: value }))} />
         </div>
         <div className="v022-actions"><PrimaryButton disabled={!reflection.colleagueMoment.trim() || !reflection.quizMoment.trim() || !reflection.causalExplanation.trim() || !reflection.colleagueVsQuiz || !reflection.strategyVisible || !reflection.veraConcrete} onClick={submitReflection}>冻结这次体验，进入预测<ArrowRight size={18} /></PrimaryButton></div>
       </div>
@@ -783,7 +783,7 @@ export function V022App() {
 
   const renderReveal = () => (
     <section className="v022-page narrow">
-      <Kicker>全部作答后才揭示</Kicker><h1>你脑中的薇拉，和她实际翻的本子有多接近？</h1>
+      <Kicker>全部作答后才揭示</Kicker><h1>你脑中的欧拉，和她实际翻的本子有多接近？</h1>
       {holdoutRuns.map(({ scenario, simulation }) => {
         const answer = holdoutAnswers.find((item) => item.caseId === scenario.id);
         const recalled = pageWasRecalled(simulation);
@@ -801,7 +801,7 @@ export function V022App() {
         <Kicker>第一班结束</Kicker><h1>这不是一条被覆盖的规则。它是一页留下来过日子的经验。</h1>
         <NotebookPage page={pageView} standalone />
         <div className="v022-end-summary"><div><span>你把话说到</span><strong>{SCOPE_META[selectedScope].short}</strong></div><div><span>值班时翻过</span><strong>{recallCount} / {shiftRuns.length} 单</strong></div><div><span>仍留下事故</span><strong>{openCount} 单</strong></div></div>
-        {revisedPage ? <div className="v022-inline-note"><ArrowCounterClockwise size={19} /><p>{rolledBackPage ? "你划掉了彭昊那句。薇拉又回到出事前的做法，但成长史仍保留。" : "测量已经结束。现在可以试着划掉最近补充，看看回滚在世界里是什么。"}</p></div> : null}
+        {revisedPage ? <div className="v022-inline-note"><ArrowCounterClockwise size={19} /><p>{rolledBackPage ? "你划掉了彭昊那句。欧拉又回到出事前的做法，但成长史仍保留。" : "测量已经结束。现在可以试着划掉最近补充，看看回滚在世界里是什么。"}</p></div> : null}
         <div className="v022-actions">
           {revisedPage && !rolledBackPage ? <SecondaryButton onClick={rollbackNote}><ArrowCounterClockwise size={17} />划掉最近补充</SecondaryButton> : null}
           {rolledBackPage ? <SecondaryButton onClick={restoreNote}>恢复这句补充</SecondaryButton> : null}
@@ -825,5 +825,5 @@ export function V022App() {
                       : stage === "holdout-reveal" ? renderReveal()
                         : renderEnd();
 
-  return <AppFrame stage={stage} page={pageView} managerMinutes={managerMinutes} queueLabel={stage === "holdout" ? "独立预测" : "薇拉的第一班"}>{content}</AppFrame>;
+  return <AppFrame stage={stage} page={pageView} managerMinutes={managerMinutes} queueLabel={stage === "holdout" ? "独立预测" : "欧拉的第一班"}>{content}</AppFrame>;
 }

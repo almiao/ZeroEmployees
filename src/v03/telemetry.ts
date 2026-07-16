@@ -24,6 +24,10 @@ function makeSessionId(): string {
   return `v03-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+export function v03ExportFilename(sessionId: string): string {
+  return `euler-v03-validation-${sessionId}.json`;
+}
+
 export class V03TelemetryRecorder {
   private startedAt: string | null = null;
   private startedAtMs: number | null = null;
@@ -73,7 +77,7 @@ export class V03TelemetryRecorder {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `vera-v03-validation-${this.sessionId}.json`;
+    link.download = v03ExportFilename(this.sessionId);
     document.body.appendChild(link);
     link.click();
     link.remove();

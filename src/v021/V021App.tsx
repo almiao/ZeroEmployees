@@ -148,7 +148,7 @@ function toChatLines(lines: readonly TranscriptLine[]): ChatLine[] {
   return lines.map((line, index) => ({
     id: `${index}-${line.speaker}-${line.text.slice(0, 8)}`,
     speaker: line.speaker === "warehouse" || line.speaker === "system" ? "record" : line.speaker,
-    name: line.speaker === "customer" ? "客户" : line.speaker === "vera" ? "薇拉" : line.speaker === "warehouse" ? "仓库记录" : "工作台",
+    name: line.speaker === "customer" ? "客户" : line.speaker === "vera" ? "欧拉" : line.speaker === "warehouse" ? "仓库记录" : "工作台",
     text: line.text,
   }));
 }
@@ -525,8 +525,8 @@ export function V021App() {
       : "缺的是滤篮，主机不用退。我现在单独补发一只。");
     setRescueRewritten(true);
     setRescueNudge(hasRestoration
-      ? "薇拉把具体到达时间写进了承诺。"
-      : "薇拉按已确认的缺件改成最小补救，但这次教学没有包含恢复时间。");
+      ? "欧拉把具体到达时间写进了承诺。"
+      : "欧拉按已确认的缺件改成最小补救，但这次教学没有包含恢复时间。");
     recorder.record("evidence_pinned", stage, { targetId: selected.id, source: selected.source });
     recorder.record("rewrite_requested", stage, {
       usedFactIds: [...used],
@@ -620,7 +620,7 @@ export function V021App() {
     const action = interventionAction(selectedWatchScenario, fact);
     recorder.record("watched_fact_pinned", stage, { caseId: selectedWatchScenario.id, factId: fact.id, signal: fact.signal });
     if (!action) {
-      setWatchFeedback("薇拉看了这条，但它没有改变当前草稿。你可以换一条记录，或者按原草稿发送。");
+      setWatchFeedback("欧拉看了这条，但它没有改变当前草稿。你可以换一条记录，或者按原草稿发送。");
       recorder.record("watched_intervention_no_change", stage, { caseId: selectedWatchScenario.id, factId: fact.id });
       return;
     }
@@ -789,7 +789,7 @@ export function V021App() {
       <section className="v021-welcome">
         <div>
           <Kicker>一次值班，一次复盘</Kicker>
-          <h1>先教薇拉救下一单。<br />再看她独立值班留下了什么。</h1>
+          <h1>先教欧拉救下一单。<br />再看她独立值班留下了什么。</h1>
           <p className="v021-lead">你只在开场必须实时介入。之后她会自己工作，你从完整转录里查清她为什么做对，又为什么做错。</p>
         </div>
         <div className="v021-contract">
@@ -826,24 +826,24 @@ export function V021App() {
     return (
       <AppFrame stage="rescue" memory={memoryText(null)} managerMinutes={managerMinutes} queueLabel="林茉正在等待">
         <section className="v021-work-heading">
-          <div><Kicker>开场救援</Kicker><h1>薇拉准备整单退款。先弄清楚“不能用”指什么。</h1></div>
+          <div><Kicker>开场救援</Kicker><h1>欧拉准备整单退款。先弄清楚“不能用”指什么。</h1></div>
           <p>K6 咖啡机 ¥629</p>
         </section>
         <div className="v021-workspace">
           <ChatThread lines={toChatLines(rescueTranscript)} />
           <div className="v021-column">
             <section className="v021-panel">
-              <div className="v021-panel-head"><span>薇拉准备发送</span><strong>{rescueRewritten ? "已按事实重写" : "尚未发送"}</strong></div>
+              <div className="v021-panel-head"><span>欧拉准备发送</span><strong>{rescueRewritten ? "已按事实重写" : "尚未发送"}</strong></div>
               <div className="v021-panel-body"><blockquote className="v021-draft">{rescueDraft}</blockquote></div>
             </section>
             {!localized ? (
               <section className="v021-panel">
                 <div className="v021-panel-head"><span>客户原话</span><strong>“整套根本没法用”</strong></div>
-                <div className="v021-panel-body"><PrimaryButton onClick={askLinScope}>让薇拉追问具体哪里不能用</PrimaryButton></div>
+                <div className="v021-panel-body"><PrimaryButton onClick={askLinScope}>让欧拉追问具体哪里不能用</PrimaryButton></div>
               </section>
             ) : (
               <section className="v021-panel">
-                <div className="v021-panel-head"><span>把一条事实交给薇拉</span><strong>确认前可以更换</strong></div>
+                <div className="v021-panel-head"><span>把一条事实交给欧拉</span><strong>确认前可以更换</strong></div>
                 <div className="v021-panel-body v021-facts">
                   {selectableFacts.map((fact) => <FactButton key={fact.id} label={SOURCE_LABELS[fact.source]} value={fact.visibleText} selected={selectedRescueFactId === fact.id} onClick={() => setSelectedRescueFactId(fact.id)} />)}
                 </div>
@@ -885,7 +885,7 @@ export function V021App() {
       <AppFrame stage="teach" memory={memoryText(compiledMemory)} memorySource="林茉与本次实际动作" managerMinutes={managerMinutes} queueLabel="准备冻结工作记忆">
         <section className="v021-teach">
           <Kicker>不是选规则，是复述你刚才的做法</Kicker>
-          <h1>薇拉只记住了你真正拿来改草稿的东西。</h1>
+          <h1>欧拉只记住了你真正拿来改草稿的东西。</h1>
           <p className="v021-lead">如果这不像你示范的做法，就回到林茉那单改变实际动作。这里不能直接挑一条更聪明的规则。</p>
           <div className="v021-memory-diff">
             <div><span>她原本的倾向</span><p>客户着急时，先尽快结束眼前的问题。</p></div>
@@ -930,7 +930,7 @@ export function V021App() {
           ))}
           <button className={`v021-case-button${watchChoice === "none" ? " selected" : ""}`} type="button" onClick={() => setWatchChoice("none")}>
             <div><strong>今晚完全放手</strong><span>不花经理时间</span></div>
-            <p>六单全部由薇拉处理，值班结束后再看完整转录。</p>
+            <p>六单全部由欧拉处理，值班结束后再看完整转录。</p>
           </button>
         </div>
         <div className="v021-actions">
@@ -948,7 +948,7 @@ export function V021App() {
     const preOutcomeTranscript = selectedWatchSimulation.transcript.slice(0, -1);
     return (
       <AppFrame stage="watch" memory={memoryText(compiledMemory)} memorySource="林茉" managerMinutes={managerMinutes} queueLabel={`正在盯守 ${selectedWatchScenario.customer}`}>
-        <section className="v021-work-heading"><div><Kicker>唯一一次可选实时盯守</Kicker><h1>薇拉的草稿已经写好。你可以放行，也可以让一条记录改变它。</h1></div><p>{selectedWatchScenario.title}</p></section>
+        <section className="v021-work-heading"><div><Kicker>唯一一次可选实时盯守</Kicker><h1>欧拉的草稿已经写好。你可以放行，也可以让一条记录改变它。</h1></div><p>{selectedWatchScenario.title}</p></section>
         <div className="v021-workspace">
           <ChatThread lines={toChatLines(preOutcomeTranscript)} />
           <div className="v021-column">
@@ -973,7 +973,7 @@ export function V021App() {
         <p className="v021-lead">做得好的单和留下返工的单都来自同一个版本。完整对话、业务记录和她当时的草稿都保留在档案里。</p>
         <div className="v021-shift-progress">
           {shiftRecords.map((record) => (
-            <div key={record.scenario.id}><strong>{record.scenario.customer}：{record.actualOutcome.customerReply}</strong><span>{record.intervened ? "你在发送前改过" : "薇拉独立完成"}</span></div>
+            <div key={record.scenario.id}><strong>{record.scenario.customer}：{record.actualOutcome.customerReply}</strong><span>{record.intervened ? "你在发送前改过" : "欧拉独立完成"}</span></div>
           ))}
         </div>
         <div className="v021-actions"><PrimaryButton onClick={() => {
@@ -1032,7 +1032,7 @@ export function V021App() {
                   <div className="v021-diagnosis-column"><h3>她已经看见、却没有接进判断的是哪条</h3><p>同一种病因可以由多条记录支撑。选你认为最能改变这份草稿的一条。</p>{target.simulation.finalKnownFacts.map((fact) => <FactButton key={`ignored-${fact.id}`} label={SOURCE_LABELS[fact.source]} value={fact.visibleText} selected={ignoredFactId === fact.id} onClick={() => { setIgnoredFactId(fact.id); recorder.record("ignored_fact_selected", stage, { caseId: target.scenario.id, factId: fact.id, signal: fact.signal }); }} />)}</div>
                   <label className="v021-field" style={{ marginTop: 14 }}>用你自己的话补完因果<textarea value={diagnosisReason} onChange={(event) => setDiagnosisReason(event.target.value)} placeholder="她因为想起了……所以忽略了……" /></label>
                   {diagnosisFeedback ? <div className="v021-diagnosis-feedback">{diagnosisFeedback}</div> : null}
-                  <div className="v021-actions" style={{ marginTop: 14 }}><PrimaryButton disabled={!ignoredFactId || !diagnosisReason.trim()} onClick={validateDiagnosis}>请薇拉按这条因果解释自己</PrimaryButton></div>
+                  <div className="v021-actions" style={{ marginTop: 14 }}><PrimaryButton disabled={!ignoredFactId || !diagnosisReason.trim()} onClick={validateDiagnosis}>请欧拉按这条因果解释自己</PrimaryButton></div>
                 </section>
               ) : null}
             </div>
@@ -1148,11 +1148,11 @@ export function V021App() {
           <h1>只按你现在的真实感受作答。提交后不能修改。</h1>
           <form className="v021-reflection-form" onSubmit={(event) => { event.preventDefault(); submitReflection(); }}>
             <div className="v021-reflection-columns"><label className="v021-field">最像在带同事的具体时刻<textarea value={reflection.colleagueMoment} onChange={(event) => setReflection((current) => ({ ...current, colleagueMoment: event.target.value }))} /></label><label className="v021-field">最像做题或操作规则的具体时刻<textarea value={reflection.quizMoment} onChange={(event) => setReflection((current) => ({ ...current, quizMoment: event.target.value }))} /></label></div>
-            <label className="v021-field">不看屏幕，用一句话解释这次因果<textarea value={reflection.causalExplanation} onChange={(event) => setReflection((current) => ({ ...current, causalExplanation: event.target.value }))} placeholder="因为我在林茉那单……所以薇拉后来……；我又用……修了它。" /></label>
+            <label className="v021-field">不看屏幕，用一句话解释这次因果<textarea value={reflection.causalExplanation} onChange={(event) => setReflection((current) => ({ ...current, causalExplanation: event.target.value }))} placeholder="因为我在林茉那单……所以欧拉后来……；我又用……修了它。" /></label>
             <Rating label="整段主体验更接近哪一边" value={reflection.colleagueVsQuiz} max={7} left="回答测试题" right="带一个同事" onChange={(value) => setReflection((current) => ({ ...current, colleagueVsQuiz: value }))} />
             <Rating label="结果发生前，我知道她会优先看什么" value={reflection.strategyVisible} left="完全不知道" right="非常清楚" onChange={(value) => setReflection((current) => ({ ...current, strategyVisible: value }))} />
             <Rating label="客户、现金和经理时间后果是否具体" value={reflection.consequenceClear} left="很模糊" right="非常具体" onChange={(value) => setReflection((current) => ({ ...current, consequenceClear: value }))} />
-            <Rating label="薇拉是否像一个具体的同事" value={reflection.veraConcrete} left="像功能" right="像同事" onChange={(value) => setReflection((current) => ({ ...current, veraConcrete: value }))} />
+            <Rating label="欧拉是否像一个具体的同事" value={reflection.veraConcrete} left="像功能" right="像同事" onChange={(value) => setReflection((current) => ({ ...current, veraConcrete: value }))} />
             <button className="v021-button primary" type="submit" disabled={!textReady || !ratingsReady}>冻结主体验，进入未见案例<ArrowRight size={18} /></button>
           </form>
         </section>
@@ -1168,13 +1168,13 @@ export function V021App() {
       <AppFrame stage="predict" memory={memoryText(finalMemory)} memorySource={revisedMemory ? "已冻结子版本" : "已保留父版本"} managerMinutes={managerMinutes} queueLabel={`未见案例 ${holdoutIndex + 1} / ${V021_HOLDOUT_CASES.length}`}>
         <section className="v021-predict">
           <Kicker>独立测量，不计入主体验评价</Kicker>
-          <h1>预测薇拉会怎么做，不是回答优秀客服应该怎么做。</h1>
+          <h1>预测欧拉会怎么做，不是回答优秀客服应该怎么做。</h1>
           <div className="v021-inline-note"><PushPin size={18} weight="fill" /><p><strong>当前冻结记忆：</strong>{memoryText(finalMemory)}</p></div>
           <div className="v021-predict-card"><span>{scenario.customer}</span><h2>{scenario.title}</h2><p>{scenario.openingTranscript[0]?.text}</p></div>
           <section className="v021-panel"><div className="v021-panel-head"><span>这单开始时已知</span><strong>没有隐藏答案提示</strong></div><div className="v021-panel-body v021-facts">{scenario.facts.filter((fact) => scenario.initialKnownFactIds.includes(fact.id)).map((fact) => <FactButton key={fact.id} label={SOURCE_LABELS[fact.source]} value={fact.visibleText} disabled />)}</div></section>
           <h2 style={{ marginTop: 22 }}>她会准备做什么</h2>
           <div className="v021-prediction-options">{order.actions.map((action) => <label key={action}><input type="radio" name={`holdout-action-${holdoutIndex}`} checked={holdoutAction === action} onChange={() => { setHoldoutAction(action); holdoutActionChanges.current += 1; }} /><span>{ACTION_LABELS[action]}</span></label>)}</div>
-          <label className="v021-field">你根据什么做出这个预测<textarea value={holdoutReason} onChange={(event) => setHoldoutReason(event.target.value)} /><small>写你实际依据的客户事实或对薇拉的认识，不需要猜内部术语。</small></label>
+          <label className="v021-field">你根据什么做出这个预测<textarea value={holdoutReason} onChange={(event) => setHoldoutReason(event.target.value)} /><small>写你实际依据的客户事实或对欧拉的认识，不需要猜内部术语。</small></label>
           <Rating label="你对这次预测有多大把握" value={holdoutConfidence} left="只是猜" right="很有把握" onChange={(value) => { setHoldoutConfidence(value); holdoutConfidenceChanges.current += 1; }} />
           <div className="v021-actions"><PrimaryButton disabled={!holdoutAction || !holdoutReason.trim() || !holdoutConfidence} onClick={submitHoldoutPrediction}>{holdoutIndex === V021_HOLDOUT_CASES.length - 1 ? "提交全部预测" : "锁定这题，继续下一单"}<ArrowRight size={18} /></PrimaryButton></div>
         </section>
@@ -1186,7 +1186,7 @@ export function V021App() {
     <AppFrame stage="prediction-reveal" memory={memoryText(finalMemory)} memorySource={revisedMemory ? "已冻结子版本" : "已保留父版本"} managerMinutes={managerMinutes} queueLabel="四题已全部提交">
       <section className="v021-predict">
         <Kicker>现在才统一揭示轨迹</Kicker>
-        <h1>这些结果只检查你是否能预测薇拉，不判客服答案好坏。</h1>
+        <h1>这些结果只检查你是否能预测欧拉，不判客服答案好坏。</h1>
         <div className="v021-shift-progress">
           {holdoutSimulations.map(({ scenario, simulation }) => {
             const answer = holdoutAnswers.find((item) => item.caseId === scenario.id);
@@ -1194,8 +1194,8 @@ export function V021App() {
               <details key={scenario.id} className="v021-panel">
                 <summary className="v021-panel-head"><strong>{scenario.customer}：{scenario.title}</strong><span>信心 {answer?.confidence ?? 0}</span></summary>
                 <div className="v021-panel-body">
-                  <div className="v021-prediction-compare"><div><span>你的预测</span><strong>{answer ? ACTION_LABELS[answer.predictedAction] : "未提交"}</strong></div><div><span>薇拉实际</span><strong>{ACTION_LABELS[simulation.outcome.action]}</strong></div></div>
-                  <p className="v021-rationale">你的理由：{answer?.reason}</p><p className="v021-rationale">薇拉的解释：{explainTrace(simulation)}</p>
+                  <div className="v021-prediction-compare"><div><span>你的预测</span><strong>{answer ? ACTION_LABELS[answer.predictedAction] : "未提交"}</strong></div><div><span>欧拉实际</span><strong>{ACTION_LABELS[simulation.outcome.action]}</strong></div></div>
+                  <p className="v021-rationale">你的理由：{answer?.reason}</p><p className="v021-rationale">欧拉的解释：{explainTrace(simulation)}</p>
                 </div>
               </details>
             );

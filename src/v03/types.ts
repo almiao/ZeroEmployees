@@ -42,8 +42,28 @@ export type PersonalityFit = "direct_resolution" | "cautious_verification" | "ne
 export type MemoryScope = "exact" | "bounded" | "broad";
 
 export interface TranscriptLine {
+  id: string;
   speaker: "customer" | "vera" | "warehouse" | "system" | "manager";
   text: string;
+}
+
+export interface CaseReviewTarget {
+  readonly scenarioId: string;
+  readonly transcriptLineId: string;
+}
+
+export type TeachingProposalEffect =
+  | { readonly kind: "append_note"; readonly pageId: string; readonly note: Readonly<PageNote> }
+  | { readonly kind: "revise_scope"; readonly pageId: string; readonly scope: MemoryScope }
+  | { readonly kind: "keep_book" };
+
+export interface TeachingProposal {
+  readonly id: string;
+  readonly sourceCaseIds: readonly string[];
+  readonly sourceTranscriptLineIds: readonly string[];
+  readonly label: string;
+  readonly notebookSentence: string | null;
+  readonly effect: TeachingProposalEffect;
 }
 
 export interface OutcomeConsequences {
@@ -129,6 +149,7 @@ export interface PageNote {
   id: string;
   sourceCaseId: string;
   sourceFactIds: readonly string[];
+  readonly sourceTranscriptLineIds: readonly string[];
   sentence: string;
   whenAnySignals: readonly FactSignal[];
   overrideAction: BusinessAction;
@@ -234,6 +255,7 @@ export interface MergeProposal {
 export interface AppendPageNoteInput {
   pageId: string;
   note: PageNote;
+  sourceRun: CaseSimulation;
   nextPageId: string;
   nextBookId: string;
   teachingWindowId: string;

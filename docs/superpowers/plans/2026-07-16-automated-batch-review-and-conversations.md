@@ -22,7 +22,7 @@
 - Modify `src/v03/V03App.tsx`: launch all three batches automatically and compose round-specific review actions.
 - Modify `src/v03/telemetry.test.ts`: lock automatic batch event order and current export filename.
 - Modify `src/v03/styles.css`: style the operations workbench and longer conversation detail responsively.
-- Modify repository-tracked text files containing `薇拉`: replace player/documentation text with `欧拉`.
+- Modify repository-tracked text files containing the old visible name: replace player/documentation text with `欧拉`.
 - Modify `src/v03/telemetry.ts`: change the current export filename prefix from `vera-` to `euler-`.
 - Modify `README.md`, `src/v03/README.md`, `docs/VALIDATION_SLICE_V0_3.md`, and `docs/V03_CASE_VALIDATION_MATRIX.md`: document automatic review and multi-turn content.
 
@@ -991,7 +991,7 @@ git commit -m "feat: run each Euler batch automatically"
 ### Task 8: Global Euler rename
 
 **Files:**
-- Modify: every repository-tracked text file returned by `rg -l '薇拉'`
+- Modify: every repository-tracked text file returned by the old-visible-name scan in Step 1
 - Modify: `src/v03/telemetry.ts:76`
 - Modify: tests containing the old visible name
 
@@ -1000,8 +1000,10 @@ git commit -m "feat: run each Euler batch automatically"
 Run:
 
 ```bash
-rg -l '薇拉' --glob '!node_modules/**' --glob '!dist/**' > /tmp/zeroemployees-rename-files.txt
-rg -n 'vera-v03-validation' src/v03
+OLD_VISIBLE_NAME=$'\xE8\x96\x87\xE6\x8B\x89'
+OLD_EXPORT_PREFIX='vera-v03-'
+rg -l "$OLD_VISIBLE_NAME" --glob '!node_modules/**' --glob '!dist/**' > /tmp/zeroemployees-rename-files.txt
+rg -n "${OLD_EXPORT_PREFIX}validation" src/v03
 ```
 
 Expected: the first command lists current UI, historical UI, docs, specs, and tests; the second lists `src/v03/telemetry.ts`.
@@ -1011,14 +1013,15 @@ Expected: the first command lists current UI, historical UI, docs, specs, and te
 Run:
 
 ```bash
-rg -l -0 '薇拉' --glob '!node_modules/**' --glob '!dist/**' | xargs -0 perl -pi -e 's/薇拉/欧拉/g'
+OLD_VISIBLE_NAME=$'\xE8\x96\x87\xE6\x8B\x89'
+rg -l -0 "$OLD_VISIBLE_NAME" --glob '!node_modules/**' --glob '!dist/**' | xargs -0 env OLD_VISIBLE_NAME="$OLD_VISIBLE_NAME" perl -pi -e 's/\Q$ENV{OLD_VISIBLE_NAME}\E/欧拉/g'
 ```
 
 This intentionally updates archive documents and historical UI copy as requested. Do not replace internal transcript speaker `"vera"`, TypeScript identifiers such as `V03TelemetryRecorder`, case/page IDs, or telemetry event names.
 
 - [ ] **Step 3: Fix the rename sentence and current export filename**
 
-In the approved design spec, replace the now-mechanical phrase `欧拉 to 欧拉` with `旧角色名 to 欧拉` if it appears. In `src/v03/telemetry.ts` change:
+In the approved design spec, replace the mechanically degenerated rename sentence with `旧角色名 to 欧拉` if needed. In `src/v03/telemetry.ts` change:
 
 ```ts
 link.download = `euler-v03-validation-${this.sessionId}.json`;
@@ -1045,8 +1048,10 @@ expect(v03ExportFilename("session-test")).toBe("euler-v03-validation-session-tes
 Run:
 
 ```bash
-rg -n '薇拉' --glob '!node_modules/**' --glob '!dist/**'
-rg -n 'vera-v03-validation' src/v03
+OLD_VISIBLE_NAME=$'\xE8\x96\x87\xE6\x8B\x89'
+OLD_EXPORT_PREFIX='vera-v03-'
+rg -n "$OLD_VISIBLE_NAME" --glob '!node_modules/**' --glob '!dist/**'
+rg -n "${OLD_EXPORT_PREFIX}validation" src/v03
 ```
 
 Expected: both commands return no matches. `rg -n 'speaker: "vera"|line.speaker === "vera"' src` must still return internal schema usages.
@@ -1101,7 +1106,12 @@ Change the design status to `Approved and implemented in V0.3` only after Tasks 
 Run:
 
 ```bash
-rg -n '逐单播放|看她先翻了哪一页|薇拉|vera-v03-validation' README.md src/v03/README.md docs/VALIDATION_SLICE_V0_3.md docs/V03_CASE_VALIDATION_MATRIX.md
+CURRENT_DOCS=(README.md src/v03/README.md docs/VALIDATION_SLICE_V0_3.md docs/V03_CASE_VALIDATION_MATRIX.md)
+OLD_VISIBLE_NAME=$'\xE8\x96\x87\xE6\x8B\x89'
+OLD_EXPORT_PREFIX='vera-v03-'
+rg -n '逐单播放|看她先翻了哪一页' "${CURRENT_DOCS[@]}"
+rg -n "$OLD_VISIBLE_NAME" "${CURRENT_DOCS[@]}"
+rg -n "${OLD_EXPORT_PREFIX}validation" "${CURRENT_DOCS[@]}"
 git diff --check
 ```
 
@@ -1162,7 +1172,7 @@ Continue through teaching B and Round Two review. Confirm all 7 cases are immedi
 
 - [ ] **Step 6: Verify mobile and names**
 
-At 390×844 verify one-column list/detail, no horizontal overflow, no overlap, usable filters/sort, and conversation-first reading order. Search page text through the complete flow for `薇拉`; expected no matches. Trigger export and verify the download filename begins `euler-v03-validation-`.
+At 390×844 verify one-column list/detail, no horizontal overflow, no overlap, usable filters/sort, and conversation-first reading order. Search page text through the complete flow for the old visible name; expected no matches. Trigger export and verify the download filename begins `euler-v03-validation-`.
 
 - [ ] **Step 7: Inspect final repository state**
 
@@ -1171,7 +1181,10 @@ Run:
 ```bash
 git status --short --untracked-files=all
 git diff --check
-rg -n '薇拉|vera-v03-validation' --glob '!node_modules/**' --glob '!dist/**'
+OLD_VISIBLE_NAME=$'\xE8\x96\x87\xE6\x8B\x89'
+OLD_EXPORT_PREFIX='vera-v03-'
+rg -n "$OLD_VISIBLE_NAME" --glob '!node_modules/**' --glob '!dist/**'
+rg -n "${OLD_EXPORT_PREFIX}validation" --glob '!node_modules/**' --glob '!dist/**'
 ```
 
 Expected: no generated browser artifacts, no old visible name, and only intentional implementation changes.

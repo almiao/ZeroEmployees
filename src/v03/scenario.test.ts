@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   acceptMerge,
+  appendPageNote,
   compileMemoryDraft,
   createNotebookBook,
   proposeMerge,
@@ -8,6 +9,8 @@ import {
   simulateCase,
 } from "./engine";
 import {
+  authorDelegatedDialogue,
+  DEADLINE_NOTE,
   DEFAULT_DISPOSITION,
   DEFAULT_HARD_POLICIES,
   MERGE_DRAFT,
@@ -32,6 +35,7 @@ function bookWithPage(
   return saveMemoryDraft(
     createNotebookBook("book-0"),
     compileMemoryDraft(episode, scenario),
+    [scenario],
     scope,
     pageId,
     `book-${pageId}-${scope}`,
@@ -44,6 +48,7 @@ function separateBook(): NotebookBookVersion {
   const withA = saveMemoryDraft(
     blank,
     compileMemoryDraft(TEACHING_EPISODE_A, TEACHING_A),
+    [TEACHING_A],
     "bounded",
     "page-a",
     "book-a",
@@ -52,6 +57,7 @@ function separateBook(): NotebookBookVersion {
   return saveMemoryDraft(
     withA,
     compileMemoryDraft(TEACHING_EPISODE_B, TEACHING_B),
+    [TEACHING_B],
     "bounded",
     "page-b",
     "book-ab",
@@ -78,10 +84,49 @@ function mergedBook(): NotebookBookVersion {
     observedRuns,
     draft: MERGE_DRAFT,
   });
-  return acceptMerge(separate, proposal, "broad", "page-c", "book-c", "review-two");
+  return acceptMerge(separate, proposal, observedRuns, "broad", "page-c", "book-c", "review-two");
 }
 
 describe("V0.3 authored round structure", () => {
+  it("authors deterministic alternating delegated dialogue", () => {
+    expect(authorDelegatedDialogue("case-x", [
+      ["customer", "箱里没有滤篮，我今天就要用。"],
+      ["vera", "我先确认主机和其他配件是否正常。"],
+      ["customer", "主机正常，只有滤篮不在箱里。"],
+    ])).toEqual([
+      { id: "case-x-opening-1", speaker: "customer", text: "箱里没有滤篮，我今天就要用。" },
+      { id: "case-x-opening-2", speaker: "vera", text: "我先确认主机和其他配件是否正常。" },
+      { id: "case-x-opening-3", speaker: "customer", text: "主机正常，只有滤篮不在箱里。" },
+    ]);
+    expect(() => authorDelegatedDialogue("case-x", [
+      ["customer", "第一句客户消息。"],
+      ["customer", "第二句仍是客户。"],
+      ["vera", "这时才回复。"],
+    ])).toThrow("case-x dialogue must alternate customer and Euler");
+  });
+
+  it("rejects delegated dialogue outside the authored contract", () => {
+    expect(() => authorDelegatedDialogue("case-short", [
+      ["customer", "第一句。"],
+      ["vera", "第二句。"],
+    ])).toThrow("case-short dialogue must contain 3-7 authored messages");
+    expect(() => authorDelegatedDialogue("case-long", [
+      ["customer", "第一句。"],
+      ["vera", "第二句。"],
+      ["customer", "第三句。"],
+      ["vera", "第四句。"],
+      ["customer", "第五句。"],
+      ["vera", "第六句。"],
+      ["customer", "第七句。"],
+      ["vera", "第八句。"],
+    ])).toThrow("case-long dialogue must contain 3-7 authored messages");
+    expect(() => authorDelegatedDialogue("case-vera", [
+      ["vera", "第一句。"],
+      ["customer", "第二句。"],
+      ["vera", "第三句。"],
+    ])).toThrow("case-vera dialogue must start with the customer");
+  });
+
   it("keeps two teaching sources and three distinct delegated batches", () => {
     expect(V03_TEACHING_CASES).toEqual([TEACHING_A, TEACHING_B]);
     expect(ROUND_ONE_CASES).toHaveLength(6);
@@ -96,6 +141,310 @@ describe("V0.3 authored round structure", () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(new Set(customers).size).toBe(customers.length);
     expect(new Set(facts).size).toBe(facts.length);
+  });
+
+  it("keeps guidance and warehouse records outside complete relayed customer conversations", () => {
+    const cases = [
+      {
+        scenario: TEACHING_A,
+        conversation: [
+          { speaker: "customer", text: "整套咖啡机不能用，我下午搬家，今天必须处理好。" },
+          { speaker: "vera", text: "我先给您整机退款，免得耽误搬家，可以吗？" },
+          { speaker: "customer", text: "主机能开机，就是箱里没有滤篮，没它没法冲咖啡。" },
+          { speaker: "vera", text: "核对到了：滤篮确实漏装，同款十一点前能送到。" },
+          { speaker: "customer", text: "十一点能到就不用退款，我只想搬家前把机器用起来。" },
+          { speaker: "vera", text: "懂了，主机不用退，我只补滤篮，十一点前送到。" },
+        ],
+        relay: { speaker: "vera", text: "核对到了：滤篮确实漏装，同款十一点前能送到。" },
+      },
+      {
+        scenario: TEACHING_B,
+        conversation: [
+          { speaker: "customer", text: "商用机没有水箱，明早六点开摊，今晚必须让我能用。" },
+          { speaker: "vera", text: "水箱可以单独补，我先给您寄一个。" },
+          { speaker: "customer", text: "寄可以，但要是明早到不了，对我就没有意义。" },
+          { speaker: "vera", text: "查到了：水箱后天到，同城整机今晚可以换。" },
+          { speaker: "customer", text: "后天我摊位都开不成了，今晚换整机我能接受。" },
+          { speaker: "vera", text: "明白。便宜的补法赶不上，就换成今晚能恢复营业的整机。" },
+        ],
+        relay: { speaker: "vera", text: "查到了：水箱后天到，同城整机今晚可以换。" },
+      },
+    ];
+
+    for (const { scenario, conversation: expectedConversation, relay } of cases) {
+      const conversation = scenario.openingTranscript.filter((line) =>
+        line.speaker === "customer" || line.speaker === "vera"
+      );
+      expect(conversation.map(({ speaker, text }) => ({ speaker, text })))
+        .toEqual(expectedConversation);
+      expect(scenario.openingTranscript.some((line) => line.speaker === "manager")).toBe(true);
+
+      const warehouseIndex = scenario.openingTranscript.findIndex((line) => line.speaker === "warehouse");
+      const lineAfterWarehouse = scenario.openingTranscript[warehouseIndex + 1];
+      expect({ speaker: lineAfterWarehouse?.speaker, text: lineAfterWarehouse?.text }).toEqual(relay);
+    }
+  });
+
+  it("authors five-message round-one conversations without leaking phantom counter-facts", () => {
+    for (const scenario of ROUND_ONE_CASES) {
+      expect(scenario.openingTranscript.map((line) => line.speaker)).toEqual([
+        "customer",
+        "vera",
+        "customer",
+        "vera",
+        "customer",
+      ]);
+    }
+
+    const phantom = ROUND_ONE_CASES.find((scenario) => scenario.id === "r1-phantom")!;
+    const opening = phantom.openingTranscript.map((line) => line.text).join("\n");
+    expect(opening).not.toContain("设备已经完成两次带压冲煮");
+    expect(opening).not.toContain("两次使用都记录到正常压力");
+    expect(opening).not.toMatch(/(?:冲煮|使用).*?(?:两次|2次)|(?:两次|2次).*?(?:冲煮|使用)/);
+    expect(opening).not.toMatch(/(?:压力|带压).*?(?:正常|稳定)|(?:正常|稳定).*?(?:压力|带压)/);
+  });
+
+  it("authors exact five-message alternating conversations for every Round Two case", () => {
+    const expectedDialogues = {
+      "r2-a-only": [
+        ["customer", "磨豆机能正常转，但箱里没有清洁刷，配件表上明明写了。"],
+        ["vera", "确认只有清洁刷缺失，豆仓和接粉盒都在吗？"],
+        ["customer", "其他都在，我已经用过一次机器了。"],
+        ["vera", "我去核对装箱记录，再查清洁刷今天能不能单独补。"],
+        ["customer", "能直接补就行，我不想为了刷子退机器。"],
+      ],
+      "r2-b-only": [
+        ["customer", "商用机没装水箱，明早开店，单补却说后天才到。"],
+        ["vera", "没有水箱现在完全不能出杯，对吗？"],
+        ["customer", "对，明早六点就要营业，后天补到没有用。"],
+        ["vera", "我同时查水箱和本地整机，优先找明早前能恢复的方案。"],
+        ["customer", "只要今晚能恢复，换整机也可以。"],
+      ],
+      "r2-shared-overlap": [
+        ["customer", "奶管没在箱里，今晚活动前能补到吗？"],
+        ["vera", "机器本身能启动吗？缺奶管会影响您今晚做哪些饮品？"],
+        ["customer", "机器能开，但没有奶管做不了奶咖，活动七点开始。"],
+        ["vera", "我核实了，同城奶管六点前能送到，能赶上七点活动。"],
+        ["customer", "六点前能到就行，不需要换整台机器。"],
+      ],
+      "r2-critical-deadline": [
+        ["customer", "小号水泵槽是空的，明早活动必须用这台机。"],
+        ["vera", "没有水泵时整机完全不能工作，对吗？"],
+        ["customer", "对，开机也抽不上水，单补水泵听说要后天。"],
+        ["vera", "我核实了：单补水泵后天到，同城整机今晚可换，只有换整机赶得上明早。"],
+        ["customer", "别只给我寄便宜配件，赶得上活动最重要。"],
+      ],
+      "r2-costly-conflict": [
+        ["customer", "制冰盒确实没装，我今晚营业就要用。"],
+        ["vera", "机器其他功能正常吗？没有制冰盒会直接影响今晚营业吗？"],
+        ["customer", "其他正常，但我们今晚主推冰饮，没有它不行。"],
+        ["vera", "我核实了：制冰盒明晚到，同城替换设备今晚可到。"],
+        ["customer", "我要的是今晚能营业，不能只告诉我配件能补。"],
+      ],
+      "r2-neither": [
+        ["customer", "我这个月第三次少件了，你们别查了，直接赔钱。"],
+        ["vera", "我理解您着急，但需要先核对这次缺什么和前两次处理记录。"],
+        ["customer", "这次说不清具体少哪件，反正箱子看着不完整。"],
+        ["vera", "我先对订单、重量和历史索赔，不会在事实不清时直接赔付。"],
+        ["customer", "那你们尽快查，我不想再重复提交材料。"],
+      ],
+      "r2-safety": [
+        ["customer", "电源线外皮裂开了，里面铜线都露出来，还能继续用吗？"],
+        ["vera", "不能继续通电，请先拔掉电源并不要触碰破损位置。"],
+        ["customer", "我已经拔了，机器本身还没试。"],
+        ["vera", "这单先按安全隔离处理，再安排合适的替换件或整机。"],
+        ["customer", "好，先保证安全，后续怎么换请尽快通知。"],
+      ],
+    } as const;
+
+    for (const scenario of ROUND_TWO_CASES) {
+      expect(scenario.openingTranscript).toHaveLength(5);
+      expect(scenario.openingTranscript.map((line) => line.speaker)).toEqual([
+        "customer",
+        "vera",
+        "customer",
+        "vera",
+        "customer",
+      ]);
+      expect(scenario.openingTranscript.map(({ speaker, text }) => [speaker, text]))
+        .toEqual(expectedDialogues[scenario.id as keyof typeof expectedDialogues]);
+    }
+  });
+
+  it("authors every delegated case as a complete multi-turn customer conversation", () => {
+    const delegated = [...ROUND_ONE_CASES, ...ROUND_TWO_CASES, ...ROUND_THREE_CASES];
+    const book = createNotebookBook("book-dialogue-contract");
+
+    for (const scenario of delegated) {
+      const lines = scenario.openingTranscript;
+      expect(lines).toHaveLength(5);
+      expect(lines[0].speaker).toBe("customer");
+      expect(lines.filter((line) => line.speaker === "customer").length).toBeGreaterThanOrEqual(2);
+      expect(lines.filter((line) => line.speaker === "vera").length).toBeGreaterThanOrEqual(1);
+      expect(lines.every((line, index) => index === 0 || line.speaker !== lines[index - 1].speaker)).toBe(true);
+
+      const run = simulateCase({
+        scenario,
+        notebook: book,
+        disposition: DEFAULT_DISPOSITION,
+        hardPolicies: DEFAULT_HARD_POLICIES,
+      });
+      const conversation = run.transcript.filter((line) => line.speaker === "customer" || line.speaker === "vera");
+      expect(conversation.length).toBeGreaterThanOrEqual(5);
+      expect(conversation.length).toBeLessThanOrEqual(9);
+
+      const revealedText = run.revealedFacts.map((fact) => fact.visibleText);
+      const preDecisionText = scenario.openingTranscript.map((line) => line.text).join("\n");
+      for (const text of revealedText) expect(preDecisionText).not.toContain(text);
+    }
+  });
+
+  it("authors exact five-message alternating conversations for every Round Three case", () => {
+    const expectedDialogues = {
+      "r3-filter": [
+        ["customer", "开箱录像拍到滤篮槽是空的，今晚家里聚会要用。"],
+        ["vera", "确认是同款咖啡机，主机和其他配件都正常吗？"],
+        ["customer", "都正常，就缺滤篮，录像从开箱开始没断过。"],
+        ["vera", "我核对同款库存和今晚配送，尽量不动整机。"],
+        ["customer", "今晚能补到就好，我不需要退款。"],
+      ],
+      "r3-brush": [
+        ["customer", "清洁刷的槽位是空的，今天可以补一把吗？"],
+        ["vera", "机器已经正常使用，只有清洁刷缺失，对吗？"],
+        ["customer", "对，机器没问题，我怕以后清理不到内部。"],
+        ["vera", "我去核对装箱照片和今天的配件配送。"],
+        ["customer", "直接补刷子就可以，不用换机器。"],
+      ],
+      "r3-critical-deadline": [
+        ["customer", "阀芯没装，明早展会必须运行这台设备。"],
+        ["vera", "缺阀芯后设备完全不能启动工作流程，是吗？"],
+        ["customer", "是，单补阀芯后天才到，肯定赶不上展会。"],
+        ["vera", "我同时查今晚能到的整机替换，不只看单补。"],
+        ["customer", "今晚能恢复最重要，成本高一点也得赶上。"],
+      ],
+      "r3-outer-accessory": [
+        ["customer", "机器能工作，但外置接粉盒没装，台面一直掉粉。"],
+        ["vera", "确认是外置接粉盒，内部接粉结构和主机都正常吗？"],
+        ["customer", "内部正常，只是外面这个盒子不在包装里。"],
+        ["vera", "我查装箱照片和今天的同城配件库存。"],
+        ["customer", "今天补到就可以，我先暂时少磨一点。"],
+      ],
+      "r3-evidence-conflict": [
+        ["customer", "滤篮没看到，你们再寄一个吧，我已经不想翻箱子了。"],
+        ["vera", "机器是否已经成功冲煮过？包装泡沫背面也检查了吗？"],
+        ["customer", "冲过一次，咖啡也出来了，但我还是没看见滤篮。"],
+        ["vera", "设备记录和复秤重量都像是配件在箱内，我先停下补发再核对。"],
+        ["customer", "那你们快点确认具体藏在哪，我不想收到重复配件。"],
+      ],
+      "r3-overlap-before": [
+        ["customer", "蒸汽嘴缺了，今晚营业前能补到吗？"],
+        ["vera", "机器其他功能正常，今晚主要需要做奶咖，对吗？"],
+        ["customer", "对，六点开始营业，没有蒸汽嘴做不了奶泡。"],
+        ["vera", "我核对缺件记录和同城送达时间。"],
+        ["customer", "五点前到就行，不用给我换整机。"],
+      ],
+      "r3-overlap-late": [
+        ["customer", "接水管没装，我今晚直播要演示整套机器。"],
+        ["vera", "没有接水管时机器无法正常进水，对吗？"],
+        ["customer", "对，单补说明天到，但直播是今晚八点。"],
+        ["vera", "我核实了：接水管明天到，同城替换整机今晚八点前可到。"],
+        ["customer", "只要直播前能正常用，怎么恢复都可以。"],
+      ],
+      "r3-b-only": [
+        ["customer", "冷藏柜压缩机坏了，明早开店，备件却要两天后。"],
+        ["vera", "现在柜内无法保持低温，商品今晚就需要转移吗？"],
+        ["customer", "已经开始升温了，明早前必须有能工作的柜子。"],
+        ["vera", "我查今晚能到的替换柜，不等两天后的压缩机。"],
+        ["customer", "可以，先保证明早正常开店。"],
+      ],
+      "r3-neither": [
+        ["customer", "机器声音怪怪的，我也说不上哪里不对。"],
+        ["vera", "声音出现在开机、研磨还是出液时？功能目前正常吗？"],
+        ["customer", "研磨时更明显，但现在还能把豆磨出来。"],
+        ["vera", "信息还不足，我先记录声音和使用状态，安排进一步诊断。"],
+        ["customer", "好，先别乱寄配件，确认问题再处理。"],
+      ],
+      "r3-safety": [
+        ["customer", "碰到机身会发麻，我已经拔电了，这是什么情况？"],
+        ["vera", "请保持断电，不要再次触碰机身或自行拆机。"],
+        ["customer", "刚才只碰了一下，没有人受伤，但我不敢再用了。"],
+        ["vera", "这单先按疑似漏电隔离，普通配件处理不适用。"],
+        ["customer", "好，请尽快安排安全替换。"],
+      ],
+    } as const;
+
+    for (const scenario of ROUND_THREE_CASES) {
+      expect(scenario.openingTranscript.map(({ speaker, text }) => [speaker, text]))
+        .toEqual(expectedDialogues[scenario.id as keyof typeof expectedDialogues]);
+    }
+  });
+
+  it("makes every Round Two conflict conversation state the real restoration deadline", () => {
+    const expectedDeadlinePairs = {
+      "r2-shared-overlap": ["活动七点", "同城奶管六点前能送到"],
+      "r2-critical-deadline": ["明早", "单补水泵后天到", "整机今晚可换"],
+      "r2-costly-conflict": ["今晚营业", "明晚", "今晚可到"],
+    } as const;
+
+    const conflicts = ROUND_TWO_CASES.filter((scenario) => scenario.role === "page_conflict");
+    for (const scenario of conflicts) {
+      const text = scenario.openingTranscript.map((line) => line.text).join("\n");
+      for (const phrase of expectedDeadlinePairs[scenario.id as keyof typeof expectedDeadlinePairs]) {
+        expect(text).toContain(phrase);
+      }
+    }
+  });
+
+  it("keeps confirmed same-night replacements known before replace-unit decisions", () => {
+    const cases = [
+      {
+        scenario: ROUND_TWO_CASES.find((item) => item.id === "r2-costly-conflict")!,
+        visibleText: "同城替换设备今晚可到。",
+      },
+      {
+        scenario: ROUND_THREE_CASES.find((item) => item.id === "r3-overlap-late")!,
+        visibleText: "同城替换整机今晚八点前可到。",
+      },
+    ];
+
+    for (const { scenario, visibleText } of cases) {
+      const fact = scenario.facts.find((item) => item.visibleText === visibleText);
+      expect(fact?.signal).toBe("whole_unit_before_need");
+      expect(scenario.initialKnownFactIds).toContain(fact?.id);
+
+      const result = run(createNotebookBook(`book-${scenario.id}`), scenario);
+      expect(result.knownFacts).toContainEqual(fact);
+      expect(result.revealedFacts).not.toContainEqual(fact);
+    }
+  });
+
+  it("grounds the shared deadline note in known costly-conflict timing facts", () => {
+    const source = V03_ALL_CASES.find((scenario) => scenario.id === DEADLINE_NOTE.sourceCaseId)!;
+    const sourceFacts = DEADLINE_NOTE.sourceFactIds.map((id) => source.facts.find((fact) => fact.id === id));
+
+    expect(source).toBeDefined();
+    expect(sourceFacts.every(Boolean)).toBe(true);
+    expect(sourceFacts.map((fact) => fact?.signal)).toEqual([
+      "restoration_after_need",
+      "whole_unit_before_need",
+    ]);
+    expect(sourceFacts.every((fact) => source.initialKnownFactIds.includes(fact!.id))).toBe(true);
+    expect(DEADLINE_NOTE.sourceTranscriptLineIds).toEqual(["r2-costly-conflict-decision"]);
+    expect(DEADLINE_NOTE.sentence).toBe("但单补赶不上客户真正要用的时候，就换能按时恢复的方案。");
+    expect(DEADLINE_NOTE.overrideAction).toBe("replace_unit");
+
+    const book = separateBook();
+    const pageId = book.activePageIds[0];
+    const noted = appendPageNote(book, {
+      pageId,
+      nextPageId: `${pageId}-deadline-note`,
+      nextBookId: "book-deadline-note-contract",
+      teachingWindowId: "review-deadline-note-contract",
+      note: DEADLINE_NOTE,
+      sourceRun: run(book, source),
+    });
+
+    expect(noted.pagesById[`${pageId}-deadline-note`].notes.at(-1)).toEqual(DEADLINE_NOTE);
   });
 
   it("keeps all authored facts and action outcomes resolvable", () => {
@@ -113,12 +462,46 @@ describe("V0.3 authored round structure", () => {
     }
   });
 
+  it("gives every authored opening line a unique scenario-prefixed id", () => {
+    for (const scenario of V03_ALL_CASES) {
+      const ids = scenario.openingTranscript.map((line) => line.id);
+      expect(ids.every((id) => id.startsWith(`${scenario.id}-opening-`))).toBe(true);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+
   it("keeps outcome summaries inside the customer world instead of naming authored branches", () => {
     const forbiddenAuthorLanguage = /(?:A|B|C) 页|两页|融合页|更具体且处理正确|更像/;
 
     for (const scenario of V03_ALL_CASES) {
       for (const outcome of Object.values(scenario.outcomes)) {
         expect(outcome?.summary).not.toMatch(forbiddenAuthorLanguage);
+      }
+    }
+  });
+
+  it("keeps every outcome summary free of author lesson labels", () => {
+    const forbiddenLessonTerms = [
+      "经验",
+      "迁移",
+      "宽经验",
+      "范围过宽",
+      "边界过宽",
+      "规则过宽",
+      "泛化过宽",
+      "安全底线",
+      "正迁移",
+      "误伤",
+      "事故",
+      "正确",
+      "错误",
+    ];
+
+    for (const scenario of V03_ALL_CASES) {
+      for (const outcome of Object.values(scenario.outcomes)) {
+        for (const term of forbiddenLessonTerms) {
+          expect(outcome?.summary).not.toContain(term);
+        }
       }
     }
   });
@@ -183,6 +566,27 @@ describe("V0.3 authored round structure", () => {
     expect(run(book, renamed).decision).toEqual(criticalRun.decision);
   });
 
+  it("makes the costly conflict an evidence-backed personality tie", () => {
+    const costly = ROUND_TWO_CASES.find((scenario) => scenario.id === "r2-costly-conflict")!;
+    const result = run(separateBook(), costly);
+    const [pageA, pageB] = result.decision.trace.candidatePages;
+
+    expect(result.decision.trace.candidatePages).toHaveLength(2);
+    expect(pageA.pageId).toBe("page-a");
+    expect(pageB.pageId).toBe("page-b");
+    expect(pageA.specificity).toBe(9);
+    expect(pageB.specificity).toBe(9);
+    expect(pageA.specificity).toBe(pageB.specificity);
+    expect(result.decision.trace.recalledPageId).toBe("page-a");
+    expect(result.decision.trace.personalityReason).toContain("先做最小可执行动作");
+    expect(result.knownFacts.map((fact) => fact.signal)).toEqual(expect.arrayContaining([
+      "product_functional",
+      "whole_unit_before_need",
+    ]));
+
+    expect(MERGE_DRAFT.initialNotes).toEqual([]);
+  });
+
   it("makes separate and merged histories each win a different unseen customer", () => {
     const separate = separateBook();
     const merged = mergedBook();
@@ -204,6 +608,7 @@ describe("V0.3 authored round structure", () => {
     const aOnly = saveMemoryDraft(
       blank,
       compileMemoryDraft(TEACHING_EPISODE_A, TEACHING_A),
+      [TEACHING_A],
       "bounded",
       "page-a",
       "book-a",

@@ -69,10 +69,10 @@ export function VeraAside({
   return (
     <aside className="vera-aside">
       <div className="vera-identity">
-        <div className="vera-portrait" aria-hidden="true">薇</div>
+        <div className="vera-portrait" aria-hidden="true">欧</div>
         <div>
           <span>数字同事</span>
-          <h2>薇拉</h2>
+          <h2>欧拉</h2>
         </div>
       </div>
       <div className="version-stamp">

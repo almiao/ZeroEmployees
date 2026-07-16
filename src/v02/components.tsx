@@ -83,7 +83,7 @@ export function AppFrame({
       <header className="v02-header">
         <div className="v02-brand">
           <span>零员工公司</span>
-          <strong>薇拉的第一班</strong>
+          <strong>欧拉的第一班</strong>
         </div>
         <div className="v02-local">
           <ShieldCheck size={17} weight="fill" aria-hidden="true" />
@@ -109,12 +109,12 @@ export function AppFrame({
           </ol>
         </nav>
         <main className="v02-main">{children}</main>
-        <aside className="vera-panel" aria-label="薇拉当前状态">
+        <aside className="vera-panel" aria-label="欧拉当前状态">
           <div className="vera-identity">
-            <div className="vera-avatar" aria-hidden="true">薇</div>
+            <div className="vera-avatar" aria-hidden="true">欧</div>
             <div>
               <span>数字同事</span>
-              <strong>薇拉</strong>
+              <strong>欧拉</strong>
             </div>
           </div>
           <div className="version-line">
@@ -209,7 +209,7 @@ export function ObjectPicker({
 }
 
 export function DraftPanel({
-  label = "薇拉的发送草稿",
+  label = "欧拉的发送草稿",
   text,
   children,
 }: {

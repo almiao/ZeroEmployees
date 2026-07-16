@@ -1,20 +1,28 @@
 # V0.3 Automated Batch Review And Conversation Design
 
 Date: 2026-07-16
-Status: Approved interaction design, pending implementation plan
+Status: Approved and implemented in V0.3
+
+## Implemented Notes
+
+- Current loop: `教完一单 -> 欧拉自动处理整批 -> 老板筛选全部 case -> 打开完整聊天和判断依据 -> 自己决定是否教学`.
+- There is no case-by-case viewing stage or button. Each 6/7/10-case batch runs once from an explicit user-action handler, producing 23 completed runs; render and `useEffect` do not launch it.
+- `batchReview.ts`, `BatchReviewWorkspace.tsx`, and `ReviewOneWorkspace.tsx` implement observable filtering, reusable review/detail surfaces, and the one-case teaching demo. `V03App.tsx` owns explicit automatic-run state and round composition.
+- Task 4 also landed real decision-time deadline evidence, an explainable 9:9 personality tie for `r2-costly-conflict`, and explicit note authorization/provenance. Merge inherits only previously confirmed source-page notes and never absorbs an unconfirmed case.
+- The current export prefix is `euler`; stable internal schema values remain unchanged.
 
 ## Problem
 
-The current coaching and delegated-case screens mix four different kinds of information:
+Before this implementation, the coaching and delegated-case screens mixed four different kinds of information:
 
 1. customer/Euler conversation;
 2. owner coaching interventions;
 3. order, warehouse, device, account, and policy records;
 4. Euler's notebook recall and decision trace.
 
-The left column therefore does not read as a complete customer-service conversation. In delegated batches it becomes more confusing because structured facts are repeated below a three-message transcript without a section that explains what those blocks are.
+The left column therefore did not read as a complete customer-service conversation. In delegated batches it was more confusing because structured facts were repeated below a three-message transcript without a section that explained those blocks.
 
-The content model creates the same problem. Generic delegated cases currently contain one customer opening. Runtime simulation appends one Euler decision and one customer outcome, so every case is effectively:
+The former content model created the same problem. Generic delegated cases contained one customer opening, followed only by one runtime Euler decision and one customer outcome:
 
 ```text
 customer asks once
@@ -24,7 +32,7 @@ customer asks once
 
 That is a deterministic test fixture, not a believable Chinese e-commerce customer-service record.
 
-The batch flow also contradicts the owner-review fantasy. Although the engine can simulate a full batch immediately, the UI forces the player to click through every case in author order before reaching review. The owner cannot start from the cases that need attention, compare satisfaction and handling amount, or choose what deserves analysis.
+The former batch flow also contradicted the owner-review fantasy: the UI forced the player through cases in author order before review, instead of letting the owner begin with observable follow-up, satisfaction, handling amount, or later-record signals.
 
 ## Goals
 
@@ -35,20 +43,22 @@ The batch flow also contradicts the owner-review fantasy. Although the engine ca
 5. Preserve the deterministic facts, notebook recall, actions, outcomes, later-evidence timing, and multi-page conflict behavior already validated in V0.3.
 6. Run each delegated batch automatically and present every completed case in an owner-controlled review workbench.
 7. Let the owner filter and sort by observable business results without revealing authored lesson labels.
-8. Rename the product character from 薇拉 to 欧拉 across the repository's Chinese content and current export filename.
+8. Use 欧拉 consistently across the repository's Chinese content and use the current `euler` export prefix.
 
 ## Non-Goals
 
 - No generative dialogue model in this slice.
 - No free-text customer simulator or branching live chat.
 - No new facts, actions, business policies, scoring model, attention economy, or balancing system.
-- Showing an existing authored per-case handling amount is an operational review field, not a company economy.
+- The exact authored per-case `处理金额` is an operational review field for filtering, sorting, and review. It is not a budget, profit, economy, or cost-number system; complete cost, reputation, and public-opinion systems remain future design work.
 - No change to notebook matching, proposal confirmation, merge, or immutable history semantics.
 - No repeated greetings or filler added merely to make transcripts longer.
 
 ## Main Loop
 
 After each teaching decision, the complete delegated batch runs without per-case player input:
+
+`教完一单 -> 欧拉自动处理整批 -> 老板筛选全部 case -> 打开完整聊天和判断依据 -> 自己决定是否教学`
 
 ```text
 owner finishes teaching
@@ -59,11 +69,7 @@ owner finishes teaching
 -> owner decides which case, if any, should teach Euler
 ```
 
-The old per-case commands are removed:
-
-- `看她先翻了哪一页`;
-- `看她真正做了什么`;
-- `看下一位客户`.
+There is no author-ordered case viewing stage or next-case command. The batch runs once, then the owner actively chooses cases from the daily/batch review workbench.
 
 Automatic execution does not mean hidden execution. Every case retains its complete transcript, known facts, notebook trace, action, later records, outcome, handling amount, and telemetry.
 
@@ -130,7 +136,9 @@ Sorting never changes engine history or telemetry order. It changes only the own
 
 The existing deterministic `cashSpent` field is presented as the case's `处理金额`. It covers refund, replacement, dispatch, and other company outlay already authored in the scenario outcomes. The UI may use `高金额` as a neutral operational tag when the amount is at least `¥200`, but this threshold is not a score and does not imply that the case should be taught.
 
-The implementation does not add budgets, profit, daily targets, reputation values, or an attention-point economy.
+The implementation does not add budgets, profit, daily targets, reputation values, public-opinion values, a complete cost-number system, or an attention-point economy.
+
+Workbench labels come only from observable run data: follow-up/需要老板处理, customer satisfaction, handling amount, and later records. Authored scenario roles and consequence axes remain available for validation but never become owner-facing workbench labels.
 
 ## Information Architecture
 
@@ -218,9 +226,9 @@ This is 25 authored customer-service conversations in total. A mixed implementat
 
 ### Length and rhythm
 
-Each delegated case contains 3-7 authored pre-decision customer/Euler messages. Runtime then appends Euler's final action and the customer's outcome, producing 5-9 visible messages in the completed conversation.
+Each delegated case contains exactly 5 authored pre-decision customer/Euler opening messages. Runtime then appends Euler's final action and the customer's outcome, producing 5-9 visible messages in the completed conversation.
 
-Each teaching source contains 6-10 visible customer/Euler messages after manager and business-record lines are partitioned out.
+Each of the two teaching sources contains exactly 6 visible customer/Euler messages after owner coaching and business-record lines are partitioned into the right column.
 
 Length is a range, not a quota. A message remains only when it changes at least one of:
 
@@ -245,6 +253,8 @@ Conversations should use structures calibrated from JDDC/CSDS-style Chinese e-co
 - safety complaint -> immediate stop-use instruction before ordinary resolution.
 
 Customer language may be incomplete, colloquial, impatient, or multi-intent. Euler's intermediate replies may ask one useful question at a time. The final action remains engine-authored and deterministic.
+
+JDDC/CSDS are structural calibration references. The implementation does not claim that any conversation was copied line by line from either dataset.
 
 ### Fact consistency
 
@@ -295,6 +305,13 @@ businessRecordLines = warehouse + system
 
 ## Component Boundaries
 
+The implemented file map is:
+
+- `batchReview.ts`: observable run tags, the six filters, three sorts, transcript partitioning, and fixed automatic telemetry;
+- `BatchReviewWorkspace.tsx`: the shared workbench and selected completed-case detail for all three batches;
+- `ReviewOneWorkspace.tsx`: the one-case teaching demo and runtime Euler-reply selection;
+- `V03App.tsx`: explicit round run state, round composition, and handler-only batch launch.
+
 ### `BatchReviewWorkbench`
 
 Owns the complete-case list, observable tags, filters, sorting, selected-case identity, and back navigation. It receives completed simulations and scenario display data; it never reads scenario roles to produce labels.
@@ -314,6 +331,10 @@ Owns the right-column manager guidance, external records, and fact-source select
 Owns known facts, recalled pages, matched fact IDs, downweighted known facts, executed action, later records, and outcome for the selected completed case. It renders the four natural questions from this design and does not render chat messages.
 
 The components may live in `components.tsx` if they remain focused and compact. If the implementation would make that file difficult to scan, the two new panels move to a dedicated `CaseWorkspace.tsx`.
+
+### Teaching confirmation
+
+The current demo selects one case at a time and marks one runtime Euler reply. Three teaching options appear only when broad A was actually recalled for `r1-phantom`, executed the erroneous dispatch, and the owner marked that runtime decision reply. Exact, bounded, or skipped A and other targets may expose only not teaching. The current system supplies these bounded candidates and future providers may generate them. No option mutates the notebook until the owner explicitly confirms it. Not teaching returns the exact same book. Merge carries forward only notes already confirmed onto its source pages, never a candidate or case that the owner did not confirm.
 
 ## Error Handling
 
@@ -346,11 +367,13 @@ Dialogue expansion does not create one telemetry event per message; authored mes
 
 Changing filters, sorting, and opening a case may be recorded as owner-review interaction events, but those events cannot contain scenario roles or system recommendations. Automatic execution must be idempotent per round stage so React rerenders cannot duplicate business events.
 
+Across the three rounds this produces exactly 6/7/10 completed runs, 23 total. Batch launch belongs only to explicit user-action handlers; neither render nor `useEffect` launches or replays a batch.
+
 ## Testing
 
 ### Scenario tests
 
-- All 25 scenarios meet their visible conversation length range.
+- Both teaching sources expose exactly 6 customer/Euler messages, and all 23 delegated scenarios provide exactly 5 authored opening messages and meet the 5-9 completed-conversation range.
 - Every delegated case starts with a customer, contains at least two customer messages and one pre-decision Euler message, and alternates speakers without duplicate consecutive filler.
 - All transcript IDs are deterministic and unique.
 - Decision-critical facts remain consistent with conversation and business-record text.
@@ -386,7 +409,7 @@ At desktop and mobile widths:
 
 ## Global Rename
 
-All repository-tracked Chinese text replaces `薇拉` with `欧拉`, including:
+All repository-tracked Chinese product text now uses `欧拉`, including:
 
 - current and historical UI copy;
 - authored dialogue;
@@ -400,3 +423,5 @@ Stable internal schema values such as transcript speaker `"vera"`, existing case
 ## Documentation
 
 Update the V0.3 implementation map and validation slice to state that batches run automatically into an owner workbench, case dialogue is multi-turn, amounts are operational review fields, and conversation/evidence/reasoning are separate presentation surfaces. Apply the global Chinese name replacement. Preserve the deterministic/non-production limitation and JDDC/CSDS content-calibration boundary.
+
+V0.3 is a deterministic, repeatable validation slice. It is not a production customer-service system, an online model call, or a complete cost-number system.

@@ -1,11 +1,13 @@
 # V0.3 Owner-Selected Case Teaching Design
 
 Date: 2026-07-15
-Status: Approved interaction design, pending implementation plan
+Status: Approved interaction design, implemented
+
+Implementation plan: [`../plans/2026-07-15-owner-selected-case-teaching.md`](../plans/2026-07-15-owner-selected-case-teaching.md)
 
 ## Problem
 
-The current first review screen identifies the important incident for the player, labels its later evidence as a "counterexample," and immediately offers notebook operations. This skips the central owner decision: deciding which customer conversation deserves attention and which AI reply should become teaching material.
+The previous first review screen identified the important incident for the player, labeled its later evidence as a "counterexample," and immediately offered notebook operations. This skipped the central owner decision: deciding which customer conversation deserves attention and which AI reply should become teaching material.
 
 V0.3 should test a smaller but more authentic loop:
 

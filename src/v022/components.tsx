@@ -81,7 +81,7 @@ export function AppFrame({
   return (
     <div className="v022-shell">
       <header className="v022-header">
-        <div className="v022-brand"><span>零员工公司</span><strong>薇拉的第一班</strong></div>
+        <div className="v022-brand"><span>零员工公司</span><strong>欧拉的第一班</strong></div>
         <div className="v022-local"><ShieldCheck size={17} weight="fill" aria-hidden="true" />记录只保存在本机</div>
       </header>
       <nav className="v022-progress" aria-label="本班进度">
@@ -101,10 +101,10 @@ export function AppFrame({
       </nav>
       <div className="v022-layout">
         <main className="v022-main">{children}</main>
-        <aside className="v022-side" aria-label="薇拉的小本子">
+        <aside className="v022-side" aria-label="欧拉的小本子">
           <div className="v022-vera">
-            <div className="v022-avatar" aria-hidden="true">薇</div>
-            <div><span>你的数字同事</span><strong>薇拉</strong><small>总想尽快结束眼前的焦虑</small></div>
+            <div className="v022-avatar" aria-hidden="true">欧</div>
+            <div><span>你的数字同事</span><strong>欧拉</strong><small>总想尽快结束眼前的焦虑</small></div>
           </div>
           <NotebookPage page={page} />
           <div className="v022-time"><Clock size={18} aria-hidden="true" /><span>经理时间</span><strong>{managerMinutes} 分钟</strong></div>
@@ -117,7 +117,7 @@ export function AppFrame({
 export function NotebookPage({ page, standalone = false }: { page: NotebookPageView | null; standalone?: boolean }) {
   return (
     <section className={`v022-notebook${standalone ? " standalone" : ""}`} aria-label="经验页">
-      <div className="v022-paper-head"><Notebook size={18} weight="duotone" aria-hidden="true" /><span>薇拉的小本子</span></div>
+      <div className="v022-paper-head"><Notebook size={18} weight="duotone" aria-hidden="true" /><span>欧拉的小本子</span></div>
       {page ? (
         <>
           <blockquote>{page.sentence}</blockquote>
@@ -138,7 +138,7 @@ export function NotebookPage({ page, standalone = false }: { page: NotebookPageV
         <div className="v022-blank-page">
           <BookOpenText size={30} weight="duotone" aria-hidden="true" />
           <strong>第一页还是空的</strong>
-          <p>救下林茉后，薇拉会先说她学到了什么。</p>
+          <p>救下林茉后，欧拉会先说她学到了什么。</p>
         </div>
       )}
     </section>
