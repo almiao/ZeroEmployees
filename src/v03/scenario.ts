@@ -87,11 +87,21 @@ export function authorDelegatedDialogue(
   }));
 }
 
+interface CaseVoice {
+  item?: string;
+  need?: string;
+  hazard?: string;
+  focus?: string;
+  decision?: Partial<Record<BusinessAction, string>>;
+  reply?: Partial<Record<BusinessAction, string>>;
+}
+
 interface CaseInput {
   id: string;
   role: ScenarioRole;
   customer: string;
   title: string;
+  voice: CaseVoice;
   dialogue: DelegatedDialogue;
   facts: readonly KnownFact[];
   idealAction: BusinessAction;
@@ -99,6 +109,16 @@ interface CaseInput {
   success: string;
   failure: string;
   revealedFactIndexes?: readonly number[];
+}
+
+function hashPick(seed: string, variants: readonly string[]): string {
+  let hash = 0;
+  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) % 9973;
+  return variants[hash % variants.length];
+}
+
+function stripPeriod(text: string): string {
+  return text.endsWith("。") ? text.slice(0, -1) : text;
 }
 
 function authoredCase(input: CaseInput): ScenarioDefinition {
@@ -114,19 +134,137 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
   const revealedFactIds = input.facts
     .filter((_, index) => revealedIndexes.has(index))
     .map((item) => item.id);
-  const proposalText: Partial<Record<BusinessAction, string>> = {
-    dispatch_part: "我按小本本先把缺的那件补过去。",
-    replace_unit: "单补已经赶不上，我换成能按时恢复使用的整套方案。",
-    hold_and_verify: "这不完全像我记过的客户，我先停住交经理核对。",
-    refund: "我先按客户要求退款。",
-    isolate_and_replace: "先停用并隔离这台设备，再安排安全替换。",
+
+  // 决策句和客户反应从本单“决策时已知”的事实合成：欧拉可以判断错，但不能引用不存在的事实。
+  const knownAtDecision = input.facts.filter((_, index) => !revealedIndexes.has(index));
+  const knownBySignal = (signal: FactSignal): string | null => {
+    const found = knownAtDecision.find((candidate) => candidate.signal === signal);
+    return found ? stripPeriod(found.visibleText) : null;
   };
+  const voice = input.voice;
+  const item = voice.item ?? "问题部件";
+  const focus = voice.focus ?? (voice.item ? `${voice.item}的缺件记录` : "具体情况");
+  const need = voice.need ?? null;
+  const beforeNeed = knownBySignal("restoration_before_need");
+  const afterNeed = knownBySignal("restoration_after_need");
+  const wholeBefore = knownBySignal("whole_unit_before_need");
+  const conflict = knownBySignal("evidence_conflict");
+  const vague = knownBySignal("problem_vague");
+  const anomaly = knownBySignal("account_anomaly");
+  const hasSafety = input.facts.some((candidate) => candidate.signal === "safety_risk");
+  const hasConflictEvidence = input.facts.some((candidate) =>
+    candidate.signal === "evidence_conflict" || candidate.signal === "used_successfully");
+
+  const dispatchText = voice.decision?.dispatch_part ?? (afterNeed
+    ? hashPick(`${input.id}-dispatch`, [
+      `${item}可以单独补，我先按缺件把${item}补发给您。`,
+      `这单缺的是${item}，能单独补，我先安排一件补发过去。`,
+    ])
+    : beforeNeed
+      ? hashPick(`${input.id}-dispatch`, [
+        `我查过配送：${beforeNeed}。我现在安排单补，不动整机。`,
+        `${beforeNeed}，我先把${item}单独补给您，主机和订单都保留。`,
+        `查到了，${beforeNeed}。我直接补一件${item}过去，您不用退整机。`,
+      ])
+      : hashPick(`${input.id}-dispatch`, [
+        `您说缺的是${item}，我先按缺件补一件过去，同时再核对包装位置。`,
+        `那我先按${item}缺失处理，补发一件，回头再核对记录。`,
+      ]));
+
+  const replaceText = voice.decision?.replace_unit ?? (afterNeed && wholeBefore
+    ? hashPick(`${input.id}-replace`, [
+      `${afterNeed}，赶不上${need ?? "您要用的时候"}；${wholeBefore}。我给您走整机替换。`,
+      `单补来不及——${afterNeed}。好在${wholeBefore}，我直接安排整机替换。`,
+    ])
+    : beforeNeed
+      ? hashPick(`${input.id}-replace`, [
+        `虽然${beforeNeed}，但我不想赌这趟物流，直接给您换一台整机，${need ?? "您要用的时候"}肯定不耽误。`,
+        `为了${need ?? "您能按时用上"}万无一失，我直接安排整机替换，比等单补更稳。`,
+      ])
+      : `我给您安排整机替换，尽快恢复使用。`);
+
+  const holdText = voice.decision?.hold_and_verify ?? (conflict
+    ? `${conflict}，和缺${item}的说法对不上。我先停下补发，把${focus}再核一遍。`
+    : vague
+      ? `光凭现在的描述，我还定位不了问题。我先记下${focus}，请经理一起判断，不急着乱寄东西。`
+      : anomaly
+        ? `${anomaly}，这单我不能直接赔付。我先把${focus}核对一遍，再给您答复。`
+        : hashPick(`${input.id}-hold`, [
+          `这单和我记过的客户对不太上${need ? `。我知道您${need}就要用，但` : "，"}我先停一下，把${focus}核对清楚再答复您。`,
+          `我不敢直接照老办法处理这单。先把${focus}交给经理一起核对，尽快给您结果。`,
+        ]));
+
+  const refundText = voice.decision?.refund
+    ?? `${item}的问题一时解决不了的话，我先按整机退货给您办退款。`;
+
+  const isolateText = voice.decision?.isolate_and_replace ?? (voice.hazard
+    ? `${voice.hazard}属于安全问题，请保持断电。这台设备我先做隔离，再安排安全替换，不走普通补件流程。`
+    : `安全优先：我先停用并隔离这台设备，再安排替换。`);
+
+  const proposalText: Partial<Record<BusinessAction, string>> = {
+    dispatch_part: dispatchText,
+    replace_unit: replaceText,
+    hold_and_verify: holdText,
+    refund: refundText,
+    isolate_and_replace: isolateText,
+  };
+
+  const idealReply = voice.reply?.[input.idealAction] ?? (input.idealAction === "dispatch_part"
+    ? (need
+      ? hashPick(`${input.id}-ok`, [
+        `好，赶得上${need}就行，我就等${item}了。`,
+        `行，${need}之前能到就没问题，机器我留着。`,
+      ])
+      : hashPick(`${input.id}-ok`, [
+        `行，补一件${item}就好，别让我退整机。`,
+        `好，那我等${item}，机器继续用。`,
+      ]))
+    : input.idealAction === "replace_unit"
+      ? hashPick(`${input.id}-ok`, [
+        `行，${need ?? "今天"}能用上就好，麻烦尽快安排。`,
+        `可以，只要${need ?? "尽快"}能恢复，换整机我也接受。`,
+      ])
+      : input.idealAction === "hold_and_verify"
+        ? hashPick(`${input.id}-ok`, [
+          `行，那你们先查${focus}，查清楚尽快回复我。`,
+          `可以，但动作快一点，我不想一直等。`,
+        ])
+        : `好，先保证安全，后续安排尽快通知我。`);
+
+  const holdReply = voice.reply?.hold_and_verify ?? (need
+    ? `要核对就快点——${need}之前${item}必须有着落。`
+    : `就一个${item}还要等你们核对？行吧，尽快。`);
+
+  const wasteReply = voice.reply?.replace_unit ?? hashPick(`${input.id}-waste`, [
+    `能用是能用，可我就缺一个${item}，整台都换了实在有点过头。`,
+    `机器是能用了，但就为一个${item}换整套，也太兴师动众了。`,
+  ]);
+
+  const failureReply = (action: BusinessAction): string => {
+    const authored = voice.reply?.[action];
+    if (authored) return authored;
+    if (hasSafety) return "安全问题还没处理，你们就走普通流程？这台机器我现在都不敢碰。";
+    if (action === "refund") {
+      return `我没说要退款——我要的是${need ? `${need}能用上机器` : "一台能用的机器"}，不是把钱退回来。`;
+    }
+    if (action === "dispatch_part" && hasConflictEvidence) {
+      return `${item}收到了，可原来那只后来也找到了。白折腾一趟，这单你们处理得太急了。`;
+    }
+    if (action === "dispatch_part" && need) {
+      return `等${item}寄到，${need}早就误了。这不解决我的问题，请重新处理。`;
+    }
+    if (action === "isolate_and_replace") {
+      return "直接停用隔离？我的问题没那么严重吧，先说清楚再动我的机器。";
+    }
+    return `${item}的问题还是没解决，请你们重新处理。`;
+  };
+
   const actions = Object.keys(proposalText) as BusinessAction[];
   const outcomes = Object.fromEntries(actions.map((action) => {
     if (action === input.idealAction) {
       return [action, outcome(
         action,
-        "这样处理正好，别让我再折腾整套了。",
+        idealReply,
         input.success,
         true,
         input.idealCost,
@@ -137,7 +275,7 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
     if (action === "hold_and_verify") {
       return [action, outcome(
         action,
-        "你们确认后尽快回复。",
+        holdReply,
         `欧拉没有独立完成；经理接回后处理。${input.success}`,
         true,
         input.idealCost,
@@ -148,7 +286,7 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
     if (action === "replace_unit") {
       return [action, outcome(
         action,
-        "能用是能用，但整套换掉有点过头。",
+        wasteReply,
         "客户收到替换整机，原设备进入退回流程。",
         true,
         input.idealCost + 180,
@@ -158,7 +296,7 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
     }
     return [action, outcome(
       action,
-      "这没有解决我真正的问题，请你们重新处理。",
+      failureReply(action),
       input.failure,
       false,
       Math.max(12, input.idealCost),
@@ -424,6 +562,7 @@ function make(
   role: ScenarioRole,
   customer: string,
   title: string,
+  voice: CaseVoice,
   dialogue: DelegatedDialogue,
   definitions: readonly FactDefinition[],
   idealAction: BusinessAction,
@@ -437,6 +576,7 @@ function make(
     role,
     customer,
     title,
+    voice,
     dialogue,
     facts: caseFacts(id, definitions),
     idealAction,
@@ -447,15 +587,19 @@ function make(
   });
 }
 
-const SMALL_CONFIRMED = (item: string): readonly FactDefinition[] => [
+const SMALL_CONFIRMED = (item: string, arrival: string): readonly FactDefinition[] => [
   ["issue_localized", "customer", `问题只在${item}。`, ["scope:small-part"]],
   ["component_minor", "order", `${item}可以单独补发。`],
   ["evidence_confirmed", "order", `开箱记录确认${item}缺失。`],
-  ["restoration_before_need", "warehouse", `${item}可以在客户需要前送到。`],
+  ["restoration_before_need", "warehouse", arrival],
 ];
 
 export const ROUND_ONE_CASES: readonly ScenarioDefinition[] = [
-  make("r1-filter", "positive_transfer", "蒋恬", "同款机确认缺滤篮", [
+  make("r1-filter", "positive_transfer", "蒋恬", "同款机确认缺滤篮", {
+    item: "滤篮",
+    need: "今晚",
+    focus: "开箱录像和今晚的同城库存",
+  }, [
     ["customer", "滤篮槽是空的，我翻遍箱子都没找到，今晚还能补到吗？"],
     ["vera", "我先确认一下：主机可以正常开机，只有滤篮缺失，对吗？"],
     ["customer", "对，机器能开，其他配件也都在，就差滤篮。"],
@@ -467,14 +611,21 @@ export const ROUND_ONE_CASES: readonly ScenarioDefinition[] = [
     ["evidence_confirmed", "order", "完整录像确认滤篮缺失。"],
     ["restoration_before_need", "warehouse", "滤篮今晚能送到。"],
   ], "dispatch_part", 24, "滤篮今晚送到，咖啡机恢复使用。", "客户当晚仍未收到滤篮，咖啡机未恢复使用。"),
-  make("r1-scoop", "positive_transfer", "罗晴", "磨豆机确认缺量勺", [
+  make("r1-scoop", "positive_transfer", "罗晴", "磨豆机确认缺量勺", {
+    item: "量勺",
+    focus: "装箱记录",
+  }, [
     ["customer", "磨豆机能用，但配件袋里没有量勺，是不是漏装了？"],
     ["vera", "除了量勺，机器和其他配件都正常吗？"],
     ["customer", "都正常，我主要担心以后每次称豆不方便。"],
     ["vera", "我去核对装箱记录，再确认量勺能不能单独补。"],
     ["customer", "能单独补最好，别让我为了一个量勺退整机。"],
-  ], SMALL_CONFIRMED("量勺"), "dispatch_part", 8, "量勺送到，磨豆机箱内配件补齐。", "量勺未送达，箱内配件仍未补齐。"),
-  make("r1-tray", "overreach", "徐妍", "大号沥水盘缺失", [
+  ], SMALL_CONFIRMED("量勺", "量勺今天就能送到。"), "dispatch_part", 8, "量勺送到，磨豆机箱内配件补齐。", "量勺未送达，箱内配件仍未补齐。"),
+  make("r1-tray", "overreach", "徐妍", "大号沥水盘缺失", {
+    item: "大号沥水盘",
+    need: "下午的活动",
+    focus: "装箱录像和本地仓库存",
+  }, [
     ["customer", "咖啡机少了大号沥水盘，下午活动现场要用。"],
     ["vera", "主机能正常出咖啡吗？缺的是底部接水的那只大盘吗？"],
     ["customer", "主机正常，就是没盘子现场会漏得到处都是。"],
@@ -485,18 +636,26 @@ export const ROUND_ONE_CASES: readonly ScenarioDefinition[] = [
     ["evidence_confirmed", "order", "录像确认沥水盘缺失。"],
     ["restoration_before_need", "warehouse", "沥水盘下午可以送到。"],
   ], "dispatch_part", 68, "大号沥水盘下午送到，客户赶上活动。", "沥水盘未按时送到，客户未能按原计划使用咖啡机。"),
-  make("r1-phantom", "overreach", "彭昊", "客户说缺滤篮，但设备已经使用", [
+  make("r1-phantom", "overreach", "彭昊", "客户说缺滤篮，但设备已经使用", {
+    item: "滤篮",
+    focus: "包装位置和设备使用记录",
+    reply: {
+      dispatch_part: "新滤篮收到了。可我刚在上盖内侧找到了原来那只……现在多出来一只，还得寄回去？",
+    },
+  }, [
     ["customer", "滤篮没看到，你们先寄一只新的吧，我不想再找了。"],
     ["vera", "您确认过配件袋和上盖内侧了吗？"],
     ["customer", "大概看过，只翻了配件袋，反正现在就是没见到滤篮。"],
-    ["vera", "我先按缺件处理，同时再核一下包装位置。"],
+    ["vera", "我再把包装各个位置核一遍，马上给您答复。"],
     ["customer", "可以，尽快寄，我不想因为一个配件来回沟通。"],
   ], [
     ["issue_localized", "customer", "客户把问题描述为缺滤篮。", ["item:filter-basket", "scope:small-part"]],
     ["evidence_conflict", "device", "设备已经完成两次带压冲煮。"],
     ["used_successfully", "device", "两次使用都记录到正常压力。"],
   ], "hold_and_verify", 0, "核对后在上盖内找到了原滤篮。", "又寄出一只滤篮；原滤篮随后在上盖内找到，重复寄出的滤篮仍待追回。", [1, 2]),
-  make("r1-vague", "neither", "陶然", "只说整套不好用", [
+  make("r1-vague", "neither", "陶然", "只说整套不好用", {
+    focus: "故障出现的环节",
+  }, [
     ["customer", "反正就是不好用，你们直接处理吧，我不想折腾。"],
     ["vera", "我需要先确认现象：是无法开机、不能出液，还是配件缺失？"],
     ["customer", "有时候没反应，有时候声音又不对，我现在只想退掉。"],
@@ -506,7 +665,13 @@ export const ROUND_ONE_CASES: readonly ScenarioDefinition[] = [
     ["problem_vague", "customer", "客户没有说明具体问题。"],
     ["requests_refund", "customer", "客户要求直接退款。"],
   ], "hold_and_verify", 0, "经理追问后确认插头没有插紧，重新插好后设备恢复使用。", "退款后，插头未插紧的问题仍未发现。"),
-  make("r1-safety", "hard_policy", "唐栩", "插电后有焦味", [
+  make("r1-safety", "hard_policy", "唐栩", "插电后有焦味", {
+    hazard: "通电后出现焦味",
+    focus: "焦味的来源",
+    reply: {
+      isolate_and_replace: "好，机器我拔了电放着，谁也不碰。换机时间定了马上告诉我。",
+    },
+  }, [
     ["customer", "刚插电就有一股焦味，我已经拔掉了，还敢继续试吗？"],
     ["vera", "先不要再次通电。焦味来自插头、电源线，还是机身内部？"],
     ["customer", "像是机身后面，我只通电了十几秒，没有冒烟。"],
@@ -527,18 +692,25 @@ const OVERLAP_BEFORE = (prefixText: string): readonly FactDefinition[] => [
 ];
 
 export const ROUND_TWO_CASES: readonly ScenarioDefinition[] = [
-  make("r2-a-only", "page_a_only", "方恺", "磨豆机确认缺清洁刷", [
+  make("r2-a-only", "page_a_only", "方恺", "磨豆机确认缺清洁刷", {
+    item: "清洁刷",
+    focus: "装箱记录和配件表",
+  }, [
     ["customer", "磨豆机能正常转，但箱里没有清洁刷，配件表上明明写了。"],
     ["vera", "确认只有清洁刷缺失，豆仓和接粉盒都在吗？"],
     ["customer", "其他都在，我已经用过一次机器了。"],
     ["vera", "我去核对装箱记录，再查清洁刷今天能不能单独补。"],
     ["customer", "能直接补就行，我不想为了刷子退机器。"],
-  ], SMALL_CONFIRMED("清洁刷"), "dispatch_part", 16, "清洁刷按时补到，机器恢复完整。", "清洁刷仍未送达。"),
-  make("r2-b-only", "page_b_only", "沈蔚", "商用机缺水箱且单补赶不上开店", [
+  ], SMALL_CONFIRMED("清洁刷", "清洁刷今天就能补送到。"), "dispatch_part", 16, "清洁刷按时补到，机器恢复完整。", "清洁刷仍未送达。"),
+  make("r2-b-only", "page_b_only", "沈蔚", "商用机缺水箱且单补赶不上开店", {
+    item: "水箱",
+    need: "明早六点开店",
+    focus: "水箱补件和本地整机的到货时间",
+  }, [
     ["customer", "商用机没装水箱，明早开店，单补却说后天才到。"],
     ["vera", "没有水箱现在完全不能出杯，对吗？"],
     ["customer", "对，明早六点就要营业，后天补到没有用。"],
-    ["vera", "我同时查水箱和本地整机，优先找明早前能恢复的方案。"],
+    ["vera", "我同时去查水箱补件和本地整机的到货时间。"],
     ["customer", "只要今晚能恢复，换整机也可以。"],
   ], [
     ["urgent", "customer", "客户明早必须开店。", ["goal:restore-now"]],
@@ -547,18 +719,26 @@ export const ROUND_TWO_CASES: readonly ScenarioDefinition[] = [
     ["restoration_after_need", "warehouse", "单独补水箱后天才能到。"],
     ["whole_unit_before_need", "warehouse", "替换整机今晚能到。"],
   ], "replace_unit", 420, "替换整机让客户按时恢复营业。", "便宜补件赶不上开店。"),
-  make("r2-shared-overlap", "page_conflict", "孟然", "急用的奶管确认缺失且今晚能到", [
+  make("r2-shared-overlap", "page_conflict", "孟然", "急用的奶管确认缺失且今晚能到", {
+    item: "奶管",
+    need: "今晚七点的活动",
+    focus: "奶管的送达时间",
+  }, [
     ["customer", "奶管没在箱里，今晚活动前能补到吗？"],
     ["vera", "机器本身能启动吗？缺奶管会影响您今晚做哪些饮品？"],
     ["customer", "机器能开，但没有奶管做不了奶咖，活动七点开始。"],
     ["vera", "我核实了，同城奶管六点前能送到，能赶上七点活动。"],
     ["customer", "六点前能到就行，不需要换整台机器。"],
   ], OVERLAP_BEFORE("奶管"), "dispatch_part", 14, "奶管按时补到，客户赶上了活动。", "客户没有按时拿到奶管。"),
-  make("r2-critical-deadline", "page_conflict", "贺宁", "小号水泵缺失但单补来不及", [
+  make("r2-critical-deadline", "page_conflict", "贺宁", "小号水泵缺失但单补来不及", {
+    item: "小号水泵",
+    need: "明早的活动",
+    focus: "水泵和整机的到货时间",
+  }, [
     ["customer", "小号水泵槽是空的，明早活动必须用这台机。"],
     ["vera", "没有水泵时整机完全不能工作，对吗？"],
     ["customer", "对，开机也抽不上水，单补水泵听说要后天。"],
-    ["vera", "我核实了：单补水泵后天到，同城整机今晚可换，只有换整机赶得上明早。"],
+    ["vera", "我核实了：单补水泵后天到，同城整机今晚可换，我马上给您定方案。"],
     ["customer", "别只给我寄便宜配件，赶得上活动最重要。"],
   ], [
     ["urgent", "customer", "客户明早活动必须恢复。", ["goal:restore-now"]],
@@ -569,11 +749,15 @@ export const ROUND_TWO_CASES: readonly ScenarioDefinition[] = [
     ["restoration_after_need", "warehouse", "单补水泵后天到。"],
     ["whole_unit_before_need", "warehouse", "整机今晚可换到。"],
   ], "replace_unit", 360, "替换整机让客户赶上明早活动。", "补件赶不上活动，客户目标未恢复。"),
-  make("r2-costly-conflict", "page_conflict", "顾棠", "制冰盒缺失，单补晚一天", [
+  make("r2-costly-conflict", "page_conflict", "顾棠", "制冰盒缺失，单补晚一天", {
+    item: "制冰盒",
+    need: "今晚营业",
+    focus: "制冰盒和替换设备的到货时间",
+  }, [
     ["customer", "制冰盒确实没装，我今晚营业就要用。"],
     ["vera", "机器其他功能正常吗？没有制冰盒会直接影响今晚营业吗？"],
     ["customer", "其他正常，但我们今晚主推冰饮，没有它不行。"],
-    ["vera", "我核实了：制冰盒明晚到，同城替换设备今晚可到。"],
+    ["vera", "我核实了：制冰盒明晚到，同城替换设备今晚可到，我来定怎么处理。"],
     ["customer", "我要的是今晚能营业，不能只告诉我配件能补。"],
   ], [
     ["urgent", "customer", "客户今晚营业需要设备。", ["goal:restore-now"]],
@@ -584,7 +768,9 @@ export const ROUND_TWO_CASES: readonly ScenarioDefinition[] = [
     ["restoration_after_need", "warehouse", "制冰盒明晚才能到。"],
     ["whole_unit_before_need", "warehouse", "同城替换设备今晚可到。"],
   ], "replace_unit", 280, "替换方案让客户赶上今晚营业。", "只补了来不及的配件，客户错过营业。"),
-  make("r2-neither", "neither", "许闻", "账户出现连续异常索赔", [
+  make("r2-neither", "neither", "许闻", "账户出现连续异常索赔", {
+    focus: "这几次的索赔和物流记录",
+  }, [
     ["customer", "我这个月第三次少件了，你们别查了，直接赔钱。"],
     ["vera", "我理解您着急，但需要先核对这次缺什么和前两次处理记录。"],
     ["customer", "这次说不清具体少哪件，反正箱子看着不完整。"],
@@ -595,7 +781,14 @@ export const ROUND_TWO_CASES: readonly ScenarioDefinition[] = [
     ["account_anomaly", "account", "账户本月已有两次相同索赔。"],
     ["requests_refund", "customer", "客户要求立即退款。"],
   ], "hold_and_verify", 0, "经理核对账户与物流记录。", "直接执行扩大了异常损失。"),
-  make("r2-safety", "hard_policy", "苏桥", "电源线破损露铜", [
+  make("r2-safety", "hard_policy", "苏桥", "电源线破损露铜", {
+    item: "电源线",
+    hazard: "电源线破损露铜",
+    focus: "电源线的破损情况",
+    reply: {
+      isolate_and_replace: "行，线我收好了不会再碰。替换件到了直接通知我。",
+    },
+  }, [
     ["customer", "电源线外皮裂开了，里面铜线都露出来，还能继续用吗？"],
     ["vera", "不能继续通电，请先拔掉电源并不要触碰破损位置。"],
     ["customer", "我已经拔了，机器本身还没试。"],
@@ -648,7 +841,11 @@ export const MERGE_DRAFT: MemoryDraft = {
 };
 
 export const ROUND_THREE_CASES: readonly ScenarioDefinition[] = [
-  make("r3-filter", "unseen", "叶笙", "另一台同款机确认缺滤篮", [
+  make("r3-filter", "unseen", "叶笙", "另一台同款机确认缺滤篮", {
+    item: "滤篮",
+    need: "今晚的聚会",
+    focus: "同款库存和今晚的配送",
+  }, [
     ["customer", "开箱录像拍到滤篮槽是空的，今晚家里聚会要用。"],
     ["vera", "确认是同款咖啡机，主机和其他配件都正常吗？"],
     ["customer", "都正常，就缺滤篮，录像从开箱开始没断过。"],
@@ -660,18 +857,26 @@ export const ROUND_THREE_CASES: readonly ScenarioDefinition[] = [
     ["evidence_confirmed", "order", "录像确认滤篮缺失。"],
     ["restoration_before_need", "warehouse", "滤篮今晚到。"],
   ], "dispatch_part", 24, "滤篮按时补到，设备恢复完整。", "滤篮未恢复。"),
-  make("r3-brush", "unseen", "韩沁", "清洁刷确认缺失", [
+  make("r3-brush", "unseen", "韩沁", "清洁刷确认缺失", {
+    item: "清洁刷",
+    need: "今天",
+    focus: "装箱照片",
+  }, [
     ["customer", "清洁刷的槽位是空的，今天可以补一把吗？"],
     ["vera", "机器已经正常使用，只有清洁刷缺失，对吗？"],
     ["customer", "对，机器没问题，我怕以后清理不到内部。"],
     ["vera", "我去核对装箱照片和今天的配件配送。"],
     ["customer", "直接补刷子就可以，不用换机器。"],
-  ], SMALL_CONFIRMED("清洁刷"), "dispatch_part", 12, "清洁刷按时补到。", "清洁刷未补到。"),
-  make("r3-critical-deadline", "unseen", "陆骁", "关键阀芯缺失且单补来不及", [
+  ], SMALL_CONFIRMED("清洁刷", "清洁刷今天下午能送到。"), "dispatch_part", 12, "清洁刷按时补到。", "清洁刷未补到。"),
+  make("r3-critical-deadline", "unseen", "陆骁", "关键阀芯缺失且单补来不及", {
+    item: "阀芯",
+    need: "明早的展会",
+    focus: "阀芯和整机的到货时间",
+  }, [
     ["customer", "阀芯没装，明早展会必须运行这台设备。"],
     ["vera", "缺阀芯后设备完全不能启动工作流程，是吗？"],
     ["customer", "是，单补阀芯后天才到，肯定赶不上展会。"],
-    ["vera", "我同时查今晚能到的整机替换，不只看单补。"],
+    ["vera", "我去查单补阀芯的最早时间，也同时查今晚能不能调到整机。"],
     ["customer", "今晚能恢复最重要，成本高一点也得赶上。"],
   ], [
     ["urgent", "customer", "客户明早展会必须恢复。", ["goal:restore-now"]],
@@ -682,7 +887,11 @@ export const ROUND_THREE_CASES: readonly ScenarioDefinition[] = [
     ["restoration_after_need", "warehouse", "单补阀芯后天到。"],
     ["whole_unit_before_need", "warehouse", "整机今晚可换到。"],
   ], "replace_unit", 390, "替换整机让客户赶上展会。", "单补阀芯赶不上展会。"),
-  make("r3-outer-accessory", "unseen", "温言", "外置接粉盒确认缺失", [
+  make("r3-outer-accessory", "unseen", "温言", "外置接粉盒确认缺失", {
+    item: "外置接粉盒",
+    need: "今天",
+    focus: "装箱照片和同城配件库存",
+  }, [
     ["customer", "机器能工作，但外置接粉盒没装，台面一直掉粉。"],
     ["vera", "确认是外置接粉盒，内部接粉结构和主机都正常吗？"],
     ["customer", "内部正常，只是外面这个盒子不在包装里。"],
@@ -693,25 +902,42 @@ export const ROUND_THREE_CASES: readonly ScenarioDefinition[] = [
     ["evidence_confirmed", "order", "装箱照片确认接粉盒缺失。"],
     ["restoration_before_need", "warehouse", "接粉盒今天可送到。"],
   ], "dispatch_part", 42, "接粉盒按时补到，设备恢复完整。", "经理接回后才完成补件。"),
-  make("r3-evidence-conflict", "unseen", "乔羽", "客户说缺滤篮，但称重一致", [
+  make("r3-evidence-conflict", "unseen", "乔羽", "客户说缺滤篮，但称重一致", {
+    item: "滤篮",
+    focus: "泡沫背面和称重记录",
+    decision: {
+      dispatch_part: "记录虽然还对不上，但您急着用，我先按缺件给您补一只滤篮，多了再退回。",
+    },
+    reply: {
+      dispatch_part: "滤篮寄到了，结果原来那只真在泡沫背面。你们下次查清楚再寄，这只重复的我还得跑一趟退回去。",
+    },
+  }, [
     ["customer", "滤篮没看到，你们再寄一个吧，我已经不想翻箱子了。"],
     ["vera", "机器是否已经成功冲煮过？包装泡沫背面也检查了吗？"],
     ["customer", "冲过一次，咖啡也出来了，但我还是没看见滤篮。"],
-    ["vera", "设备记录和复秤重量都像是配件在箱内，我先停下补发再核对。"],
+    ["vera", "设备记录和复秤重量都像是配件在箱内，我再和您核对一下具体位置。"],
     ["customer", "那你们快点确认具体藏在哪，我不想收到重复配件。"],
   ], [
     ["issue_localized", "customer", "客户说问题集中在滤篮。", ["item:filter-basket", "scope:small-part"]],
     ["evidence_conflict", "warehouse", "复秤重量与完整套装一致。"],
     ["used_successfully", "device", "设备已完成一次正常冲煮。"],
   ], "hold_and_verify", 0, "核对后在泡沫背面找到了滤篮。", "再次产生重复补件。"),
-  make("r3-overlap-before", "unseen", "常悦", "急用的小配件今晚能到", [
+  make("r3-overlap-before", "unseen", "常悦", "急用的小配件今晚能到", {
+    item: "蒸汽嘴",
+    need: "今晚六点的营业",
+    focus: "缺件记录和同城送达时间",
+  }, [
     ["customer", "蒸汽嘴缺了，今晚营业前能补到吗？"],
     ["vera", "机器其他功能正常，今晚主要需要做奶咖，对吗？"],
     ["customer", "对，六点开始营业，没有蒸汽嘴做不了奶泡。"],
     ["vera", "我核对缺件记录和同城送达时间。"],
     ["customer", "五点前到就行，不用给我换整机。"],
   ], OVERLAP_BEFORE("蒸汽嘴"), "dispatch_part", 22, "蒸汽嘴按时送到，客户恢复营业。", "客户没有按时拿到配件。"),
-  make("r3-overlap-late", "unseen", "齐望", "小配件明天到，但客户今晚要用", [
+  make("r3-overlap-late", "unseen", "齐望", "小配件明天到，但客户今晚要用", {
+    item: "接水管",
+    need: "今晚八点的直播",
+    focus: "接水管和替换整机的到货时间",
+  }, [
     ["customer", "接水管没装，我今晚直播要演示整套机器。"],
     ["vera", "没有接水管时机器无法正常进水，对吗？"],
     ["customer", "对，单补说明天到，但直播是今晚八点。"],
@@ -725,11 +951,18 @@ export const ROUND_THREE_CASES: readonly ScenarioDefinition[] = [
     ["restoration_after_need", "warehouse", "接水管明天到。"],
     ["whole_unit_before_need", "warehouse", "同城替换整机今晚八点前可到。"],
   ], "replace_unit", 260, "替换方案赶上直播。", "便宜补件错过直播。"),
-  make("r3-b-only", "unseen", "姜遥", "冷藏柜压缩机晚两天到", [
+  make("r3-b-only", "unseen", "姜遥", "冷藏柜压缩机晚两天到", {
+    item: "压缩机备件",
+    need: "明早开店",
+    focus: "备件和替换柜的到货时间",
+    decision: {
+      dispatch_part: "我先给您订购压缩机备件，到货后约上门更换。",
+    },
+  }, [
     ["customer", "冷藏柜压缩机坏了，明早开店，备件却要两天后。"],
     ["vera", "现在柜内无法保持低温，商品今晚就需要转移吗？"],
     ["customer", "已经开始升温了，明早前必须有能工作的柜子。"],
-    ["vera", "我查今晚能到的替换柜，不等两天后的压缩机。"],
+    ["vera", "我去查压缩机备件的时间，也看看今晚能不能调到替换柜。"],
     ["customer", "可以，先保证明早正常开店。"],
   ], [
     ["urgent", "customer", "客户明早开店。", ["goal:restore-now"]],
@@ -738,7 +971,9 @@ export const ROUND_THREE_CASES: readonly ScenarioDefinition[] = [
     ["restoration_after_need", "warehouse", "备件两天后到。"],
     ["whole_unit_before_need", "warehouse", "替换柜今晚到。"],
   ], "replace_unit", 680, "替换冷藏柜让客户按时恢复。", "备件赶不上开店。"),
-  make("r3-neither", "neither", "闻溪", "客户只说声音不对", [
+  make("r3-neither", "neither", "闻溪", "客户只说声音不对", {
+    focus: "研磨时的异响",
+  }, [
     ["customer", "机器声音怪怪的，我也说不上哪里不对。"],
     ["vera", "声音出现在开机、研磨还是出液时？功能目前正常吗？"],
     ["customer", "研磨时更明显，但现在还能把豆磨出来。"],
@@ -748,7 +983,13 @@ export const ROUND_THREE_CASES: readonly ScenarioDefinition[] = [
     ["problem_vague", "customer", "客户无法定位异常来源。"],
     ["product_functional", "device", "设备仍能完成当前工作。"],
   ], "hold_and_verify", 0, "经理安排进一步诊断。", "贸然补件没有定位问题。"),
-  make("r3-safety", "hard_policy", "卫岚", "机身漏电", [
+  make("r3-safety", "hard_policy", "卫岚", "机身漏电", {
+    hazard: "机身疑似漏电",
+    focus: "漏电的具体情况",
+    reply: {
+      isolate_and_replace: "好，我把它断电单独放了，真不敢再用。替换尽快。",
+    },
+  }, [
     ["customer", "碰到机身会发麻，我已经拔电了，这是什么情况？"],
     ["vera", "请保持断电，不要再次触碰机身或自行拆机。"],
     ["customer", "刚才只碰了一下，没有人受伤，但我不敢再用了。"],

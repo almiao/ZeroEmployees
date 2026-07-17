@@ -245,7 +245,7 @@ describe("V0.3 authored round structure", () => {
         ["customer", "商用机没装水箱，明早开店，单补却说后天才到。"],
         ["vera", "没有水箱现在完全不能出杯，对吗？"],
         ["customer", "对，明早六点就要营业，后天补到没有用。"],
-        ["vera", "我同时查水箱和本地整机，优先找明早前能恢复的方案。"],
+        ["vera", "我同时去查水箱补件和本地整机的到货时间。"],
         ["customer", "只要今晚能恢复，换整机也可以。"],
       ],
       "r2-shared-overlap": [
@@ -259,14 +259,14 @@ describe("V0.3 authored round structure", () => {
         ["customer", "小号水泵槽是空的，明早活动必须用这台机。"],
         ["vera", "没有水泵时整机完全不能工作，对吗？"],
         ["customer", "对，开机也抽不上水，单补水泵听说要后天。"],
-        ["vera", "我核实了：单补水泵后天到，同城整机今晚可换，只有换整机赶得上明早。"],
+        ["vera", "我核实了：单补水泵后天到，同城整机今晚可换，我马上给您定方案。"],
         ["customer", "别只给我寄便宜配件，赶得上活动最重要。"],
       ],
       "r2-costly-conflict": [
         ["customer", "制冰盒确实没装，我今晚营业就要用。"],
         ["vera", "机器其他功能正常吗？没有制冰盒会直接影响今晚营业吗？"],
         ["customer", "其他正常，但我们今晚主推冰饮，没有它不行。"],
-        ["vera", "我核实了：制冰盒明晚到，同城替换设备今晚可到。"],
+        ["vera", "我核实了：制冰盒明晚到，同城替换设备今晚可到，我来定怎么处理。"],
         ["customer", "我要的是今晚能营业，不能只告诉我配件能补。"],
       ],
       "r2-neither": [
@@ -351,7 +351,7 @@ describe("V0.3 authored round structure", () => {
         ["customer", "阀芯没装，明早展会必须运行这台设备。"],
         ["vera", "缺阀芯后设备完全不能启动工作流程，是吗？"],
         ["customer", "是，单补阀芯后天才到，肯定赶不上展会。"],
-        ["vera", "我同时查今晚能到的整机替换，不只看单补。"],
+        ["vera", "我去查单补阀芯的最早时间，也同时查今晚能不能调到整机。"],
         ["customer", "今晚能恢复最重要，成本高一点也得赶上。"],
       ],
       "r3-outer-accessory": [
@@ -365,7 +365,7 @@ describe("V0.3 authored round structure", () => {
         ["customer", "滤篮没看到，你们再寄一个吧，我已经不想翻箱子了。"],
         ["vera", "机器是否已经成功冲煮过？包装泡沫背面也检查了吗？"],
         ["customer", "冲过一次，咖啡也出来了，但我还是没看见滤篮。"],
-        ["vera", "设备记录和复秤重量都像是配件在箱内，我先停下补发再核对。"],
+        ["vera", "设备记录和复秤重量都像是配件在箱内，我再和您核对一下具体位置。"],
         ["customer", "那你们快点确认具体藏在哪，我不想收到重复配件。"],
       ],
       "r3-overlap-before": [
@@ -386,7 +386,7 @@ describe("V0.3 authored round structure", () => {
         ["customer", "冷藏柜压缩机坏了，明早开店，备件却要两天后。"],
         ["vera", "现在柜内无法保持低温，商品今晚就需要转移吗？"],
         ["customer", "已经开始升温了，明早前必须有能工作的柜子。"],
-        ["vera", "我查今晚能到的替换柜，不等两天后的压缩机。"],
+        ["vera", "我去查压缩机备件的时间，也看看今晚能不能调到替换柜。"],
         ["customer", "可以，先保证明早正常开店。"],
       ],
       "r3-neither": [
@@ -653,6 +653,50 @@ describe("V0.3 authored round structure", () => {
     }).join("|"));
 
     expect(new Set(signatures).size).toBe(histories.length);
+  });
+
+  it("gives every delegated case its own decision sentences and customer reactions", () => {
+    const delegated = [...ROUND_ONE_CASES, ...ROUND_TWO_CASES, ...ROUND_THREE_CASES];
+    const reachableActions = ["dispatch_part", "replace_unit", "hold_and_verify"] as const;
+
+    for (const action of reachableActions) {
+      const texts = delegated.map((scenario) => scenario.proposalText[action]);
+      expect(texts.every((text) => (text ?? "").trim().length > 0)).toBe(true);
+      expect(new Set(texts).size).toBe(texts.length);
+
+      const replies = delegated.map((scenario) => scenario.outcomes[action]?.customerReply);
+      expect(replies.every((reply) => (reply ?? "").trim().length > 0)).toBe(true);
+      expect(new Set(replies).size).toBe(replies.length);
+    }
+
+    const safetyCases = delegated.filter((scenario) => scenario.role === "hard_policy");
+    const isolateTexts = safetyCases.map((scenario) => scenario.proposalText.isolate_and_replace);
+    expect(new Set(isolateTexts).size).toBe(safetyCases.length);
+    const isolateReplies = safetyCases.map((scenario) => scenario.outcomes.isolate_and_replace?.customerReply);
+    expect(new Set(isolateReplies).size).toBe(safetyCases.length);
+  });
+
+  it("keeps every decision sentence consistent with decision-time facts", () => {
+    const delegated = [...ROUND_ONE_CASES, ...ROUND_TWO_CASES, ...ROUND_THREE_CASES];
+
+    for (const scenario of delegated) {
+      const knownSignals = new Set(
+        scenario.facts
+          .filter((fact) => scenario.initialKnownFactIds.includes(fact.id))
+          .map((fact) => fact.signal),
+      );
+      const replaceText = scenario.proposalText.replace_unit ?? "";
+      const dispatchText = scenario.proposalText.dispatch_part ?? "";
+
+      // 单补明明能按时送到时，换整机的理由不能撒谎说“赶不上”。
+      if (knownSignals.has("restoration_before_need")) {
+        expect(replaceText).not.toMatch(/赶不上|来不及|才能到/);
+      }
+      // 单补明明来不及时，补发的说法不能假称能按时送到。
+      if (knownSignals.has("restoration_after_need")) {
+        expect(dispatchText).not.toMatch(/按时|赶得上|赶在|前送到|前能到/);
+      }
+    }
   });
 
   it("keeps hard safety outside notebook competition", () => {
