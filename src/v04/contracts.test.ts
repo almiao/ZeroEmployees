@@ -58,6 +58,61 @@ describe("V0.4 contract constants", () => {
 });
 
 describe("V0.4 contract settlement", () => {
+  it.each([
+    {
+      label: "blank 0/8",
+      satisfiedCount: 0,
+      recognizedServiceFee: 440,
+      deliveryProfit: -310,
+      retentionReason: "满意客户仅 0/8，低于最低验收线 4/8，甲方仅确认 40% 合同服务费",
+    },
+    {
+      label: "below-line 3/8",
+      satisfiedCount: 3,
+      recognizedServiceFee: 440,
+      deliveryProfit: -310,
+      retentionReason: "满意客户仅 3/8，低于最低验收线 4/8，甲方仅确认 40% 合同服务费",
+    },
+    {
+      label: "at-line 4/8",
+      satisfiedCount: 4,
+      recognizedServiceFee: 1_100,
+      deliveryProfit: 350,
+      retentionReason: null,
+    },
+  ])("retains service fees at the minimum acceptance boundary: $label", ({
+    satisfiedCount,
+    recognizedServiceFee,
+    deliveryProfit,
+    retentionReason,
+  }) => {
+    const settlement = settleContract(TRIAL_CONTRACT, {
+      onTimeCount: satisfiedCount,
+      satisfiedCount,
+      repeatCaseCount: 0,
+      majorIncidentCount: 0,
+      dispositionSpend: 0,
+    });
+
+    expect(settlement).toMatchObject({
+      recognizedServiceFee,
+      qualityBonus: 0,
+      efficiencyBonus: 0,
+      penalties: 400,
+      budgetOverage: 0,
+      deliveryProfit,
+      passed: false,
+      terminated: false,
+    });
+    if (retentionReason === null) {
+      expect(settlement.reasons).not.toEqual(expect.arrayContaining([
+        expect.stringContaining("40% 合同服务费"),
+      ]));
+    } else {
+      expect(settlement.reasons).toContain(retentionReason);
+    }
+  });
+
   it("settles an efficient trial without treating disposition spend as revenue", () => {
     expect(
       settleContract(TRIAL_CONTRACT, {

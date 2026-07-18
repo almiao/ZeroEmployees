@@ -292,8 +292,16 @@ describe("V0.4 contract game", () => {
 
     game = gameReducer(game, { type: "finish_remediation" });
     expect(game.stage).toBe("final");
-    expect(game.ending).toBe("small_stable");
-    expect(game.company.cash).toBe(INITIAL_COMPANY.cash + (game.trialSettlement?.deliveryProfit ?? 0));
+    expect(game.trialSettlement).toMatchObject({
+      recognizedServiceFee: 440,
+      qualityBonus: 0,
+      efficiencyBonus: 0,
+      penalties: 400,
+      budgetOverage: 0,
+      deliveryProfit: -310,
+    });
+    expect(game.ending).toBe("overextended");
+    expect(game.company).toEqual({ cash: 490, ownerEnergy: 8, loanBalance: 0 });
   });
 
   it("retries pending runs only and never rewrites t08's completed wrong outcome", () => {

@@ -67,6 +67,13 @@ const ENDING_LABELS: Readonly<Record<GameEnding, string>> = {
   preferred_provider: "优质服务商",
 };
 
+function endingLabel(game: V04GameState): string {
+  if (game.ending === "overextended" && game.expansionMode === null) {
+    return "试运营亏损";
+  }
+  return game.ending ? ENDING_LABELS[game.ending] : "经营结论尚未生成";
+}
+
 function money(value: number): string {
   const amount = Math.abs(value).toLocaleString("zh-CN");
   return value < 0 ? `-¥${amount}` : `¥${amount}`;
@@ -326,6 +333,8 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
   const finance = financialSummary(game);
   const trialMetrics = metricsForRuns(game.trialRuns);
   const fullMetrics = metricsForRuns([...game.fullOneRuns, ...game.fullTwoRuns]);
+  const trialMinimumAcceptance = Math.ceil(TRIAL_CONTRACT.caseCount / 2);
+  const trialFeeRetained = trialMetrics.satisfiedCount < trialMinimumAcceptance;
   const keyCausalRuns = causalRuns(game);
   const collectiveTerminationCause = terminationCause(game);
 
@@ -334,7 +343,7 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
       <div className="v04-workspace-header">
         <div>
           <p className="v04-kicker"><FlagCheckered size={18} weight="duotone" aria-hidden="true" />松岚售后运营 · 最终经营报告</p>
-          <h1 id="v04-final-title">{ENDING_LABELS[game.ending]}</h1>
+          <h1 id="v04-final-title">{endingLabel(game)}</h1>
           <p>这不是一个抽象评分，而是本局合同交付、甲方预算和公司现金共同形成的经营结论。</p>
         </div>
       </div>
@@ -367,6 +376,14 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
           ...(game.company.loanBalance > 0 ? [{ label: "待偿债务", value: money(game.company.loanBalance), tone: "risk" as const }] : []),
           { label: "全局经营利润", value: money(finance.wholeGameProfit), tone: finance.wholeGameProfit >= 0 ? "healthy" : "risk" },
         ]} />
+        {!hasFullContract && trialFeeRetained && finance.trialDeliveryProfit < 0 ? (
+          <p>
+            {trialMetrics.onTimeCount === 0 && trialMetrics.satisfiedCount === 0
+              ? `${TRIAL_CONTRACT.caseCount} 笔售后均未形成有效交付，`
+              : ""}
+            满意客户 {trialMetrics.satisfiedCount}/{TRIAL_CONTRACT.caseCount}，低于最低验收线 {trialMinimumAcceptance}/{TRIAL_CONTRACT.caseCount}，甲方仅确认 40% 合同服务费；扣除运营成本与履约罚款后，公司亏损 {money(Math.abs(finance.trialDeliveryProfit))}。
+          </p>
+        ) : null}
         <p>公司最终现金 {money(game.company.cash)}；甲方未用预算没有计入这笔利润。</p>
         {game.company.loanBalance > 0 ? <p>仍有待偿债务 {money(game.company.loanBalance)}{game.ending === "overextended" ? "，公司因此处于透支扩张。" : "，后续经营需优先偿还。"}</p> : null}
       </section>

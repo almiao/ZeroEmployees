@@ -56,8 +56,10 @@ export function settleContract(
   const terminated =
     metrics.majorIncidentCount >= 2 ||
     (contract.phase === "full" && metrics.satisfiedCount < 10);
+  const minimumAcceptance = Math.ceil(contract.caseCount / 2);
+  const belowMinimumAcceptance = metrics.satisfiedCount < minimumAcceptance;
 
-  const recognizedServiceFee = terminated
+  const recognizedServiceFee = terminated || belowMinimumAcceptance
     ? Math.floor(contract.serviceFee * 0.4)
     : contract.serviceFee;
   const qualityBonus = qualityPassed ? contract.qualityBonus : 0;
@@ -78,6 +80,11 @@ export function settleContract(
   if (!satisfactionPassed) reasons.push("满意客户未达标");
   if (!repeatPassed) reasons.push("二次售后超标");
   if (!incidentPassed) reasons.push(`发生 ${metrics.majorIncidentCount} 次品牌重大事故`);
+  if (belowMinimumAcceptance) {
+    reasons.push(
+      `满意客户仅 ${metrics.satisfiedCount}/${contract.caseCount}，低于最低验收线 ${minimumAcceptance}/${contract.caseCount}，甲方仅确认 40% 合同服务费`,
+    );
+  }
 
   return {
     recognizedServiceFee,

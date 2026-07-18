@@ -604,12 +604,21 @@ describe("V04App trial review", () => {
     expect(screen.getByRole("table", { name: "试运营结算明细" })).toBeTruthy();
     expect(screen.getByText("按时结案未达标")).toBeTruthy();
     expect(screen.getByText("满意客户未达标")).toBeTruthy();
+    expect(screen.getByText(
+      "满意客户仅 0/8，低于最低验收线 4/8，甲方仅确认 40% 合同服务费",
+    )).toBeTruthy();
+    const blankLedger = screen.getByRole("table", { name: "试运营结算明细" });
+    expect(within(blankLedger).getByRole("row", { name: "确认合同服务费 ¥440" })).toBeTruthy();
+    expect(within(blankLedger).getByRole("row", { name: "本期交付利润 -¥310" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "完成整改并重新验收" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /查看 许芸/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "完成整改并重新验收" }));
-    expect(screen.getByRole("heading", { name: "小而稳定" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "试运营亏损" })).toBeTruthy();
     expect(screen.getByText(/老板亲自完成 0 笔；仍有 8 笔等待判断/)).toBeTruthy();
-    expect(within(screen.getByLabelText("公司经营状态")).getByText("¥1,150")).toBeTruthy();
+    expect(within(screen.getByLabelText("公司经营状态")).getByText("¥490")).toBeTruthy();
+    expect(screen.getByText(
+      "8 笔售后均未形成有效交付，满意客户 0/8，低于最低验收线 4/8，甲方仅确认 40% 合同服务费；扣除运营成本与履约罚款后，公司亏损 ¥310。",
+    )).toBeTruthy();
   });
 });
 
@@ -837,6 +846,7 @@ describe("V04App settlement and expansion", () => {
     }, { type: "finish" });
     render(<SettlementWorkspace game={game} dispatch={() => undefined} />);
 
+    expect(screen.getByRole("heading", { name: "透支扩张" })).toBeTruthy();
     const ledger = screen.getByRole("table", { name: "全局经营利润" });
     expect(within(ledger).getByRole("row", { name: "待偿债务 ¥1" })).toBeTruthy();
     expect(screen.getByText(/仍有待偿债务 ¥1.*透支扩张/)).toBeTruthy();
