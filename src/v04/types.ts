@@ -115,9 +115,15 @@ export interface AuthorityState {
   readonly actionCaps: Readonly<Partial<Record<AftersalesAction, number>>>;
 }
 
+export interface CaseRouteStep {
+  readonly action: AftersalesAction;
+  readonly cost: number;
+}
+
 export interface CaseRoute {
   readonly action: AftersalesAction;
   readonly cost: number;
+  readonly steps: readonly CaseRouteStep[];
   readonly restoresUse: boolean;
   readonly onTime: boolean;
   readonly satisfied: boolean;

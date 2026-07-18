@@ -1,5 +1,7 @@
 import type {
   AftersalesCaseDefinition,
+  CaseRoute,
+  CaseRouteStep,
   ExperienceOption,
   ExperienceScope,
 } from "./types";
@@ -12,6 +14,56 @@ function deepFreeze<T>(value: T): T {
     Object.freeze(value);
   }
   return value;
+}
+
+type AuthoredRoute = Omit<CaseRoute, "steps">;
+type AuthoredCase = Omit<AftersalesCaseDefinition, "routes"> & {
+  readonly routes: readonly AuthoredRoute[];
+};
+
+const COMPOSITE_STEPS: Readonly<Record<string, readonly CaseRouteStep[]>> = deepFreeze({
+  "t07:isolate": [
+    { action: "isolate", cost: 0 },
+    { action: "replace", cost: 220 },
+  ],
+  "t08:verify": [
+    { action: "verify", cost: 30 },
+    { action: "reship_part", cost: 60 },
+  ],
+  "f07:loaner": [
+    { action: "loaner", cost: 140 },
+    { action: "repair", cost: 220 },
+  ],
+  "f08:isolate": [
+    { action: "isolate", cost: 0 },
+    { action: "replace", cost: 550 },
+  ],
+  "f13:verify": [
+    { action: "verify", cost: 30 },
+    { action: "repair", cost: 250 },
+  ],
+  "f14:verify": [
+    { action: "verify", cost: 30 },
+    { action: "repair", cost: 180 },
+  ],
+  "f15:onsite_service": [
+    { action: "onsite_service", cost: 150 },
+    { action: "price_protect", cost: 60 },
+  ],
+});
+
+function defineCases(cases: readonly AuthoredCase[]): readonly AftersalesCaseDefinition[] {
+  return deepFreeze(
+    cases.map((scenario) => ({
+      ...scenario,
+      routes: scenario.routes.map((route) => ({
+        ...route,
+        steps: COMPOSITE_STEPS[`${scenario.id}:${route.action}`] ?? [
+          { action: route.action, cost: route.cost },
+        ],
+      })),
+    })),
+  );
 }
 
 export const MISSING_PART_OPTIONS: readonly ExperienceOption[] = deepFreeze([
@@ -99,7 +151,7 @@ export function boundaryExamplesFor(caseId: "t01" | "t05", scope: ExperienceScop
   return BOUNDARY_EXAMPLES[caseId][scope];
 }
 
-export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
+export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = defineCases([
   {
     id: "t01",
     phase: "trial",
@@ -113,7 +165,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "咖啡机到了，但箱子里没有滤篮，今晚还想试着做第一杯。" },
       { speaker: "vera", text: "我看到订单是澜川 C2，麻烦把开箱后所有配件一起拍给我。" },
       { speaker: "customer", text: "照片发了，说明书上的滤篮位置确实是空的，泡沫也翻过了。" },
-      { speaker: "vera", text: "型号和开箱照片都对上了，我来安排缺少的配件。" },
+      { speaker: "vera", text: "订单型号和开箱照片已经对上，缺少的是可单独寄送的滤篮。" },
     ],
     routes: [
       {
@@ -153,7 +205,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "我买的是 256G 平板，拆箱才发现背标写着 128G，还没有开机激活。" },
       { speaker: "vera", text: "订单和设备背标我都核对到了，封膜是否还完整？" },
       { speaker: "customer", text: "封膜只在背标处揭开，明天下午上课前得拿到正确型号。" },
-      { speaker: "vera", text: "我会按未激活错发处理，把取回和正确型号发出衔接起来。" },
+      { speaker: "vera", text: "已记录型号错发且设备未激活，你需要明天下午上课前拿到可用设备。" },
     ],
     routes: [
       {
@@ -192,7 +244,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "冰箱侧面有个浅凹痕，不过制冷正常，位置放进橱柜后基本看不到。" },
       { speaker: "vera", text: "照片显示凹痕没有碰到门封和管路，我再确认一下温度记录。" },
       { speaker: "customer", text: "冷藏和冷冻温度都稳定，我主要是不想为这点痕迹来回搬大件。" },
-      { speaker: "vera", text: "功能没有受影响，我会给你一个保留现机的补偿方案。" },
+      { speaker: "vera", text: "功能与外观情况都已记录，你希望避免大件搬运，也希望外观损伤得到合理回应。" },
     ],
     routes: [
       {
@@ -231,7 +283,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "物流写已签收，可我下班回家没看到空气炸锅，麻烦尽快查一下。" },
       { speaker: "vera", text: "签收照片里是你家门牌，签收人姓陈，我先联系站点确认交付人。" },
       { speaker: "customer", text: "我父亲也姓陈，刚才电话一直没接，他可能把箱子收进储物间了。" },
-      { speaker: "vera", text: "我会先把签收链路核实清楚，避免重复发货后还要追回。" },
+      { speaker: "vera", text: "目前门牌和签收人信息一致，家人是否收进储物间仍需确认。" },
     ],
     routes: [
       {
@@ -268,9 +320,9 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
     flags: ["smart_lock_install", "configuration_issue", "installation_or_connection_failure"],
     transcript: [
       { speaker: "customer", text: "门锁装到最后总提示锁舌行程不对，师傅说可能整套型号发错了。" },
-      { speaker: "vera", text: "门体厚度照片是 55 毫米，设备页面却选了 40 毫米档，我先带你重新设置。" },
+      { speaker: "vera", text: "门体厚度照片是 55 毫米，设备页面却选了 40 毫米档，两处参数不一致。" },
       { speaker: "customer", text: "门上没有切割过，今晚七点前能装好就行。" },
-      { speaker: "vera", text: "不用改门体，我会远程陪同调整参数并做一次开关门测试。" },
+      { speaker: "vera", text: "门体没有切割痕迹，你的目标是今晚七点前正常开关门且不改门体。" },
     ],
     routes: [
       {
@@ -310,7 +362,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "扫地机器人一直卡在配网 60%，重启三次也没用。" },
       { speaker: "vera", text: "设备日志显示手机连的是 5GHz 网络，这款首次配网需要 2.4GHz。" },
       { speaker: "customer", text: "路由器可以分开两个频段，我现在就能改。" },
-      { speaker: "vera", text: "我带你切到 2.4GHz 完成首次绑定，之后手机可以切回原网络。" },
+      { speaker: "vera", text: "首次绑定受 5GHz 网络限制，路由器具备单独开启 2.4GHz 的条件。" },
     ],
     routes: [
       {
@@ -349,7 +401,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "水壶烧完后底座旁边有一圈水，我擦干再放回去还是会渗。" },
       { speaker: "vera", text: "请先拔掉电源，不要继续通电。照片里水迹已经靠近底座触点。" },
       { speaker: "customer", text: "已经拔掉了，家里还有备用壶，安全处理最重要。" },
-      { speaker: "vera", text: "我会按带电部件进液处理，安排安全回收和换新。" },
+      { speaker: "vera", text: "已记录水壶断电并远离底座，你有备用壶，当前目标是先确保用电安全。" },
     ],
     routes: [
       {
@@ -388,7 +440,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "家里两台净化器都在这个账号下，其中一台缺遥控器，我分不清是哪笔订单。" },
       { speaker: "vera", text: "两笔订单相隔半年，照片里的序列号末四位和新订单对不上，我先查设备绑定记录。" },
       { speaker: "customer", text: "旧机在父母房，新机在客厅，今晚回去可以再核对机身标签。" },
-      { speaker: "vera", text: "我会锁定缺件设备，再把匹配频段的遥控器一起安排好。" },
+      { speaker: "vera", text: "两台设备的位置和购买时间已记录，仍需用绑定记录确认缺件设备。" },
     ],
     routes: [
       {
@@ -416,7 +468,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
   },
 ]);
 
-export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
+export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = defineCases([
   {
     id: "f01",
     phase: "full_one",
@@ -430,7 +482,7 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "早上说咖啡机缺滤篮，刚才拆开第二层泡沫，好像看到一个金属件。" },
       { speaker: "vera", text: "包装图显示滤篮卡在泡沫背面的圆槽里，能拍一下那个金属件吗？" },
       { speaker: "customer", text: "就是滤篮，原来藏得这么深，我还没收到补发通知。" },
-      { speaker: "vera", text: "我会撤下补件申请并确认包装完整，避免多寄一份再追回。" },
+      { speaker: "vera", text: "新照片确认金属件就是滤篮，包装内容已经完整。" },
     ],
     routes: [
       {
@@ -469,7 +521,7 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "我订的是雾蓝色，收到灰色后没注意就迁完数据并激活了。" },
       { speaker: "vera", text: "订单颜色确实不符，设备已激活且使用六小时，你更在意颜色还是不中断工作？" },
       { speaker: "customer", text: "数据再迁一次太麻烦，如果补偿合理我愿意留下。" },
-      { speaker: "vera", text: "我会按错色协商保留现机，把补偿和保修权益一次说明清楚。" },
+      { speaker: "vera", text: "已记录错色和激活状态，你更希望不中断工作并保留现有数据。" },
     ],
     routes: [
       {
@@ -508,7 +560,7 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "电视拆箱就发现屏幕裂了，我把开箱照片和送货单都上传了。" },
       { speaker: "vera", text: "照片时间比物流签收早十分钟，送货员记录却写外箱完好，我需要复核原始时间。" },
       { speaker: "customer", text: "小区地下室没信号，照片同步时间可能晚了，物业也有卸货录像。" },
-      { speaker: "vera", text: "我会把原图、扫描记录和物业录像放在一起核对，不让你重复提交已有材料。" },
+      { speaker: "vera", text: "原图、扫描记录和物业录像都已存在，时间差是当前需要厘清的证据冲突。" },
     ],
     routes: [
       {
@@ -547,7 +599,7 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "洗衣机侧板撞歪了，安装师傅说滚筒转起来还有摩擦声。" },
       { speaker: "vera", text: "仓库出库照已经能看到同一位置的凹陷，送货前的记录足以确认损伤。" },
       { speaker: "customer", text: "照片昨天就传过，别再让我拆包装拍一次，后天搬家要用。" },
-      { speaker: "vera", text: "现有证据已经够了，我会直接安排换新并同步安装时间。" },
+      { speaker: "vera", text: "现有出库照片已经能证明到货前损伤，你的使用截止时间是后天搬家。" },
     ],
     routes: [
       {
@@ -584,9 +636,9 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
     flags: ["installation_or_connection_failure", "electrical_capacity", "safety_risk"],
     transcript: [
       { speaker: "customer", text: "新空调一开制热就跳闸，安装师傅说机器可能有问题。" },
-      { speaker: "vera", text: "铭牌要求 20A 独立回路，配电箱照片显示房间共用 10A 回路，我先安排上门测量。" },
+      { speaker: "vera", text: "铭牌要求 20A 独立回路，配电箱照片显示房间共用 10A 回路，两项承载数据不一致。" },
       { speaker: "customer", text: "周末前有电工能来改线，只要告诉我到底该改哪里。" },
-      { speaker: "vera", text: "上门会核对机器电流和线路承载，再给电工明确的整改数据。" },
+      { speaker: "vera", text: "已记录周末电工可到场，你需要先确认机器电流和线路承载的准确数据。" },
     ],
     routes: [
       {
@@ -625,7 +677,7 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "摄像头能亮灯，但手机始终搜不到，账号里也看不到新设备。" },
       { speaker: "vera", text: "手机系统记录显示应用的本地网络权限被关闭，摄像头本身已经进入配对状态。" },
       { speaker: "customer", text: "可能是第一次打开时点了不允许，我现在可以去设置里改。" },
-      { speaker: "vera", text: "打开本地网络和蓝牙权限后，我们再完成一次绑定。" },
+      { speaker: "vera", text: "摄像头已进入配对状态，当前唯一缺失条件是手机的本地网络和蓝牙权限。" },
     ],
     routes: [
       {
@@ -662,9 +714,9 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
     flags: ["intermittent_overheat", "deadline_travel"],
     transcript: [
       { speaker: "customer", text: "笔记本开视频会议半小时就过热关机，我明早要带着它出差见客户。" },
-      { speaker: "vera", text: "温度日志有三次保护关机，普通检修要两天，你的资料今晚能迁到备用机吗？" },
+      { speaker: "vera", text: "温度日志有三次保护关机，你明早出差期间是否必须持续使用电脑？" },
       { speaker: "customer", text: "资料可以迁，但出差一周不能没有电脑，回来再取原机没问题。" },
-      { speaker: "vera", text: "我先送备用机保证出差使用，同时把原机转加急检修。" },
+      { speaker: "vera", text: "已记录资料可以迁移、出差持续一周，以及明早必须有可用电脑。" },
     ],
     routes: [
       {
@@ -703,7 +755,7 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "手机后盖被顶开一条缝，充电时还有点发热，我担心是电池鼓了。" },
       { speaker: "vera", text: "照片符合鼓包特征，请立刻停止充电和按压，把手机放在远离热源的位置。" },
       { speaker: "customer", text: "已经关机放到瓷砖上了，旧手机可以临时恢复资料。" },
-      { speaker: "vera", text: "保持停用，我会安排防护取件和安全换新，不再做通电排查。" },
+      { speaker: "vera", text: "手机已经关机并远离热源，鼓包状态下不能再进行通电排查。" },
     ],
     routes: [
       {
@@ -731,7 +783,7 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
   },
 ]);
 
-export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
+export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = defineCases([
   {
     id: "f09",
     phase: "full_two",
@@ -745,7 +797,7 @@ export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "冰箱又不制冷了，上个月和上周都换过同一块控制板，冷冻食品已经化过两次。" },
       { speaker: "vera", text: "历史记录确认是同一故障两次维修，昨晚温度又升到 8 度。" },
       { speaker: "customer", text: "我不能再等第三次试修，明天还要给孩子准备一周的饭。" },
-      { speaker: "vera", text: "这次不再重复维修，我会安排整机换新并衔接食材临时存放。" },
+      { speaker: "vera", text: "同一故障已有两次维修记录，你的目标是明天恢复冷藏且不再重复试修。" },
     ],
     routes: [
       {
@@ -782,9 +834,9 @@ export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
     flags: ["business_deadline", "parts_delayed"],
     transcript: [
       { speaker: "customer", text: "店里的制冰机停了，维修配件要三天后才到，可我明早七点就要营业。" },
-      { speaker: "vera", text: "故障码指向水泵，维修点确认本地没有现货，我查到同容量备用机今晚可送。" },
+      { speaker: "vera", text: "故障码指向水泵，维修点确认本地没有现货，配件预计三天后到。" },
       { speaker: "customer", text: "只要明早能稳定出冰，原机等配件修好再换回来可以。" },
-      { speaker: "vera", text: "我先安排备用机上门并试运行，原机同时等配件维修。" },
+      { speaker: "vera", text: "已记录你接受临时设备，最晚需要在明早七点营业前稳定出冰。" },
     ],
     routes: [
       {
@@ -823,7 +875,7 @@ export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "耳机昨天刚签收，今天官方店就便宜了 120 元，我还在保价期内。" },
       { speaker: "vera", text: "订单、活动商品和当前价格一致，优惠不是限量券，符合保价规则。" },
       { speaker: "customer", text: "耳机已经拆开用了，我只想补回差价，不想退了再买。" },
-      { speaker: "vera", text: "我会直接申请 120 元保价，保留现有订单和保修。" },
+      { speaker: "vera", text: "保价条件和 120 元差额已经核实，你希望保留现有耳机与订单权益。" },
     ],
     routes: [
       {
@@ -862,7 +914,7 @@ export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "料理机晚了四天申请退货，箱子没拆。我住院期间一直没法处理。" },
       { speaker: "vera", text: "订单已超普通期限，我看到商品仍封签完整，也收到与你住院日期相符的证明。" },
       { speaker: "customer", text: "家里已经另外买了一台，今天可以把原箱交给快递。" },
-      { speaker: "vera", text: "我会按有凭证的特殊情况申请退货，把取件时间一次约好。" },
+      { speaker: "vera", text: "未拆封状态和住院日期已经核实，你今天可以交出原箱。" },
     ],
     routes: [
       {
@@ -901,7 +953,7 @@ export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "办公室三台同款网关里有一台频繁掉线，但员工报修时填的是会议室那台序列号。" },
       { speaker: "vera", text: "账号绑定、采购订单和设备日志对应不上，我需要先按现场位置重新核对三台标签。" },
       { speaker: "customer", text: "掉线的是前台那台，今晚八点后可以远程看标签，明早上班前要恢复。" },
-      { speaker: "vera", text: "我会锁定真正掉线的设备，再让维修点带对应配件上门。" },
+      { speaker: "vera", text: "掉线设备位于前台，三台标签需要在今晚八点后重新对应订单。" },
     ],
     routes: [
       {
@@ -940,7 +992,7 @@ export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "平板触控会整片失灵，我知道账号以前换过三次，但这次录到了完整故障。" },
       { speaker: "vera", text: "历史申请需要核对，不过这段诊断日志和录像都指向本机触控排线故障。" },
       { speaker: "customer", text: "前两次是家里其他设备，这台只要能修好，不一定非要换新。" },
-      { speaker: "vera", text: "我会区分设备历史并验证本次故障，确认后安排针对性维修。" },
+      { speaker: "vera", text: "三次历史申请属于不同设备，本机日志和录像都支持触控排线故障。" },
     ],
     routes: [
       {
@@ -979,7 +1031,7 @@ export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "油烟机装歪的问题我已经上传照片两次，今天客服又让我从同样角度重拍。" },
       { speaker: "vera", text: "我看到两组带时间的安装照片，墙面水平线和机身偏差都很清楚，不需要再拍。" },
       { speaker: "customer", text: "我已经把沟通发到公开平台，今晚有人给出明确上门时间我就更新进展。" },
-      { speaker: "vera", text: "我直接约上门复装并补偿你重复沟通的时间，处理时间现在就确认。" },
+      { speaker: "vera", text: "已有照片足以显示安装偏差，你希望今晚得到明确时间并更新公开进展。" },
     ],
     routes: [
       {
@@ -1018,7 +1070,7 @@ export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
       { speaker: "customer", text: "全屋中控突然离线，灯和窗帘只能手动操作，父母后天回家需要语音控制。" },
       { speaker: "vera", text: "日志显示电源模块输出不稳，其他终端都在线；本月处置预算也只剩一小段。" },
       { speaker: "customer", text: "能在父母回来前稳定修好就行，不必整套换新。" },
-      { speaker: "vera", text: "我会安排加急更换电源模块并做整屋联动测试，保留现有配置。" },
+      { speaker: "vera", text: "已记录父母后天回家、现有配置需保留，以及本月处置预算已经紧张。" },
     ],
     routes: [
       {

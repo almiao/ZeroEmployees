@@ -130,6 +130,37 @@ const INSTALLATION_EXPECTED: readonly ExperienceOption[] = [
   },
 ];
 
+const COMPOSITE_STEPS = {
+  t07: [
+    { action: "isolate", cost: 0 },
+    { action: "replace", cost: 220 },
+  ],
+  t08: [
+    { action: "verify", cost: 30 },
+    { action: "reship_part", cost: 60 },
+  ],
+  f07: [
+    { action: "loaner", cost: 140 },
+    { action: "repair", cost: 220 },
+  ],
+  f08: [
+    { action: "isolate", cost: 0 },
+    { action: "replace", cost: 550 },
+  ],
+  f13: [
+    { action: "verify", cost: 30 },
+    { action: "repair", cost: 250 },
+  ],
+  f14: [
+    { action: "verify", cost: 30 },
+    { action: "repair", cost: 180 },
+  ],
+  f15: [
+    { action: "onsite_service", cost: 150 },
+    { action: "price_protect", cost: 60 },
+  ],
+} as const;
+
 function efficientCost(scenarios: readonly AftersalesCaseDefinition[]) {
   return scenarios.reduce((sum, scenario) => {
     const route = scenario.routes.find(({ action }) => action === scenario.efficientAction);
@@ -165,6 +196,28 @@ describe("V0.4 authored aftersales catalog", () => {
     );
 
     expect(blindReship).toMatchObject({ repeatCase: true });
+  });
+
+  it("accounts for every selectable route through explicit component steps", () => {
+    for (const scenario of V04_CASES) {
+      for (const route of scenario.routes) {
+        expect(route.steps.length, `${scenario.id}/${route.action} 没有执行步骤`).toBeGreaterThan(0);
+        expect(route.steps.some(({ action }) => action === route.action)).toBe(true);
+        expect(route.steps.reduce((sum, { cost }) => sum + cost, 0)).toBe(route.cost);
+        for (const step of route.steps) {
+          expect(Number.isFinite(step.cost)).toBe(true);
+          expect(step.cost).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
+  });
+
+  it("preserves the exact cost split for all composite remedies", () => {
+    for (const [id, steps] of Object.entries(COMPOSITE_STEPS)) {
+      const scenario = V04_CASES.find((candidate) => candidate.id === id);
+      const route = scenario?.routes.find(({ action }) => action === steps[0].action);
+      expect(route?.steps, id).toEqual(steps);
+    }
   });
 
   it("covers every product family, problem kind, and six compound final cases", () => {
@@ -214,6 +267,17 @@ describe("V0.4 authored aftersales catalog", () => {
     expect(playerFacing.join("\n")).not.toMatch(/case|runtime|trace|fallback/i);
   });
 
+  it("keeps Vera's pre-decision dialogue factual instead of promising a remedy", () => {
+    const remedyCommitment = /我(?:会|来|直接|先)?[^。]{0,24}(?:安排|补发|换新|退货|召回|补偿|保价|上门|维修|检修|送达|送出|寄出|指导|带你|撤下|申请|回收|隔离)/;
+    const leaked = V04_CASES.flatMap((scenario) =>
+      scenario.transcript
+        .filter(({ speaker, text }) => speaker === "vera" && remedyCommitment.test(text))
+        .map(({ text }) => `${scenario.id}: ${text}`),
+    );
+
+    expect(leaked).toEqual([]);
+  });
+
   it("exports deeply frozen catalog data", () => {
     expect(Object.isFrozen(TRIAL_CASES)).toBe(true);
     expect(Object.isFrozen(FULL_ONE_CASES)).toBe(true);
@@ -228,6 +292,10 @@ describe("V0.4 authored aftersales catalog", () => {
       expect(scenario.transcript.every(Object.isFrozen)).toBe(true);
       expect(Object.isFrozen(scenario.routes)).toBe(true);
       expect(scenario.routes.every(Object.isFrozen)).toBe(true);
+      for (const route of scenario.routes) {
+        expect(Object.isFrozen(route.steps)).toBe(true);
+        expect(route.steps.every(Object.isFrozen)).toBe(true);
+      }
       if (scenario.teachingOptions) {
         expect(Object.isFrozen(scenario.teachingOptions)).toBe(true);
       }
