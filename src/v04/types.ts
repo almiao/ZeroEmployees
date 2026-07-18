@@ -149,3 +149,25 @@ export interface AftersalesCaseDefinition {
   readonly efficientAction: AftersalesAction;
   readonly teachingOptions?: readonly ExperienceOption[];
 }
+
+export interface CaseRun {
+  readonly scenarioId: string;
+  readonly status: "completed" | "owner_pending";
+  readonly action: AftersalesAction;
+  readonly dispositionSpend: number;
+  readonly onTime: boolean;
+  readonly satisfied: boolean;
+  readonly repeatCase: boolean;
+  readonly majorIncident: boolean;
+  readonly restoresUse: boolean;
+  readonly recalledPageId: string | null;
+  readonly rationale: string;
+  readonly summary: string;
+}
+
+export interface SimulationInput {
+  readonly scenario: AftersalesCaseDefinition;
+  readonly notebook: NotebookVersion;
+  readonly authority: AuthorityState;
+  readonly budgetRemaining: number;
+}
