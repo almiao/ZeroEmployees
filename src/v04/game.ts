@@ -155,6 +155,7 @@ export interface V04GameState {
   readonly fullBudgetRemaining: number;
   readonly openedCaseId: string | null;
   readonly auditedCaseIds: readonly string[];
+  readonly frozenActions: readonly AftersalesAction[];
   readonly expansionMode: "cash" | "loan" | null;
   readonly ending: GameEnding | null;
 }
@@ -207,6 +208,7 @@ export function createGame(sessionId: string): V04GameState {
     fullBudgetRemaining: FULL_CONTRACT.dispositionBudget,
     openedCaseId: null,
     auditedCaseIds: EMPTY_CASE_IDS,
+    frozenActions: deepFreeze([]),
     expansionMode: null,
     ending: null,
   });
@@ -240,15 +242,53 @@ function assertValidStateNumbers(state: V04GameState): void {
   }
 }
 
-function cloneAuthority(authority: AuthorityState): AuthorityState {
-  const caps = Object.values(authority.actionCaps);
-  if (caps.some((cap) => cap !== undefined && (!Number.isFinite(cap) || cap < 0))) {
-    throw new Error("权限额度必须是非负有限数值");
+function cloneAuthority(
+  authority: AuthorityState,
+  ceiling: AuthorityState,
+  frozenActions: readonly AftersalesAction[],
+): AuthorityState {
+  const allowedTools = new Set(ceiling.enabledTools);
+  if (authority.enabledTools.some((tool) => !allowedTools.has(tool))) {
+    throw new Error("当前阶段不能授予未解锁或超额的自主权限");
+  }
+  for (const [action, cap] of Object.entries(authority.actionCaps)) {
+    const maximum = ceiling.actionCaps[action as AftersalesAction];
+    if (maximum === undefined || cap === undefined || cap > maximum) {
+      throw new Error("当前阶段不能授予未解锁或超额的自主权限");
+    }
+    if (!Number.isFinite(cap) || cap < 0) {
+      throw new Error("权限额度必须是非负有限数值");
+    }
+  }
+  if (frozenActions.some((action) => authority.actionCaps[action] !== undefined)) {
+    throw new Error("品牌事故冻结的自主权限不能恢复");
   }
   return {
     enabledTools: [...authority.enabledTools],
     actionCaps: { ...authority.actionCaps },
   };
+}
+
+function authorityCeilingForStage(stage: GameStage): AuthorityState {
+  return stage === "trial_review" || stage === "remediation"
+    ? INITIAL_TRIAL_AUTHORITY
+    : FULL_AUTHORITY;
+}
+
+function applyIncidentFreeze(state: V04GameState): V04GameState {
+  const frozenActions = [...state.frozenActions];
+  for (const run of [...state.trialRuns, ...state.fullOneRuns, ...state.fullTwoRuns]) {
+    if (run.status === "completed" && run.majorIncident && !frozenActions.includes(run.action)) {
+      frozenActions.push(run.action);
+    }
+  }
+  const actionCaps = { ...state.authority.actionCaps };
+  for (const action of frozenActions) delete actionCaps[action];
+  return deepFreeze({
+    ...state,
+    authority: { enabledTools: [...state.authority.enabledTools], actionCaps },
+    frozenActions,
+  });
 }
 
 interface CurrentBatch {
@@ -316,13 +356,15 @@ function withRetriedPending(
 ): V04GameState {
   const batch = currentBatch(state);
   const retried = retryPending(batch, notebook, authority);
-  return deepFreeze({
-    ...state,
-    notebook,
-    authority,
-    [batch.runField]: retried.runs,
-    [batch.budgetField]: retried.budgetRemaining,
-  });
+  return applyIncidentFreeze(
+    deepFreeze({
+      ...state,
+      notebook,
+      authority,
+      [batch.runField]: retried.runs,
+      [batch.budgetField]: retried.budgetRemaining,
+    }),
+  );
 }
 
 function guidedWindow(caseId: "t01" | "t05"): string {
@@ -340,13 +382,15 @@ function openTrialWhenReady(state: V04GameState): V04GameState {
     authority: state.authority,
     budgetRemaining: state.trialBudgetRemaining,
   });
-  return deepFreeze({
-    ...state,
-    stage: "trial_review",
-    trialRuns: simulation.runs,
-    trialBudgetRemaining: simulation.budgetRemaining,
-    openedCaseId: null,
-  });
+  return applyIncidentFreeze(
+    deepFreeze({
+      ...state,
+      stage: "trial_review",
+      trialRuns: simulation.runs,
+      trialBudgetRemaining: simulation.budgetRemaining,
+      openedCaseId: null,
+    }),
+  );
 }
 
 function saveGuidedExperience(
@@ -472,48 +516,47 @@ function takeOver(
   const runs = batch.runs.map((run) =>
     run.scenarioId === caseId ? manualRun(scenario, route) : run,
   );
-  return deepFreeze({
-    ...state,
-    company: spendEnergy(state, 2),
-    [batch.runField]: runs,
-    [batch.budgetField]: Math.max(0, batch.budgetRemaining - route.cost),
-  });
-}
-
-function freezeIncidentActions(state: V04GameState): AuthorityState {
-  const incidentActions = new Set(
-    state.trialRuns.filter(({ majorIncident }) => majorIncident).map(({ action }) => action),
+  return applyIncidentFreeze(
+    deepFreeze({
+      ...state,
+      company: spendEnergy(state, 2),
+      [batch.runField]: runs,
+      [batch.budgetField]: Math.max(0, batch.budgetRemaining - route.cost),
+    }),
   );
-  const caps = { ...state.authority.actionCaps };
-  for (const action of incidentActions) delete caps[action];
-  return { enabledTools: [...state.authority.enabledTools], actionCaps: caps };
 }
 
 function submitTrial(state: V04GameState): V04GameState {
   ensureStage(state, ["trial_review"], "当前阶段不能提交试运营");
   assertValidStateNumbers(state);
-  const settlement = settleContract(TRIAL_CONTRACT, metricsForRuns(state.trialRuns));
+  const prepared = applyIncidentFreeze(state);
+  const settlement = settleContract(TRIAL_CONTRACT, metricsForRuns(prepared.trialRuns));
   if (settlement.terminated) {
     return deepFreeze({
-      ...state,
+      ...prepared,
       stage: "final",
-      company: { ...state.company, cash: state.company.cash + settlement.deliveryProfit },
+      company: {
+        ...prepared.company,
+        cash: prepared.company.cash + settlement.deliveryProfit,
+      },
       trialSettlement: settlement,
       ending: "terminated",
     });
   }
   if (settlement.passed) {
     return deepFreeze({
-      ...state,
+      ...prepared,
       stage: "trial_settlement",
-      company: { ...state.company, cash: state.company.cash + settlement.deliveryProfit },
+      company: {
+        ...prepared.company,
+        cash: prepared.company.cash + settlement.deliveryProfit,
+      },
       trialSettlement: settlement,
     });
   }
   return deepFreeze({
-    ...state,
+    ...prepared,
     stage: "remediation",
-    authority: freezeIncidentActions(state),
     trialSettlement: settlement,
   });
 }
@@ -557,16 +600,18 @@ function expand(state: V04GameState, mode: "cash" | "loan"): V04GameState {
     authority: FULL_AUTHORITY,
     budgetRemaining: state.fullBudgetRemaining,
   });
-  return deepFreeze({
-    ...state,
-    stage: "full_one_review",
-    company,
-    authority: FULL_AUTHORITY,
-    fullOneRuns: simulation.runs,
-    fullBudgetRemaining: simulation.budgetRemaining,
-    expansionMode: mode,
-    openedCaseId: null,
-  });
+  return applyIncidentFreeze(
+    deepFreeze({
+      ...state,
+      stage: "full_one_review",
+      company,
+      authority: FULL_AUTHORITY,
+      fullOneRuns: simulation.runs,
+      fullBudgetRemaining: simulation.budgetRemaining,
+      expansionMode: mode,
+      openedCaseId: null,
+    }),
+  );
 }
 
 function submitFullOne(state: V04GameState): V04GameState {
@@ -578,13 +623,15 @@ function submitFullOne(state: V04GameState): V04GameState {
     authority: state.authority,
     budgetRemaining: state.fullBudgetRemaining,
   });
-  return deepFreeze({
-    ...state,
-    stage: "full_two_review",
-    fullTwoRuns: simulation.runs,
-    fullBudgetRemaining: simulation.budgetRemaining,
-    openedCaseId: null,
-  });
+  return applyIncidentFreeze(
+    deepFreeze({
+      ...state,
+      stage: "full_two_review",
+      fullTwoRuns: simulation.runs,
+      fullBudgetRemaining: simulation.budgetRemaining,
+      openedCaseId: null,
+    }),
+  );
 }
 
 function submitFullTwo(state: V04GameState): V04GameState {
@@ -678,7 +725,11 @@ export function gameReducer(state: V04GameState, action: GameAction): V04GameSta
         ["trial_review", "remediation", "full_one_review", "full_two_review"],
         "当前阶段不能调整权限",
       );
-      const authority = cloneAuthority(action.authority);
+      const authority = cloneAuthority(
+        action.authority,
+        authorityCeilingForStage(state.stage),
+        state.frozenActions,
+      );
       return withRetriedPending(state, state.notebook, authority);
     }
     case "finish_remediation":

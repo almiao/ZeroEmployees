@@ -7,6 +7,7 @@ import {
   gameReducer,
   type V04GameState,
 } from "./game";
+import { INITIAL_TRIAL_AUTHORITY } from "./notebook";
 import { FULL_ONE_CASES, FULL_TWO_CASES, TRIAL_CASES } from "./scenarios";
 import { metricsForRuns } from "./simulation";
 import type { AftersalesAction, CaseRun, ContractSettlement } from "./types";
@@ -122,6 +123,7 @@ describe("V0.4 contract game", () => {
       fullBudgetRemaining: 5_000,
       openedCaseId: null,
       auditedCaseIds: [],
+      frozenActions: [],
       expansionMode: null,
       ending: null,
     });
@@ -253,7 +255,10 @@ describe("V0.4 contract game", () => {
     expect(game.company.ownerEnergy).toBe(3);
     game = gameReducer(game, { type: "save_review_experience", caseId: "t07" });
     expect(game.company.ownerEnergy).toBe(2);
-    game = gameReducer(game, { type: "change_authority", authority: FULL_AUTHORITY });
+    game = gameReducer(game, {
+      type: "change_authority",
+      authority: { enabledTools: [], actionCaps: {} },
+    });
     expect(game.company.ownerEnergy).toBe(2);
     game = gameReducer(game, { type: "open_case", caseId: "t04" });
     game = gameReducer(game, { type: "deep_audit", caseId: "t04" });
@@ -293,6 +298,52 @@ describe("V0.4 contract game", () => {
     expect(() =>
       gameReducer(game, { type: "take_over", caseId: "t03", action: "price_protect" }),
     ).toThrow("这笔售后已经结案");
+  });
+
+  it("rejects full-contract capabilities before expansion without changing pending work", () => {
+    const game = teachBroadTrial("session-trial-authority-ceiling");
+    const pendingT07 = game.trialRuns.find(({ scenarioId }) => scenarioId === "t07");
+
+    expect(() =>
+      gameReducer(game, { type: "change_authority", authority: FULL_AUTHORITY }),
+    ).toThrow("当前阶段不能授予未解锁或超额的自主权限");
+    expect(game.authority).toEqual(INITIAL_TRIAL_AUTHORITY);
+    expect(game.trialRuns.find(({ scenarioId }) => scenarioId === "t07")).toBe(pendingT07);
+    expect(pendingT07?.status).toBe("owner_pending");
+  });
+
+  it("rejects unknown and excessive full authority but permits revocation", () => {
+    const passed = passTrial("session-full-authority-ceiling");
+    const game = gameReducer(passed, { type: "expand_with_cash" });
+
+    expect(() =>
+      gameReducer(game, {
+        type: "change_authority",
+        authority: {
+          enabledTools: [...FULL_AUTHORITY.enabledTools, "unapproved_console"],
+          actionCaps: FULL_AUTHORITY.actionCaps,
+        },
+      }),
+    ).toThrow("当前阶段不能授予未解锁或超额的自主权限");
+    expect(() =>
+      gameReducer(game, {
+        type: "change_authority",
+        authority: {
+          enabledTools: FULL_AUTHORITY.enabledTools,
+          actionCaps: { ...FULL_AUTHORITY.actionCaps, replace: 1_201 },
+        },
+      }),
+    ).toThrow("当前阶段不能授予未解锁或超额的自主权限");
+
+    const revoked = gameReducer(game, {
+      type: "change_authority",
+      authority: { enabledTools: ["evidence_lookup"], actionCaps: { verify: 100 } },
+    });
+    expect(revoked.authority).toEqual({
+      enabledTools: ["evidence_lookup"],
+      actionCaps: { verify: 100 },
+    });
+    expect(game.authority).toEqual(FULL_AUTHORITY);
   });
 
   it("allows owner-funded budget overage but rejects unaffordable takeover", () => {
@@ -441,6 +492,23 @@ describe("V0.4 contract game", () => {
     expect(remediation.stage).toBe("remediation");
     expect(remediation.company.cash).toBe(INITIAL_COMPANY.cash);
     expect(remediation.authority.actionCaps.remote_guide).toBeUndefined();
+    expect(remediation.frozenActions).toEqual(["remote_guide"]);
+    expect(() =>
+      gameReducer(remediation, {
+        type: "change_authority",
+        authority: INITIAL_TRIAL_AUTHORITY,
+      }),
+    ).toThrow("品牌事故冻结的自主权限不能恢复");
+    expect(remediation.authority.actionCaps.remote_guide).toBeUndefined();
+    const unrelatedChange = gameReducer(remediation, {
+      type: "change_authority",
+      authority: { enabledTools: ["evidence_lookup"], actionCaps: { verify: 50 } },
+    });
+    expect(unrelatedChange.frozenActions).toEqual(["remote_guide"]);
+    expect(unrelatedChange.authority).toEqual({
+      enabledTools: ["evidence_lookup"],
+      actionCaps: { verify: 50 },
+    });
 
     const twoIncidents: V04GameState = {
       ...base,
@@ -498,6 +566,7 @@ describe("V0.4 contract game", () => {
       finalFixture({ company: { cash: 3_000, ownerEnergy: 3, loanBalance: 1 } }),
     ],
     ["overextended", finalFixture({ company: { cash: 800, ownerEnergy: 3, loanBalance: 0 } })],
+    ["overextended", finalFixture({ company: { cash: 799, ownerEnergy: 3, loanBalance: 0 } })],
     ["overextended", finalFixture({ company: { cash: 3_000, ownerEnergy: 0, loanBalance: 0 } })],
     ["small_stable", finalFixture({ company: { cash: 2_499, ownerEnergy: 3, loanBalance: 0 } })],
     [
