@@ -110,6 +110,37 @@ function incidentOnlyTerminatedFullState() {
   };
 }
 
+function blankTrialState(sessionId = "blank-stage") {
+  let game = gameReducer(createGame(sessionId), { type: "start" });
+  game = gameReducer(game, { type: "skip_guided_teaching", caseId: "t01" });
+  return gameReducer(game, { type: "skip_guided_teaching", caseId: "t05" });
+}
+
+function broadTrialReviewState(sessionId = "broad-stage") {
+  let game = gameReducer(createGame(sessionId), { type: "start" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
+  return gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
+}
+
+function remediationState(sessionId = "remediation-stage") {
+  return gameReducer(broadTrialReviewState(sessionId), { type: "submit_trial" });
+}
+
+function fullStageStates() {
+  const trialSettlement = passedTrialState("stage-catalog");
+  const fullOne = gameReducer(trialSettlement, { type: "expand_with_cash" });
+  const fullTwo = gameReducer(fullOne, { type: "submit_full_one" });
+  const unsettledFinal = gameReducer(fullTwo, { type: "submit_full_two" });
+  return {
+    trialSettlement,
+    fullOne,
+    fullTwo,
+    unsettledFinal,
+    preferredFinal: gameReducer(unsettledFinal, { type: "finish" }),
+    smallFinal: gameReducer(trialSettlement, { type: "stay_small" }),
+  };
+}
+
 beforeEach(() => {
   localStorage.clear();
   vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
@@ -1027,5 +1058,64 @@ describe("V04App persistence and export", () => {
     expect(document.body.textContent).not.toMatch(
       /telemetry|localStorage|schemaVersion|exportedAt|savedAt|持久化/i,
     );
+  });
+});
+
+describe("V04App production accessibility contract", () => {
+  const forbiddenRuntimeTerms = /\b(?:case|runtime|trace|fallback)\b/i;
+  const rawDomainIds = /(?:remote_guide|verify|reship_part|recall_and_reship|onsite_service|price_protect|evidence_lookup|remote_guidance|part_dispatch|replacement_channel|owner_pending)/i;
+
+  it("keeps every reachable stage on one natural-language landmark skeleton", () => {
+    const full = fullStageStates();
+    const stages: readonly [string, V04GameState][] = [
+      ["welcome", createGame("landmark-welcome")],
+      ["teaching", gameReducer(createGame("landmark-teaching"), { type: "start" })],
+      ["trial_review", blankTrialState("landmark-trial")],
+      ["remediation", remediationState("landmark-remediation")],
+      ["trial_settlement", full.trialSettlement],
+      ["full_one_review", full.fullOne],
+      ["full_two_review", full.fullTwo],
+      ["final_unsettled", full.unsettledFinal],
+      ["final_preferred", full.preferredFinal],
+      ["final_small", full.smallFinal],
+    ];
+
+    for (const [label, game] of stages) {
+      localStorage.setItem(V04_STORAGE_KEY, serializeGame(game));
+      const view = render(<V04App />);
+      const main = screen.getByRole("main");
+
+      expect(screen.getAllByRole("banner"), label).toHaveLength(1);
+      expect(screen.getAllByRole("navigation", { name: "合同进度" }), label).toHaveLength(1);
+      expect(screen.getAllByRole("main"), label).toHaveLength(1);
+      expect(within(main).getAllByRole("heading", { level: 1 }), label).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "导出经营记录" }), label).toBeTruthy();
+      expect(screen.getByRole("button", { name: "欧拉的小本本" }), label).toBeTruthy();
+      expect(document.body.textContent, label).not.toMatch(forbiddenRuntimeTerms);
+      expect(document.body.textContent, label).not.toMatch(rawDomainIds);
+
+      view.unmount();
+      localStorage.clear();
+    }
+  });
+
+  it("labels the notebook, export feedback, and authority controls for keyboard use", () => {
+    localStorage.setItem(V04_STORAGE_KEY, serializeGame(blankTrialState("controls")));
+    render(<V04App />);
+
+    const notebook = screen.getByRole("button", { name: "欧拉的小本本" });
+    notebook.focus();
+    fireEvent.keyDown(notebook, { key: "Enter" });
+    fireEvent.click(notebook);
+    expect(screen.getByRole("dialog", { name: "欧拉的小本本" })).toBeTruthy();
+    expect(screen.getAllByRole("banner")).toHaveLength(1);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.activeElement).toBe(notebook);
+
+    const authority = screen.getByText("工具与权限");
+    fireEvent.click(authority);
+    expect(screen.getByRole("group", { name: "欧拉可以调用的工具" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "欧拉可以自主决定的金额" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "保存权限设置" })).toBeTruthy();
   });
 });

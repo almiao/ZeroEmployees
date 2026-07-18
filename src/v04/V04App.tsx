@@ -17,7 +17,6 @@ import { SettlementWorkspace } from "./SettlementWorkspace";
 import { TeachingWorkspace } from "./TeachingWorkspace";
 import { downloadGameExport, persistCommittedGame, restoreGame } from "./telemetry";
 import type { AftersalesCaseDefinition } from "./types";
-import "./styles.css";
 
 const PERSISTENCE_WARNING =
   "当前进度未能保存；刷新页面会丢失本次进度，请先导出经营记录。";

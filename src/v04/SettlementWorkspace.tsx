@@ -331,13 +331,13 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
 
   return (
     <section className="v04-final-report" aria-labelledby="v04-final-title">
-      <header className="v04-workspace-header">
+      <div className="v04-workspace-header">
         <div>
           <p className="v04-kicker"><FlagCheckered size={18} weight="duotone" aria-hidden="true" />松岚售后运营 · 最终经营报告</p>
           <h1 id="v04-final-title">{ENDING_LABELS[game.ending]}</h1>
           <p>这不是一个抽象评分，而是本局合同交付、甲方预算和公司现金共同形成的经营结论。</p>
         </div>
-      </header>
+      </div>
 
       <section>
         <h2>甲方要求什么？</h2>
@@ -402,19 +402,20 @@ export function SettlementWorkspace({ game, dispatch }: {
   if (game.stage === "final" && game.ending) return <FinalReport game={game} />;
   const { contract, settlement, runs, remaining, caption } = contractContext(game);
   const passed = settlement.passed;
+  const SettlementHeading = game.stage === "remediation" ? "h2" : "h1";
   return (
     <section className="v04-settlement" aria-labelledby="v04-settlement-title">
-      <header className="v04-workspace-header">
+      <div className="v04-workspace-header">
         <div>
           <p className="v04-kicker">
             {passed ? <CheckCircle size={18} weight="fill" aria-hidden="true" /> : <WarningCircle size={18} weight="fill" aria-hidden="true" />}
             松岚售后运营 · 合同验收
           </p>
-          <h1 id="v04-settlement-title">甲方阶段验收</h1>
+          <SettlementHeading id="v04-settlement-title">甲方阶段验收</SettlementHeading>
           <p>{settlement.terminated ? "甲方依据重大事故与交付结果终止合同。" : passed ? "甲方确认本期达到合同要求。" : "甲方暂未通过本期验收，需先处理未达标事项。"}</p>
         </div>
         <span className={passed ? "v04-case-status" : "v04-risk-callout"}>{settlement.terminated ? "合同终止" : passed ? "验收通过" : "验收未通过"}</span>
-      </header>
+      </div>
       <div className="v04-settlement-grid">
         <SettlementLedger settlement={settlement} contract={contract} caption={caption} />
         <BudgetUse contract={contract} runs={runs} remaining={remaining} />

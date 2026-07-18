@@ -567,7 +567,7 @@ export function ReviewWorkspace({
 
   return (
     <section className="v04-review" aria-labelledby="v04-review-title">
-      <header className="v04-workspace-header">
+      <div className="v04-workspace-header">
         <div>
           <p className="v04-kicker">
             <ClipboardText size={18} weight="duotone" aria-hidden="true" />
@@ -579,7 +579,7 @@ export function ReviewWorkspace({
         {runs.some(({ majorIncident }) => majorIncident) ? (
           <span className="v04-risk-callout"><WarningCircle size={17} weight="fill" aria-hidden="true" />品牌风险待处理</span>
         ) : null}
-      </header>
+      </div>
       <AuthorityEditor
         authority={authority}
         ceiling={authorityCeiling}

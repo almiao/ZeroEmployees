@@ -466,6 +466,11 @@ function validNotebookHistory(state: V04GameState): boolean {
   const t01Skipped = state.skippedTeachingCaseIds.includes("t01");
   const t05Skipped = state.skippedTeachingCaseIds.includes("t05");
   if ((t01Confirmed && t01Skipped) || (t05Confirmed && t05Skipped)) return false;
+  const t01SkippedIndex = state.skippedTeachingCaseIds.indexOf("t01");
+  const t05SkippedIndex = state.skippedTeachingCaseIds.indexOf("t05");
+  if (t01SkippedIndex >= 0 && t05SkippedIndex >= 0 && t05SkippedIndex < t01SkippedIndex) {
+    return false;
+  }
 
   const t01Index = pageIds.findIndex((id) => id.startsWith("page-guided-t01-"));
   const t05Index = pageIds.findIndex((id) => id.startsWith("page-guided-t05-"));

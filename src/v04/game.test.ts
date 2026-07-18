@@ -198,6 +198,17 @@ describe("V0.4 contract game", () => {
     expect(game.trialRuns.every(({ status }) => status === "owner_pending")).toBe(true);
   });
 
+  it.each([
+    ["保存", { type: "save_experience", caseId: "t05", scope: "bounded" } as const],
+    ["跳过", { type: "skip_guided_teaching", caseId: "t05" } as const],
+  ])("requires the first guided order before players can %s the second", (_label, action) => {
+    const teaching = gameReducer(createGame("ordered-guidance"), { type: "start" });
+
+    expect(() => gameReducer(teaching, action)).toThrow(
+      "请先处理第一笔引导售后，再继续下一笔",
+    );
+  });
+
   it("plays a profitable preferred-provider path without hidden fallback", () => {
     let game = passTrial("session-real-path");
     const trialMetrics = metricsForRuns(game.trialRuns);

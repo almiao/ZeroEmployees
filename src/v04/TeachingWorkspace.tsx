@@ -23,7 +23,7 @@ export function TeachingWorkspace({
 
   return (
     <section className="v04-teaching" aria-labelledby="v04-teaching-case-title">
-      <header className="v04-workspace-header">
+      <div className="v04-workspace-header">
         <div>
           <p className="v04-kicker">
             <ChatCenteredText size={18} weight="duotone" aria-hidden="true" />
@@ -33,7 +33,7 @@ export function TeachingWorkspace({
           <p>先指出欧拉哪句话值得修正，再决定她应该记住什么。</p>
         </div>
         <span className="v04-case-status">还未写入经验</span>
-      </header>
+      </div>
 
       <div className="v04-teaching-grid">
         <section className="v04-conversation" aria-label={`${scenario.customer}与欧拉的售后对话`}>

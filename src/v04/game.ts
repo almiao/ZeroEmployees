@@ -444,6 +444,9 @@ function guidedCaseHandled(state: V04GameState, caseId: "t01" | "t05"): boolean 
 }
 
 function ensureGuidedCaseAvailable(state: V04GameState, caseId: "t01" | "t05"): void {
+  if (caseId === "t05" && !guidedCaseHandled(state, "t01")) {
+    throw new Error("请先处理第一笔引导售后，再继续下一笔");
+  }
   if (guidedCaseHandled(state, caseId)) throw new Error(`教学案例 ${caseId} 已经处理`);
 }
 

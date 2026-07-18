@@ -200,12 +200,14 @@ describe("V0.4 persistence", () => {
       appendExactPage(state, "page-review-t03", "review-t03", reviewSource);
     })).toBeNull();
 
-    const t05First = gameReducer(teaching, {
-      type: "save_experience",
-      caseId: "t05",
-      scope: "bounded",
-    });
-    expect(loadMutation(t05First, () => undefined)).toBeNull();
+    expect(loadMutation(teaching, (state) => {
+      appendExactPage(
+        state,
+        "page-guided-t05-broad",
+        "guided-t05",
+        reviewSource,
+      );
+    })).toBeNull();
 
     const f04Source = fullOneWithF04("history-f04-source");
     let trialReview = gameReducer(teaching, {
@@ -228,6 +230,20 @@ describe("V0.4 persistence", () => {
     const nonExpandedFinal = gameReducer(passTrial("history-final"), { type: "stay_small" });
     expect(loadMutation(nonExpandedFinal, (state) => {
       appendExactPage(state, "page-review-f04", "review-f04", f04Source);
+    })).toBeNull();
+  });
+
+  it("rejects a trial snapshot whose skipped guidance is stored in reverse order", () => {
+    let trialReview = gameReducer(createGame("reversed-skips"), { type: "start" });
+    trialReview = gameReducer(trialReview, {
+      type: "skip_guided_teaching", caseId: "t01",
+    });
+    trialReview = gameReducer(trialReview, {
+      type: "skip_guided_teaching", caseId: "t05",
+    });
+
+    expect(loadMutation(trialReview, (state) => {
+      state.skippedTeachingCaseIds.reverse();
     })).toBeNull();
   });
 

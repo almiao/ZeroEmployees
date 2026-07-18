@@ -1339,7 +1339,7 @@
   animation: v04-drawer-in 160ms ease-out;
 }
 
-.v04-notebook-drawer > header {
+.v04-notebook-header {
   min-height: 76px;
   padding: 14px 16px 14px 20px;
   display: flex;
@@ -1349,7 +1349,7 @@
   border-bottom: 1px solid var(--v04-line);
 }
 
-.v04-notebook-drawer > header > div {
+.v04-notebook-header > div {
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1361,7 +1361,7 @@
   font-size: 1rem;
 }
 
-.v04-notebook-drawer header p {
+.v04-notebook-header p {
   margin: 3px 0 0;
   color: var(--v04-muted);
   font-size: 0.72rem;
@@ -1468,6 +1468,65 @@
     padding: 28px 0 0;
     border-top: 1px solid var(--v04-line-strong);
     border-left: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .v04-teaching {
+    padding-bottom: 84px;
+  }
+
+  .v04-teaching > .v04-action-row,
+  .v04-correction > .v04-action-row {
+    padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+    position: fixed;
+    z-index: 6;
+    right: 8px;
+    bottom: 0;
+    left: 8px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    border-top: 1px solid var(--v04-line-strong);
+    background: var(--v04-surface);
+    box-shadow: 0 -8px 24px rgba(23, 26, 24, 0.12);
+  }
+
+  .v04-teaching .v04-action-row .v04-button {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .v04-order-list li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .v04-order-cues,
+  .v04-order-open {
+    grid-column: 1;
+  }
+
+  .v04-order-cues {
+    grid-row: 2;
+  }
+
+  .v04-order-open {
+    width: 100%;
+    grid-row: 3;
+  }
+
+  .v04-remediation-stack {
+    padding-bottom: 72px;
+  }
+
+  .v04-remediation-stack .v04-review-toolbar > .v04-button {
+    width: auto;
+    position: fixed;
+    z-index: 6;
+    right: 20px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    left: 20px;
+    box-shadow: 0 8px 24px rgba(23, 26, 24, 0.2);
   }
 }
 
@@ -1814,8 +1873,18 @@
 }
 
 .v04-remediation-stack {
+  min-width: 0;
   display: grid;
   gap: 38px;
+}
+
+.v04-remediation-stack > *,
+.v04-settlement,
+.v04-review,
+.v04-settlement-grid,
+.v04-budget-summary {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .v04-remediation-stack > .v04-review {

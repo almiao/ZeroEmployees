@@ -262,7 +262,7 @@ export function NotebookDrawer({
         aria-labelledby="v04-notebook-title"
         tabIndex={-1}
       >
-        <header>
+        <div className="v04-notebook-header">
           <div>
             <Notebook size={22} weight="duotone" aria-hidden="true" />
             <div>
@@ -280,7 +280,7 @@ export function NotebookDrawer({
           >
             <X size={20} weight="bold" aria-hidden="true" />
           </button>
-        </header>
+        </div>
         <div className="v04-notebook-pages">
           {pages.length === 0 ? (
             <div className="v04-notebook-blank">
