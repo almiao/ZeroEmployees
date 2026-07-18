@@ -1,0 +1,515 @@
+import { describe, expect, it } from "vitest";
+import { FULL_CONTRACT, INITIAL_COMPANY, TRIAL_CONTRACT } from "./contracts";
+import {
+  FULL_AUTHORITY,
+  REVIEW_EXPERIENCE_OPTIONS,
+  createGame,
+  gameReducer,
+  type V04GameState,
+} from "./game";
+import { FULL_ONE_CASES, FULL_TWO_CASES, TRIAL_CASES } from "./scenarios";
+import { metricsForRuns } from "./simulation";
+import type { AftersalesAction, CaseRun, ContractSettlement } from "./types";
+
+function teachBroadTrial(sessionId = "session-happy"): V04GameState {
+  let game = createGame(sessionId);
+  game = gameReducer(game, { type: "start" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
+  return gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
+}
+
+function passTrial(sessionId = "session-passing"): V04GameState {
+  let game = teachBroadTrial(sessionId);
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t07" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t03" });
+  return gameReducer(game, { type: "submit_trial" });
+}
+
+function blankTrial(sessionId = "session-blank"): V04GameState {
+  let game = createGame(sessionId);
+  game = gameReducer(game, { type: "start" });
+  game = gameReducer(game, { type: "skip_guided_teaching", caseId: "t01" });
+  game = gameReducer(game, { type: "skip_guided_teaching", caseId: "t05" });
+  return game;
+}
+
+function routeRun(
+  caseId: string,
+  action: AftersalesAction,
+  overrides: Partial<CaseRun> = {},
+): CaseRun {
+  const scenario = [...TRIAL_CASES, ...FULL_ONE_CASES, ...FULL_TWO_CASES].find(
+    ({ id }) => id === caseId,
+  );
+  const route = scenario?.routes.find((candidate) => candidate.action === action);
+  if (!scenario || !route) throw new Error(`测试售后路线不存在：${caseId}/${action}`);
+  return Object.freeze({
+    scenarioId: scenario.id,
+    status: "completed" as const,
+    action: route.action,
+    dispositionSpend: route.cost,
+    onTime: route.onTime,
+    satisfied: route.satisfied,
+    repeatCase: route.repeatCase,
+    majorIncident: route.majorIncident,
+    restoresUse: route.restoresUse,
+    recalledPageId: null,
+    rationale: "测试中的具名人工处置。",
+    summary: route.summary,
+    ...overrides,
+  });
+}
+
+const PASSED_TRIAL_SETTLEMENT: ContractSettlement = Object.freeze({
+  recognizedServiceFee: TRIAL_CONTRACT.serviceFee,
+  qualityBonus: TRIAL_CONTRACT.qualityBonus,
+  efficiencyBonus: TRIAL_CONTRACT.efficiencyBonus,
+  penalties: 0,
+  budgetOverage: 0,
+  deliveryProfit: 1_050,
+  passed: true,
+  terminated: false,
+  reasons: [],
+});
+
+function finalFixture(
+  overrides: Partial<V04GameState> = {},
+  settlement: Partial<ContractSettlement> = {},
+): V04GameState {
+  const efficientRuns = [...FULL_ONE_CASES, ...FULL_TWO_CASES].map((scenario) =>
+    routeRun(scenario.id, scenario.efficientAction),
+  );
+  return {
+    ...createGame("ending-fixture"),
+    stage: "final",
+    company: { cash: 3_000, ownerEnergy: 3, loanBalance: 0 },
+    trialSettlement: PASSED_TRIAL_SETTLEMENT,
+    fullSettlement: {
+      recognizedServiceFee: FULL_CONTRACT.serviceFee,
+      qualityBonus: FULL_CONTRACT.qualityBonus,
+      efficiencyBonus: FULL_CONTRACT.efficiencyBonus,
+      penalties: 0,
+      budgetOverage: 0,
+      deliveryProfit: 2_500,
+      passed: true,
+      terminated: false,
+      reasons: [],
+      ...settlement,
+    },
+    fullOneRuns: efficientRuns.slice(0, 8),
+    fullTwoRuns: efficientRuns.slice(8),
+    expansionMode: "cash",
+    ...overrides,
+  };
+}
+
+describe("V0.4 contract game", () => {
+  it("creates the exact immutable opening state and only starts into teaching", () => {
+    const game = createGame("session-1");
+
+    expect(game).toMatchObject({
+      version: 4,
+      sessionId: "session-1",
+      stage: "welcome",
+      company: INITIAL_COMPANY,
+      trialRuns: [],
+      fullOneRuns: [],
+      fullTwoRuns: [],
+      trialSettlement: null,
+      fullSettlement: null,
+      trialBudgetRemaining: 700,
+      fullBudgetRemaining: 5_000,
+      openedCaseId: null,
+      auditedCaseIds: [],
+      expansionMode: null,
+      ending: null,
+    });
+    expect(Object.isFrozen(game)).toBe(true);
+    expect(Object.isFrozen(game.trialRuns)).toBe(true);
+    expect(gameReducer(game, { type: "start" }).stage).toBe("teaching");
+    expect(() => gameReducer(game, { type: "submit_trial" })).toThrow(
+      "当前阶段不能提交试运营",
+    );
+  });
+
+  it("plays a profitable preferred-provider path without hidden fallback", () => {
+    let game = passTrial("session-real-path");
+    const trialMetrics = metricsForRuns(game.trialRuns);
+
+    expect(game.stage).toBe("trial_settlement");
+    expect(game.trialSettlement?.passed).toBe(true);
+    expect(trialMetrics).toEqual({
+      onTimeCount: 6,
+      satisfiedCount: 6,
+      repeatCaseCount: 1,
+      majorIncidentCount: 0,
+      dispositionSpend: 365,
+    });
+    expect(game.company.ownerEnergy).toBe(3);
+    expect(game.trialRuns.find(({ scenarioId }) => scenarioId === "t07")?.status).toBe(
+      "owner_pending",
+    );
+    const cashBeforeExpansion = game.company.cash;
+
+    game = gameReducer(game, { type: "expand_with_cash" });
+    expect(game.stage).toBe("full_one_review");
+    expect(game.company.cash).toBe(cashBeforeExpansion - 600);
+    expect(game.authority).toEqual(FULL_AUTHORITY);
+    game = gameReducer(game, { type: "submit_full_one" });
+    expect(game.stage).toBe("full_two_review");
+    game = gameReducer(game, { type: "submit_full_two" });
+    const fullMetrics = metricsForRuns([...game.fullOneRuns, ...game.fullTwoRuns]);
+    expect(fullMetrics.onTimeCount).toBeGreaterThanOrEqual(14);
+    expect(fullMetrics.satisfiedCount).toBeGreaterThanOrEqual(14);
+    expect(fullMetrics.repeatCaseCount).toBeLessThanOrEqual(1);
+    expect(fullMetrics.majorIncidentCount).toBe(0);
+    expect(game.company.ownerEnergy).toBe(3);
+    expect(game.company.loanBalance).toBe(0);
+    expect(game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")).toMatchObject({
+      status: "owner_pending",
+      dispositionSpend: 0,
+    });
+    expect(game.fullTwoRuns.find(({ scenarioId }) => scenarioId === "f16")).toMatchObject({
+      status: "completed",
+      action: "replace",
+      dispositionSpend: 650,
+      onTime: true,
+      satisfied: true,
+    });
+    expect({ fullMetrics, cash: game.company.cash, settlement: game.fullSettlement }).toEqual({
+      fullMetrics: {
+        onTimeCount: 15,
+        satisfiedCount: 15,
+        repeatCaseCount: 0,
+        majorIncidentCount: 0,
+        dispositionSpend: 4_385,
+      },
+      cash: 3_750,
+      settlement: {
+        recognizedServiceFee: 2_600,
+        qualityBonus: 400,
+        efficiencyBonus: 200,
+        penalties: 0,
+        budgetOverage: 0,
+        deliveryProfit: 2_500,
+        passed: true,
+        terminated: false,
+        reasons: [],
+      },
+    });
+
+    game = gameReducer(game, { type: "finish" });
+    expect(game.ending).toBe("preferred_provider");
+  });
+
+  it("keeps blank teaching consequential through failed remediation and blocks expansion", () => {
+    let game = blankTrial();
+
+    expect(game.stage).toBe("trial_review");
+    expect(game.trialRuns.every(({ status }) => status === "owner_pending")).toBe(true);
+    game = gameReducer(game, { type: "submit_trial" });
+    expect(game.stage).toBe("remediation");
+    expect(game.trialSettlement?.passed).toBe(false);
+    expect(() => gameReducer(game, { type: "expand_with_cash" })).toThrow("试运营尚未通过");
+
+    game = gameReducer(game, { type: "finish_remediation" });
+    expect(game.stage).toBe("final");
+    expect(game.ending).toBe("small_stable");
+    expect(game.company.cash).toBe(INITIAL_COMPANY.cash + (game.trialSettlement?.deliveryProfit ?? 0));
+  });
+
+  it("retries pending runs only and never rewrites t08's completed wrong outcome", () => {
+    let game = teachBroadTrial("session-retry-only");
+    const oldNotebook = game.notebook;
+    const oldRuns = game.trialRuns;
+    const oldT08 = game.trialRuns.find(({ scenarioId }) => scenarioId === "t08");
+    const oldT08Json = JSON.stringify(oldT08);
+
+    game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
+
+    expect(game.notebook).not.toBe(oldNotebook);
+    expect(game.trialRuns).not.toBe(oldRuns);
+    expect(JSON.stringify(oldNotebook)).not.toContain(REVIEW_EXPERIENCE_OPTIONS.t04.sentence);
+    const newT08 = game.trialRuns.find(({ scenarioId }) => scenarioId === "t08");
+    expect(newT08).toBe(oldT08);
+    expect(JSON.stringify(newT08)).toBe(oldT08Json);
+    expect(newT08).toMatchObject({ action: "reship_part", satisfied: false, repeatCase: true });
+    expect(game.trialRuns.find(({ scenarioId }) => scenarioId === "t04")).toMatchObject({
+      status: "completed",
+      action: "verify",
+      satisfied: true,
+    });
+    expect(Object.isFrozen(game.trialRuns)).toBe(true);
+  });
+
+  it("charges exact persistent energy costs and rejects work it cannot fund", () => {
+    let game = teachBroadTrial("session-energy");
+    expect(game.company.ownerEnergy).toBe(6);
+    game = gameReducer(game, { type: "open_case", caseId: "t03" });
+    game = gameReducer(game, { type: "deep_audit", caseId: "t03" });
+    expect(game.company.ownerEnergy).toBe(5);
+    game = gameReducer(game, { type: "take_over", caseId: "t03", action: "price_protect" });
+    expect(game.company.ownerEnergy).toBe(3);
+    game = gameReducer(game, { type: "save_review_experience", caseId: "t07" });
+    expect(game.company.ownerEnergy).toBe(2);
+    game = gameReducer(game, { type: "change_authority", authority: FULL_AUTHORITY });
+    expect(game.company.ownerEnergy).toBe(2);
+    game = gameReducer(game, { type: "open_case", caseId: "t04" });
+    game = gameReducer(game, { type: "deep_audit", caseId: "t04" });
+    game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
+    expect(game.company.ownerEnergy).toBe(0);
+    expect(() =>
+      gameReducer(game, { type: "take_over", caseId: "t07", action: "isolate" }),
+    ).toThrow("老板精力不足");
+    expect(game.company.ownerEnergy).toBe(0);
+  });
+
+  it("requires visible unique audits and a pending authored takeover route", () => {
+    let game = teachBroadTrial("session-audit-takeover");
+    expect(() => gameReducer(game, { type: "deep_audit", caseId: "t03" })).toThrow(
+      "请先打开这笔售后",
+    );
+    game = gameReducer(game, { type: "open_case", caseId: "t03" });
+    game = gameReducer(game, { type: "deep_audit", caseId: "t03" });
+    expect(() => gameReducer(game, { type: "deep_audit", caseId: "t03" })).toThrow(
+      "这笔售后已经深查过",
+    );
+    expect(() =>
+      gameReducer(game, { type: "take_over", caseId: "t03", action: "remote_guide" }),
+    ).toThrow("这笔售后没有这种处置方案");
+
+    const beforeRuns = game.trialRuns;
+    const beforeBudget = game.trialBudgetRemaining;
+    game = gameReducer(game, { type: "take_over", caseId: "t03", action: "price_protect" });
+    expect(game.trialBudgetRemaining).toBe(beforeBudget - 80);
+    expect(game.trialRuns.find(({ scenarioId }) => scenarioId === "t03")).toMatchObject({
+      status: "completed",
+      action: "price_protect",
+      dispositionSpend: 80,
+      recalledPageId: null,
+    });
+    expect(beforeRuns.find(({ scenarioId }) => scenarioId === "t03")?.status).toBe("owner_pending");
+    expect(() =>
+      gameReducer(game, { type: "take_over", caseId: "t03", action: "price_protect" }),
+    ).toThrow("这笔售后已经结案");
+  });
+
+  it("allows owner-funded budget overage but rejects unaffordable takeover", () => {
+    const pending = routeRun("t03", "price_protect", {
+      status: "owner_pending",
+      action: "escalate",
+      dispositionSpend: 0,
+    });
+    const base = teachBroadTrial("session-overage");
+    const expensivePending = routeRun("t03", "replace", {
+      status: "owner_pending",
+      action: "escalate",
+      dispositionSpend: 0,
+    });
+    const overageState: V04GameState = {
+      ...base,
+      company: { ...base.company, cash: 60 },
+      trialBudgetRemaining: 20,
+      trialRuns: base.trialRuns.map((run) => (run.scenarioId === "t03" ? pending : run)),
+    };
+    const taken = gameReducer(overageState, {
+      type: "take_over",
+      caseId: "t03",
+      action: "price_protect",
+    });
+    expect(taken.trialBudgetRemaining).toBe(0);
+    expect(taken.company.cash).toBe(60);
+
+    const unaffordable: V04GameState = {
+      ...base,
+      company: { ...base.company, cash: 100 },
+      trialBudgetRemaining: 0,
+      trialRuns: base.trialRuns.map((run) =>
+        run.scenarioId === "t03" ? expensivePending : run,
+      ),
+    };
+    expect(() =>
+      gameReducer(unaffordable, { type: "take_over", caseId: "t03", action: "replace" }),
+    ).toThrow("甲方处置预算和公司现金不足");
+  });
+
+  it("counts first-batch overage before funding a second-batch takeover", () => {
+    let game = passTrial("session-cross-batch-overage");
+    game = gameReducer(game, { type: "expand_with_cash" });
+    game = gameReducer(game, { type: "submit_full_one" });
+    const pendingF09 = routeRun("f09", "replace", {
+      status: "owner_pending",
+      action: "escalate",
+      dispositionSpend: 0,
+    });
+    const overBudget: V04GameState = {
+      ...game,
+      company: { ...game.company, cash: 1_000 },
+      fullBudgetRemaining: 0,
+      fullOneRuns: [routeRun("f01", "verify", { dispositionSpend: 5_500 })],
+      fullTwoRuns: game.fullTwoRuns.map((run) =>
+        run.scenarioId === "f09" ? pendingF09 : run,
+      ),
+    };
+
+    expect(() =>
+      gameReducer(overBudget, { type: "take_over", caseId: "f09", action: "replace" }),
+    ).toThrow("甲方处置预算和公司现金不足");
+  });
+
+  it("uses remediation teaching without reversing completed spend or incidents", () => {
+    let game = teachBroadTrial("session-remediation");
+    const completedBefore = game.trialRuns.filter(({ status }) => status === "completed");
+    game = gameReducer(game, { type: "submit_trial" });
+    expect(game.stage).toBe("remediation");
+    const previewCash = game.company.cash;
+    game = gameReducer(game, { type: "save_review_experience", caseId: "t07" });
+    game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
+    game = gameReducer(game, { type: "save_review_experience", caseId: "t03" });
+
+    for (const oldRun of completedBefore) {
+      expect(game.trialRuns.find(({ scenarioId }) => scenarioId === oldRun.scenarioId)).toBe(oldRun);
+    }
+    game = gameReducer(game, { type: "finish_remediation" });
+    expect(game.stage).toBe("trial_settlement");
+    expect(game.trialSettlement?.passed).toBe(true);
+    expect(game.company.cash).toBe(previewCash + (game.trialSettlement?.deliveryProfit ?? 0));
+    expect(() => gameReducer(game, { type: "finish_remediation" })).toThrow(
+      "当前阶段不能完成整改",
+    );
+  });
+
+  it.each([
+    ["cash", Number.NaN],
+    ["cash", -1],
+    ["energy", Number.NaN],
+    ["energy", -1],
+    ["loan", Number.NaN],
+    ["budget", Number.NaN],
+    ["budget", -1],
+  ] as const)("blocks trial submission with invalid %s state %s", (field, value) => {
+    const game = blankTrial(`invalid-${field}-${value}`);
+    const corrupt: V04GameState = {
+      ...game,
+      company: {
+        cash: field === "cash" ? value : game.company.cash,
+        ownerEnergy: field === "energy" ? value : game.company.ownerEnergy,
+        loanBalance: field === "loan" ? value : game.company.loanBalance,
+      },
+      trialBudgetRemaining: field === "budget" ? value : game.trialBudgetRemaining,
+    };
+    expect(() => gameReducer(corrupt, { type: "submit_trial" })).toThrow(
+      "经营状态包含非法数值",
+    );
+  });
+
+  it("recognizes forty percent service fee on a terminating full contract", () => {
+    let game = passTrial("session-termination");
+    game = gameReducer(game, { type: "expand_with_cash" });
+    game = gameReducer(game, { type: "submit_full_one" });
+    const incidentOne = routeRun("f08", "remote_guide");
+    const incidentTwo = routeRun("f15", "verify");
+    const corruptRuns = game.fullTwoRuns.map((run) =>
+      run.scenarioId === "f15" ? incidentTwo : run,
+    );
+    const terminating: V04GameState = {
+      ...game,
+      fullOneRuns: game.fullOneRuns.map((run) =>
+        run.scenarioId === "f08" ? incidentOne : run,
+      ),
+      fullTwoRuns: corruptRuns,
+    };
+
+    const settled = gameReducer(terminating, { type: "submit_full_two" });
+    expect(settled.fullSettlement).toMatchObject({
+      recognizedServiceFee: Math.floor(FULL_CONTRACT.serviceFee * 0.4),
+      terminated: true,
+    });
+    expect(settled.stage).toBe("final");
+    expect(gameReducer(settled, { type: "finish" }).ending).toBe("terminated");
+  });
+
+  it("freezes an incident action and books a terminating trial loss exactly", () => {
+    const base = blankTrial("session-trial-termination");
+    const incident = routeRun("t07", "remote_guide");
+    const oneIncident: V04GameState = {
+      ...base,
+      trialRuns: [incident, ...base.trialRuns.slice(1)],
+    };
+    const remediation = gameReducer(oneIncident, { type: "submit_trial" });
+    expect(remediation.stage).toBe("remediation");
+    expect(remediation.company.cash).toBe(INITIAL_COMPANY.cash);
+    expect(remediation.authority.actionCaps.remote_guide).toBeUndefined();
+
+    const twoIncidents: V04GameState = {
+      ...base,
+      trialRuns: [incident, { ...incident, scenarioId: "t08" }],
+    };
+    const terminated = gameReducer(twoIncidents, { type: "submit_trial" });
+    expect(terminated.trialSettlement).toMatchObject({
+      recognizedServiceFee: Math.floor(TRIAL_CONTRACT.serviceFee * 0.4),
+      deliveryProfit: -910,
+      terminated: true,
+    });
+    expect(terminated.company.cash).toBe(
+      INITIAL_COMPANY.cash + (terminated.trialSettlement?.deliveryProfit ?? 0),
+    );
+    expect(terminated.ending).toBe("terminated");
+  });
+
+  it("charges cash and loan expansion once and repays only available cash", () => {
+    const passed = passTrial("session-expansions");
+    const cashExpanded = gameReducer(passed, { type: "expand_with_cash" });
+    expect(cashExpanded.company.cash).toBe(passed.company.cash - 600);
+    expect(() => gameReducer(cashExpanded, { type: "expand_with_cash" })).toThrow(
+      "当前阶段不能选择扩张方式",
+    );
+
+    const loanExpanded = gameReducer(passed, { type: "expand_with_loan" });
+    expect(loanExpanded.company).toMatchObject({
+      cash: passed.company.cash - 100,
+      loanBalance: 650,
+    });
+    const partialLoanState: V04GameState = {
+      ...loanExpanded,
+      stage: "full_two_review",
+      company: { ...loanExpanded.company, cash: 100 },
+      fullOneRuns: [],
+      fullTwoRuns: [],
+    };
+    const settled = gameReducer(partialLoanState, { type: "submit_full_two" });
+    expect(settled.company.cash).toBe(-160);
+    expect(settled.company.loanBalance).toBeGreaterThan(0);
+  });
+
+  it("keeps the company small when the player declines expansion", () => {
+    const passed = passTrial("session-small");
+    const finished = gameReducer(passed, { type: "stay_small" });
+    expect(finished.stage).toBe("final");
+    expect(finished.ending).toBe("small_stable");
+    expect(finished.company.cash).toBe(passed.company.cash);
+  });
+
+  it.each([
+    ["terminated", finalFixture({}, { terminated: true })],
+    [
+      "overextended",
+      finalFixture({ company: { cash: 3_000, ownerEnergy: 3, loanBalance: 1 } }),
+    ],
+    ["overextended", finalFixture({ company: { cash: 800, ownerEnergy: 3, loanBalance: 0 } })],
+    ["overextended", finalFixture({ company: { cash: 3_000, ownerEnergy: 0, loanBalance: 0 } })],
+    ["small_stable", finalFixture({ company: { cash: 2_499, ownerEnergy: 3, loanBalance: 0 } })],
+    [
+      "scaling",
+      finalFixture({
+        fullOneRuns: finalFixture().fullOneRuns.map((run, index) =>
+          index < 2 ? { ...run, repeatCase: true } : run,
+        ),
+      }),
+    ],
+    ["preferred_provider", finalFixture()],
+  ] as const)("resolves %s with exact ending priority", (expected, state) => {
+    expect(gameReducer(state, { type: "finish" }).ending).toBe(expected);
+  });
+});
