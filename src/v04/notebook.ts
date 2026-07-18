@@ -39,16 +39,29 @@ export function saveExperience(
     readonly option: ExperienceOption;
   },
 ): NotebookVersion {
+  if (book.pagesById[input.pageId]) {
+    throw new Error(`经验页 ${input.pageId} 已经存在`);
+  }
   if (book.usedTeachingWindows.includes(input.teachingWindowId)) {
     throw new Error(`教学窗口 ${input.teachingWindowId} 已经使用`);
   }
 
+  const option: ExperienceOption = {
+    scope: input.option.scope,
+    sentence: input.option.sentence,
+    problemKinds: [...input.option.problemKinds],
+    requiredEvidence: [...input.option.requiredEvidence],
+    requiredFlags: [...input.option.requiredFlags],
+    actionLadder: [...input.option.actionLadder],
+    autonomousSpendCap: input.option.autonomousSpendCap,
+    escalationFlags: [...input.option.escalationFlags],
+  };
   const page: ExperiencePage = {
     id: input.pageId,
     parentPageIds: [],
     sourceCaseIds: [input.sourceCaseId],
-    sentence: input.option.sentence,
-    option: input.option,
+    sentence: option.sentence,
+    option,
   };
 
   return {
@@ -70,6 +83,8 @@ export function canExecute(
   const requiredTool = REQUIRED_TOOL_BY_ACTION[action];
 
   return (
+    Number.isFinite(cost) &&
+    cost >= 0 &&
     authorityCap !== undefined &&
     (!requiredTool || authority.enabledTools.includes(requiredTool)) &&
     cost <= authorityCap &&

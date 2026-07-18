@@ -5,7 +5,13 @@ import {
   INITIAL_TRIAL_AUTHORITY,
   saveExperience,
 } from "./notebook";
-import type { AftersalesAction, ExperienceOption } from "./types";
+import type {
+  AftersalesAction,
+  EvidenceKind,
+  ExperienceOption,
+  ExperienceScope,
+  ProblemKind,
+} from "./types";
 
 const BOUNDED: ExperienceOption = {
   scope: "bounded",
@@ -32,6 +38,49 @@ describe("V0.4 natural-language experience book", () => {
     expect(blank.activePageIds).toEqual([]);
     expect(saved.pagesById["page-missing-part"].sentence).toContain("超过 100 元先来问你");
     expect(saved.usedTeachingWindows).toEqual(["trial-t01"]);
+  });
+
+  it("owns the saved option after the caller mutates its candidate", () => {
+    const candidate = {
+      scope: "bounded" as ExperienceScope,
+      sentence: "确认缺件后补发。",
+      problemKinds: ["delivery"] as ProblemKind[],
+      requiredEvidence: ["order", "photo"] as EvidenceKind[],
+      requiredFlags: ["confirmed_missing_part"],
+      actionLadder: ["reship_part"] as AftersalesAction[],
+      autonomousSpendCap: 100,
+      escalationFlags: ["repeat_aftersales"],
+    };
+    const saved = saveExperience(createNotebook("book-0"), {
+      pageId: "page-missing-part",
+      bookId: "book-1",
+      teachingWindowId: "trial-t01",
+      sourceCaseId: "t01",
+      option: candidate,
+    });
+
+    candidate.scope = "broad";
+    candidate.sentence = "所有问题都直接换新。";
+    candidate.problemKinds.push("quality");
+    candidate.requiredEvidence.push("policy");
+    candidate.requiredFlags.push("high_value");
+    candidate.actionLadder.push("replace");
+    candidate.autonomousSpendCap = 999;
+    candidate.escalationFlags.push("brand_incident");
+
+    expect(saved.pagesById["page-missing-part"]).toMatchObject({
+      sentence: "确认缺件后补发。",
+      option: {
+        scope: "bounded",
+        sentence: "确认缺件后补发。",
+        problemKinds: ["delivery"],
+        requiredEvidence: ["order", "photo"],
+        requiredFlags: ["confirmed_missing_part"],
+        actionLadder: ["reship_part"],
+        autonomousSpendCap: 100,
+        escalationFlags: ["repeat_aftersales"],
+      },
+    });
   });
 
   it("requires both notebook spend cap and granted authority", () => {
@@ -65,6 +114,29 @@ describe("V0.4 natural-language experience book", () => {
         option: BOUNDED,
       }),
     ).toThrow("教学窗口 trial-t01 已经使用");
+  });
+
+  it("rejects a page id collision without changing the existing notebook", () => {
+    const saved = saveExperience(createNotebook("book-0"), {
+      pageId: "page-missing-part",
+      bookId: "book-1",
+      teachingWindowId: "trial-t01",
+      sourceCaseId: "t01",
+      option: BOUNDED,
+    });
+
+    expect(() =>
+      saveExperience(saved, {
+        pageId: "page-missing-part",
+        bookId: "book-2",
+        teachingWindowId: "trial-t02",
+        sourceCaseId: "t02",
+        option: BOUNDED,
+      }),
+    ).toThrow("经验页 page-missing-part 已经存在");
+    expect(saved.activePageIds).toEqual(["page-missing-part"]);
+    expect(saved.usedTeachingWindows).toEqual(["trial-t01"]);
+    expect(Object.keys(saved.pagesById)).toEqual(["page-missing-part"]);
   });
 
   it("records version and case provenance on the saved page", () => {
@@ -126,6 +198,18 @@ describe("V0.4 natural-language experience book", () => {
       true,
     );
   });
+
+  it.each([[-1], [Number.NaN], [Number.POSITIVE_INFINITY]])(
+    "rejects an invalid execution cost of %s",
+    (cost) => {
+      expect(
+        canExecute("reship_part", cost, BOUNDED, {
+          enabledTools: ["part_dispatch"],
+          actionCaps: { reship_part: 100 },
+        }),
+      ).toBe(false);
+    },
+  );
 
   it.each<[AftersalesAction, string]>([
     ["verify", "evidence_lookup"],
