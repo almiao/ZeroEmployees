@@ -32,6 +32,11 @@ function preferredPath(): V04GameState {
   return gameReducer(game, { type: "finish" });
 }
 
+function fullOneWithF04(sessionId = "full-f04"): V04GameState {
+  let game = gameReducer(passTrial(sessionId), { type: "expand_with_cash" });
+  return gameReducer(game, { type: "save_review_experience", caseId: "f04" });
+}
+
 function remediationPath(sessionId = "remediation-roundtrip"): V04GameState {
   let game = gameReducer(createGame(sessionId), { type: "start" });
   game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
@@ -72,6 +77,22 @@ function loadMutation(
   const state = deepMutable(base);
   mutate(state);
   return loadGame(JSON.stringify({ version: 4, savedAt: SAVED_AT.toISOString(), state }));
+}
+
+function appendExactPage(
+  state: Record<string, any>,
+  pageId: string,
+  windowId: string,
+  source: V04GameState,
+): void {
+  const previousBookId = state.notebook.id;
+  const page = deepMutable(source).notebook.pagesById[pageId];
+  state.notebook.activePageIds.push(pageId);
+  state.notebook.pagesById[pageId] = page;
+  state.notebook.usedTeachingWindows.push(windowId);
+  state.notebook.parentId = previousBookId;
+  state.notebook.id = `book-${state.notebook.activePageIds.length}`;
+  state.company.ownerEnergy -= 1;
 }
 
 function expectDeepFrozen(value: unknown): void {
@@ -117,6 +138,12 @@ describe("V0.4 persistence", () => {
     const remediation = remediationPath();
     const fullOneReview = gameReducer(trialSettlement, { type: "expand_with_cash" });
     const fullTwoReview = gameReducer(fullOneReview, { type: "submit_full_one" });
+    const fullOneReviewed = fullOneWithF04("valid-full-f04");
+    const fullTwoReviewed = gameReducer(fullOneReviewed, { type: "submit_full_one" });
+    const finalReviewed = gameReducer(
+      gameReducer(fullTwoReviewed, { type: "submit_full_two" }),
+      { type: "finish" },
+    );
 
     const snapshots = [
       welcome,
@@ -128,6 +155,9 @@ describe("V0.4 persistence", () => {
       trialSettlement,
       fullOneReview,
       fullTwoReview,
+      fullOneReviewed,
+      fullTwoReviewed,
+      finalReviewed,
       preferredPath(),
       terminatedPath(),
     ];
@@ -161,6 +191,44 @@ describe("V0.4 persistence", () => {
     expect(remediation.company.cash).toBe(800);
     expect(remediation.company.ownerEnergy).toBe(6);
     expect(loadGame(serializeGame(remediation, SAVED_AT))).toEqual(remediation);
+  });
+
+  it("rejects exact notebook pages that could not be reached in the current stage", () => {
+    const teaching = gameReducer(createGame("history-teaching"), { type: "start" });
+    const reviewSource = passTrial("history-review-source");
+    expect(loadMutation(teaching, (state) => {
+      appendExactPage(state, "page-review-t03", "review-t03", reviewSource);
+    })).toBeNull();
+
+    const t05First = gameReducer(teaching, {
+      type: "save_experience",
+      caseId: "t05",
+      scope: "bounded",
+    });
+    expect(loadMutation(t05First, () => undefined)).toBeNull();
+
+    const f04Source = fullOneWithF04("history-f04-source");
+    let trialReview = gameReducer(teaching, {
+      type: "save_experience", caseId: "t01", scope: "broad",
+    });
+    trialReview = gameReducer(trialReview, {
+      type: "save_experience", caseId: "t05", scope: "broad",
+    });
+    const trialSnapshots = [
+      trialReview,
+      remediationPath("history-remediation"),
+      passTrial("history-settlement"),
+    ];
+    for (const snapshot of trialSnapshots) {
+      expect(loadMutation(snapshot, (state) => {
+        appendExactPage(state, "page-review-f04", "review-f04", f04Source);
+      }), snapshot.stage).toBeNull();
+    }
+
+    const nonExpandedFinal = gameReducer(passTrial("history-final"), { type: "stay_small" });
+    expect(loadMutation(nonExpandedFinal, (state) => {
+      appendExactPage(state, "page-review-f04", "review-f04", f04Source);
+    })).toBeNull();
   });
 
   it.each([
@@ -285,7 +353,7 @@ describe("V0.4 persistence", () => {
     expect(restoreGame()).toBeNull();
 
     const game = gameReducer(createGame("persisted"), { type: "start" });
-    persistCommittedGame(game, SAVED_AT);
+    expect(persistCommittedGame(game, SAVED_AT)).toEqual({ ok: true });
     expect(restoreGame()).toEqual(game);
 
     const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
@@ -294,18 +362,32 @@ describe("V0.4 persistence", () => {
     expect(restoreGame()).toBeNull();
     getItem.mockRestore();
   });
+
+  it("returns a failure result instead of throwing when storage rejects a write", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("quota full", "QuotaExceededError");
+    });
+
+    expect(persistCommittedGame(createGame("quota"), SAVED_AT)).toEqual({
+      ok: false,
+      error: "quota full",
+    });
+    expect(setItem).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("V0.4 verified export", () => {
   it("builds the exact dated filename and a validated pure envelope", () => {
     const game = createGame("session-abc");
-    expect(exportFilename("session-abc", new Date("2026-07-17T00:00:00Z")))
+    expect(exportFilename("session-abc", new Date("2026-07-17T12:00:00Z")))
       .toBe("zero-employees-v04-session-abc-20260717.json");
     expect(createExportPayload(game, SAVED_AT)).toEqual({
       version: 4,
       exportedAt: SAVED_AT.toISOString(),
       state: game,
     });
+    expect(exportFilename("local-midnight", new Date(2026, 6, 18, 0, 30)))
+      .toBe("zero-employees-v04-local-midnight-20260718.json");
   });
 
   it("downloads JSON and always revokes the object URL", () => {

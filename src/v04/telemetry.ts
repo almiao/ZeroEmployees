@@ -116,6 +116,10 @@ export interface ExportReceipt {
   readonly exportedAt: string;
 }
 
+export type PersistenceResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly error: string };
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -454,6 +458,49 @@ function validStageShape(state: V04GameState): boolean {
   }
 }
 
+function validNotebookHistory(state: V04GameState): boolean {
+  const pageIds = state.notebook.activePageIds;
+  const windows = state.notebook.usedTeachingWindows;
+  const t01Confirmed = windows.includes("guided-t01");
+  const t05Confirmed = windows.includes("guided-t05");
+  const t01Skipped = state.skippedTeachingCaseIds.includes("t01");
+  const t05Skipped = state.skippedTeachingCaseIds.includes("t05");
+  if ((t01Confirmed && t01Skipped) || (t05Confirmed && t05Skipped)) return false;
+
+  const t01Index = pageIds.findIndex((id) => id.startsWith("page-guided-t01-"));
+  const t05Index = pageIds.findIndex((id) => id.startsWith("page-guided-t05-"));
+  const firstReviewIndex = pageIds.findIndex((id) => id.startsWith("page-review-"));
+  const lastGuidedIndex = Math.max(t01Index, t05Index);
+  if (t01Index >= 0 && t05Index >= 0 && t01Index > t05Index) return false;
+  if (firstReviewIndex >= 0 && firstReviewIndex < lastGuidedIndex) return false;
+
+  const f04Index = pageIds.indexOf("page-review-f04");
+  if (f04Index >= 0 && f04Index !== pageIds.length - 1) return false;
+  const hasTrialReviewPage = pageIds.some((id) =>
+    id === "page-review-t03" || id === "page-review-t04" || id === "page-review-t07");
+  const bothGuidedHandled = (t01Confirmed || t01Skipped) && (t05Confirmed || t05Skipped);
+
+  switch (state.stage) {
+    case "welcome":
+      return pageIds.length === 0 && state.skippedTeachingCaseIds.length === 0;
+    case "teaching":
+      return !t05Confirmed && !t05Skipped && !hasTrialReviewPage && f04Index < 0 &&
+        (!t01Confirmed || t01Index === 0);
+    case "trial_review":
+    case "remediation":
+    case "trial_settlement":
+      return bothGuidedHandled && f04Index < 0;
+    case "full_one_review":
+    case "full_two_review":
+      return bothGuidedHandled && state.expansionMode !== null;
+    case "final":
+      return bothGuidedHandled &&
+        (state.expansionMode !== null || f04Index < 0);
+    case "expansion":
+      return false;
+  }
+}
+
 function isValidGameState(value: unknown): value is V04GameState {
   if (!isRecord(value) || !hasExactKeys(value, [
     "version", "sessionId", "stage", "company", "notebook", "authority", "trialRuns",
@@ -474,6 +521,8 @@ function isValidGameState(value: unknown): value is V04GameState {
     return false;
   }
 
+  const state = value as unknown as V04GameState;
+  if (!validNotebookHistory(state)) return false;
   const notebook = value.notebook as V04GameState["notebook"];
   const trialRunsValid = isEmptyArray(value.trialRuns) ||
     isRunBatch(value.trialRuns, TRIAL_CASES, notebook.pagesById);
@@ -508,7 +557,6 @@ function isValidGameState(value: unknown): value is V04GameState {
     settleContract(FULL_CONTRACT, metricsForRuns([...fullOneRuns, ...fullTwoRuns])),
   )) return false;
 
-  const state = value as unknown as V04GameState;
   if (!validCompanyCausality(state, allRuns)) return false;
 
   const stage = value.stage as GameStage;
@@ -563,16 +611,32 @@ export function restoreGame(): V04GameState | null {
   }
 }
 
-export function persistCommittedGame(state: V04GameState, savedAt = new Date()): void {
+export function persistCommittedGame(
+  state: V04GameState,
+  savedAt = new Date(),
+): PersistenceResult {
   try {
-    browserStorage()?.setItem(V04_STORAGE_KEY, serializeGame(state, savedAt));
-  } catch {
-    // The game remains playable when storage is unavailable or full.
+    const storage = browserStorage();
+    if (!storage) return { ok: false, error: "浏览器存储不可用" };
+    storage.setItem(V04_STORAGE_KEY, serializeGame(state, savedAt));
+    return { ok: true };
+  } catch (error) {
+    const message = isRecord(error) && typeof error.message === "string" && error.message
+      ? error.message
+      : "浏览器存储写入失败";
+    return {
+      ok: false,
+      error: message,
+    };
   }
 }
 
 export function exportFilename(sessionId: string, date = new Date()): string {
-  const day = date.toISOString().slice(0, 10).replaceAll("-", "");
+  const day = [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("");
   return `zero-employees-v04-${sessionId}-${day}.json`;
 }
 

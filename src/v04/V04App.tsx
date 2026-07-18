@@ -19,6 +19,9 @@ import { downloadGameExport, persistCommittedGame, restoreGame } from "./telemet
 import type { AftersalesCaseDefinition } from "./types";
 import "./styles.css";
 
+const PERSISTENCE_WARNING =
+  "当前进度未能保存；刷新页面会丢失本次进度，请先导出经营记录。";
+
 function money(value: number): string {
   return `¥${value.toLocaleString("zh-CN")}`;
 }
@@ -224,6 +227,7 @@ export function V04App() {
     () => restoreGame() ?? createGame(crypto.randomUUID()),
   );
   const [notebookOpen, setNotebookOpen] = useState(false);
+  const [persistenceFailed, setPersistenceFailed] = useState(false);
   const [exportStatus, setExportStatus] = useState<
     | { readonly kind: "success"; readonly filename: string; readonly exportedAt: string }
     | { readonly kind: "error" }
@@ -232,7 +236,8 @@ export function V04App() {
   const previousStage = useRef(game.stage);
 
   useEffect(() => {
-    persistCommittedGame(game);
+    const result = persistCommittedGame(game);
+    setPersistenceFailed(!result.ok);
   }, [game]);
 
   useEffect(() => {
@@ -259,6 +264,11 @@ export function V04App() {
       exportStatus={exportStatus}
       onExport={exportGame}
     >
+      {persistenceFailed ? (
+        <div className="v04-persistence-alert" role="alert">
+          {PERSISTENCE_WARNING}
+        </div>
+      ) : null}
       {renderStage(game, dispatch)}
     </AppFrame>
   );

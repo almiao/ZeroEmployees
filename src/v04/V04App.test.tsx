@@ -887,6 +887,30 @@ describe("V04App settlement and expansion", () => {
 });
 
 describe("V04App persistence and export", () => {
+  it("surfaces a failed write and clears the warning after the next successful domain save", () => {
+    const originalSetItem = Storage.prototype.setItem;
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("quota full", "QuotaExceededError");
+    });
+
+    render(<V04App />);
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      "当前进度未能保存；刷新页面会丢失本次进度，请先导出经营记录。",
+    );
+    expect(screen.getByRole("button", { name: "导出经营记录" })).toBeTruthy();
+
+    setItem.mockImplementation(function (this: Storage, key: string, value: string) {
+      return originalSetItem.call(this, key, value);
+    });
+    startTrial();
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(JSON.parse(localStorage.getItem(V04_STORAGE_KEY) ?? "null").state.stage)
+      .toBe("teaching");
+    expect(setItem).toHaveBeenCalledTimes(2);
+  });
+
   it("restores the exact committed stage, cash, and notebook without creating another session", () => {
     let restored = gameReducer(createGame("restored-session"), { type: "start" });
     restored = gameReducer(restored, {

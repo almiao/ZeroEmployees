@@ -237,6 +237,18 @@
   font-weight: 700;
 }
 
+.v04-persistence-alert {
+  margin-bottom: 20px;
+  padding: 11px 14px;
+  border: 1px solid #d7aaa8;
+  border-radius: 6px;
+  background: #fbebea;
+  color: var(--v04-risk);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.55;
+}
+
 .v04-progress {
   min-height: 52px;
   padding: 0 24px;
