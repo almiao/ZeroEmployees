@@ -10,6 +10,7 @@ import { ReviewWorkspace } from "./ReviewWorkspace";
 import { FULL_ONE_CASES, TRIAL_CASES } from "./scenarios";
 import { SettlementWorkspace } from "./SettlementWorkspace";
 import { metricsForRuns } from "./simulation";
+import { V04_STORAGE_KEY, serializeGame } from "./telemetry";
 import { V04App } from "./V04App";
 
 function startTrial() {
@@ -110,11 +111,13 @@ function incidentOnlyTerminatedFullState() {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
 });
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -558,6 +561,7 @@ describe("V04App trial review", () => {
     expect(screen.getByRole("heading", { name: "甲方阶段验收" })).toBeTruthy();
     passing.unmount();
 
+    localStorage.clear();
     render(<V04App />);
     startTrial();
     fireEvent.click(screen.getByRole("button", { name: "这次不记" }));
@@ -879,5 +883,125 @@ describe("V04App settlement and expansion", () => {
     const book = openNotebook();
     expect(within(book).getByText(/订单和物流已经有到货前破损证据时/)).toBeTruthy();
     expect(within(book).getByText(/来自 邵宁 · 洗衣机到货前已有撞击证据/)).toBeTruthy();
+  });
+});
+
+describe("V04App persistence and export", () => {
+  it("restores the exact committed stage, cash, and notebook without creating another session", () => {
+    let restored = gameReducer(createGame("restored-session"), { type: "start" });
+    restored = gameReducer(restored, {
+      type: "save_experience", caseId: "t01", scope: "bounded",
+    });
+    localStorage.setItem(
+      V04_STORAGE_KEY,
+      serializeGame(restored, new Date("2026-07-17T08:00:00.000Z")),
+    );
+    const randomUUID = vi.spyOn(globalThis.crypto, "randomUUID");
+
+    render(<V04App />);
+
+    expect(randomUUID).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "罗静 · 智能门锁安装参数错误" })).toBeTruthy();
+    expect(within(screen.getByLabelText("公司经营状态")).getByText("7")).toBeTruthy();
+    const book = openNotebook();
+    expect(within(book).getByText(/确认缺少能单独补发的小件/)).toBeTruthy();
+  });
+
+  it("falls back from corrupt storage, ignores V0.3 data, and persists the fresh welcome", () => {
+    localStorage.setItem(V04_STORAGE_KEY, "{broken");
+    localStorage.setItem("zero-employees.v03-session", JSON.stringify({ stage: "final" }));
+    const randomUUID = vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(
+      "00000000-0000-4000-8000-000000000404",
+    );
+
+    expect(() => render(<V04App />)).not.toThrow();
+
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("heading", { name: "松岚家电数码把试运营交给了你" })).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem(V04_STORAGE_KEY) ?? "null").state).toMatchObject({
+      sessionId: "00000000-0000-4000-8000-000000000404",
+      stage: "welcome",
+    });
+  });
+
+  it("persists atomic reducer changes but a notebook drawer toggle never changes domain state", () => {
+    render(<V04App />);
+    const initialState = JSON.parse(localStorage.getItem(V04_STORAGE_KEY) ?? "null").state;
+
+    openNotebook();
+    closeNotebook();
+    expect(JSON.parse(localStorage.getItem(V04_STORAGE_KEY) ?? "null").state).toEqual(initialState);
+
+    startTrial();
+    expect(JSON.parse(localStorage.getItem(V04_STORAGE_KEY) ?? "null").state.stage).toBe("teaching");
+    saveGuidedExperience("确认缺少能单独补发的小件时，我会先补件；超过 100 元或已有多次售后记录就先问你。");
+    const persisted = JSON.parse(localStorage.getItem(V04_STORAGE_KEY) ?? "null").state;
+    expect(persisted.company.ownerEnergy).toBe(7);
+    expect(persisted.notebook.activePageIds).toEqual(["page-guided-t01-bounded"]);
+  });
+
+  it("downloads a fresh verified record, reports its filename and time, and can export again", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-17T08:09:10.000Z"));
+    const createObjectURL = vi.fn()
+      .mockReturnValueOnce("blob:first")
+      .mockReturnValueOnce("blob:second");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperties(URL, {
+      createObjectURL: { configurable: true, value: createObjectURL },
+      revokeObjectURL: { configurable: true, value: revokeObjectURL },
+    });
+    const downloads: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloads.push(this.download);
+    });
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(
+      "00000000-0000-4000-8000-000000000404",
+    );
+    render(<V04App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "导出经营记录" }));
+
+    const filename = "zero-employees-v04-00000000-0000-4000-8000-000000000404-20260717.json";
+    const status = screen.getByRole("status");
+    expect(within(status).getByText(filename)).toBeTruthy();
+    expect(status.textContent).toContain("2026");
+    expect(downloads).toEqual([filename]);
+    expect((createObjectURL.mock.calls[0][0] as Blob).type).toBe("application/json");
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:first");
+
+    fireEvent.click(within(status).getByRole("button", { name: "再次导出" }));
+    expect(downloads).toEqual([filename, filename]);
+    expect(revokeObjectURL).toHaveBeenLastCalledWith("blob:second");
+  });
+
+  it("shows a natural failure without pretending the file was created", () => {
+    Object.defineProperties(URL, {
+      createObjectURL: {
+        configurable: true,
+        value: vi.fn(() => { throw new Error("blocked"); }),
+      },
+      revokeObjectURL: { configurable: true, value: vi.fn() },
+    });
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(
+      "00000000-0000-4000-8000-000000000405",
+    );
+    render(<V04App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "导出经营记录" }));
+
+    const status = screen.getByRole("status");
+    expect(status.textContent).toMatch(/导出失败|没能导出/);
+    expect(status.textContent).not.toContain("zero-employees-v04-00000000");
+    expect(screen.getByRole("button", { name: "导出经营记录" })).toBeTruthy();
+  });
+
+  it("never exposes storage or telemetry implementation vocabulary", () => {
+    render(<V04App />);
+    expect(document.body.textContent).not.toMatch(
+      /telemetry|localStorage|schemaVersion|exportedAt|savedAt|持久化/i,
+    );
   });
 });

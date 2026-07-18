@@ -15,15 +15,12 @@ import { ReviewWorkspace } from "./ReviewWorkspace";
 import { FULL_ONE_CASES, FULL_TWO_CASES, TRIAL_CASES } from "./scenarios";
 import { SettlementWorkspace } from "./SettlementWorkspace";
 import { TeachingWorkspace } from "./TeachingWorkspace";
+import { downloadGameExport, persistCommittedGame, restoreGame } from "./telemetry";
 import type { AftersalesCaseDefinition } from "./types";
 import "./styles.css";
 
 function money(value: number): string {
   return `¥${value.toLocaleString("zh-CN")}`;
-}
-
-function createSessionId(): string {
-  return crypto.randomUUID();
 }
 
 function Welcome({ onStart }: { readonly onStart: () => void }) {
@@ -224,10 +221,19 @@ export function V04App() {
   const [game, dispatch] = useReducer(
     gameReducer,
     undefined,
-    () => createGame(createSessionId()),
+    () => restoreGame() ?? createGame(crypto.randomUUID()),
   );
   const [notebookOpen, setNotebookOpen] = useState(false);
+  const [exportStatus, setExportStatus] = useState<
+    | { readonly kind: "success"; readonly filename: string; readonly exportedAt: string }
+    | { readonly kind: "error" }
+    | null
+  >(null);
   const previousStage = useRef(game.stage);
+
+  useEffect(() => {
+    persistCommittedGame(game);
+  }, [game]);
 
   useEffect(() => {
     if (previousStage.current !== game.stage) {
@@ -236,11 +242,22 @@ export function V04App() {
     }
   }, [game.stage]);
 
+  const exportGame = () => {
+    try {
+      const receipt = downloadGameExport(game);
+      setExportStatus({ kind: "success", ...receipt });
+    } catch {
+      setExportStatus({ kind: "error" });
+    }
+  };
+
   return (
     <AppFrame
       game={game}
       notebookOpen={notebookOpen}
       onToggleNotebook={() => setNotebookOpen((open) => !open)}
+      exportStatus={exportStatus}
+      onExport={exportGame}
     >
       {renderStage(game, dispatch)}
     </AppFrame>

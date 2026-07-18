@@ -130,6 +130,7 @@
 }
 
 .v04-notebook-toggle,
+.v04-export-button,
 .v04-icon-button,
 .v04-button {
   min-height: 44px;
@@ -139,6 +140,8 @@
 }
 
 .v04-notebook-toggle:focus-visible,
+.v04-export-button:focus-visible,
+.v04-export-status button:focus-visible,
 .v04-icon-button:focus-visible,
 .v04-button:focus-visible,
 .v04-conversation button:focus-visible,
@@ -152,7 +155,15 @@
   outline-offset: 2px;
 }
 
-.v04-notebook-toggle {
+.v04-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.v04-notebook-toggle,
+.v04-export-button {
   padding: 0 14px;
   display: inline-flex;
   align-items: center;
@@ -169,6 +180,61 @@
 .v04-notebook-toggle:hover {
   border-color: var(--v04-cobalt);
   color: var(--v04-cobalt);
+}
+
+.v04-export-button {
+  min-height: 44px;
+  border: 1px solid var(--v04-line-strong);
+  border-radius: 6px;
+  background: var(--v04-surface-soft);
+  color: var(--v04-cobalt-dark);
+  cursor: pointer;
+}
+
+.v04-export-button:hover {
+  border-color: var(--v04-cobalt);
+  background: #f5f7fb;
+}
+
+.v04-export-status {
+  min-height: 44px;
+  padding: 6px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  border-bottom: 1px solid var(--v04-line);
+  background: var(--v04-green-soft);
+  color: var(--v04-ink-soft);
+  font-size: 0.78rem;
+}
+
+.v04-export-status.error {
+  background: #fbebea;
+  color: var(--v04-risk);
+}
+
+.v04-export-status strong {
+  overflow-wrap: anywhere;
+  color: var(--v04-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.v04-export-status time {
+  color: var(--v04-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.v04-export-status button {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--v04-line-strong);
+  border-radius: 4px;
+  background: var(--v04-surface);
+  color: var(--v04-cobalt-dark);
+  cursor: pointer;
+  font-weight: 700;
 }
 
 .v04-progress {
@@ -1376,6 +1442,11 @@
     grid-row: 2;
   }
 
+  .v04-header-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
   .v04-welcome {
     grid-template-columns: 1fr;
     gap: 40px;
@@ -1402,6 +1473,20 @@
     color: transparent;
     font-size: 0;
     white-space: nowrap;
+  }
+
+  .v04-header-actions {
+    min-width: 0;
+  }
+
+  .v04-export-button {
+    padding: 0 10px;
+    font-size: 0.78rem;
+  }
+
+  .v04-export-status {
+    justify-content: flex-start;
+    padding: 8px 12px;
   }
 
   .v04-notebook-toggle svg {
@@ -1555,6 +1640,22 @@
     border-left: 0;
     box-shadow: 0 -16px 40px rgba(23, 26, 24, 0.16);
     animation-name: v04-sheet-in;
+  }
+}
+
+@media (max-width: 380px) {
+  .v04-header {
+    grid-template-columns: 1fr;
+  }
+
+  .v04-header-actions {
+    grid-column: 1;
+    grid-row: 2;
+    justify-content: flex-start;
+  }
+
+  .v04-dashboard {
+    grid-row: 3;
   }
 }
 

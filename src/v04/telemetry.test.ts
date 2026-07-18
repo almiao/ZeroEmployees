@@ -1,0 +1,226 @@
+// @vitest-environment jsdom
+
+import { describe, expect, it, vi } from "vitest";
+import { createGame, gameReducer, type V04GameState } from "./game";
+import {
+  V04_STORAGE_KEY,
+  createExportPayload,
+  downloadGameExport,
+  exportFilename,
+  loadGame,
+  persistCommittedGame,
+  restoreGame,
+  serializeGame,
+} from "./telemetry";
+
+const SAVED_AT = new Date("2026-07-17T08:09:10.000Z");
+
+function passTrial(sessionId = "session-passing"): V04GameState {
+  let game = gameReducer(createGame(sessionId), { type: "start" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t07" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t03" });
+  return gameReducer(game, { type: "submit_trial" });
+}
+
+function preferredPath(): V04GameState {
+  let game = gameReducer(passTrial("preferred-roundtrip"), { type: "expand_with_cash" });
+  game = gameReducer(game, { type: "submit_full_one" });
+  game = gameReducer(game, { type: "submit_full_two" });
+  return gameReducer(game, { type: "finish" });
+}
+
+function terminatedPath(): V04GameState {
+  let game = gameReducer(createGame("terminated-roundtrip"), { type: "start" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t03" });
+  game = gameReducer(game, { type: "submit_trial" });
+  game = gameReducer(game, { type: "expand_with_cash" });
+  game = gameReducer(game, { type: "take_over", caseId: "f04", action: "verify" });
+  game = gameReducer(game, { type: "take_over", caseId: "f08", action: "remote_guide" });
+  game = gameReducer(game, { type: "submit_full_one" });
+  game = gameReducer(game, { type: "submit_full_two" });
+  return gameReducer(game, { type: "finish" });
+}
+
+function deepMutable(state: V04GameState): Record<string, any> {
+  return JSON.parse(JSON.stringify(state)) as Record<string, any>;
+}
+
+function loadMutation(
+  base: V04GameState,
+  mutate: (state: Record<string, any>) => void,
+): V04GameState | null {
+  const state = deepMutable(base);
+  mutate(state);
+  return loadGame(JSON.stringify({ version: 4, savedAt: SAVED_AT.toISOString(), state }));
+}
+
+function expectDeepFrozen(value: unknown): void {
+  if (value === null || typeof value !== "object") return;
+  expect(Object.isFrozen(value)).toBe(true);
+  for (const child of Object.values(value as Record<string, unknown>)) expectDeepFrozen(child);
+}
+
+describe("V0.4 persistence", () => {
+  it("uses an isolated versioned key and rejects malformed or old envelopes", () => {
+    expect(V04_STORAGE_KEY).toBe("zero-employees:v04:game");
+    expect(loadGame("not-json")).toBeNull();
+    expect(loadGame(JSON.stringify({ version: 3, savedAt: SAVED_AT, state: {} }))).toBeNull();
+  });
+
+  it("roundtrips a valid state with an injectable timestamp and recursively freezes it", () => {
+    const game = passTrial("roundtrip");
+    const serialized = serializeGame(game, SAVED_AT);
+
+    expect(JSON.parse(serialized)).toEqual({
+      version: 4,
+      savedAt: "2026-07-17T08:09:10.000Z",
+      state: game,
+    });
+    const loaded = loadGame(serialized);
+    expect(loaded).toEqual(game);
+    expectDeepFrozen(loaded);
+  });
+
+  it("accepts every reducer-produced persistence boundary", () => {
+    const welcome = createGame("welcome");
+    const teaching = gameReducer(welcome, { type: "start" });
+    const teachingSaved = gameReducer(teaching, {
+      type: "save_experience", caseId: "t01", scope: "bounded",
+    });
+    const teachingSkipped = gameReducer(teaching, {
+      type: "skip_guided_teaching", caseId: "t01",
+    });
+    let trialReview = gameReducer(teachingSaved, {
+      type: "save_experience", caseId: "t05", scope: "broad",
+    });
+    const trialSettlement = passTrial("trial-settlement");
+    const fullOneReview = gameReducer(trialSettlement, { type: "expand_with_cash" });
+    const fullTwoReview = gameReducer(fullOneReview, { type: "submit_full_one" });
+
+    const snapshots = [
+      welcome,
+      teaching,
+      teachingSaved,
+      teachingSkipped,
+      trialReview,
+      trialSettlement,
+      fullOneReview,
+      fullTwoReview,
+      preferredPath(),
+      terminatedPath(),
+    ];
+    for (const snapshot of snapshots) {
+      expect(loadGame(serializeGame(snapshot, SAVED_AT)), snapshot.stage).toEqual(snapshot);
+    }
+  });
+
+  it.each([
+    ["negative cash", (state: Record<string, any>) => { state.company.cash = -1; }],
+    ["null money", (state: Record<string, any>) => { state.fullBudgetRemaining = null; }],
+    ["nonfinite energy", (state: Record<string, any>) => { state.company.ownerEnergy = Infinity; }],
+    ["bad version", (state: Record<string, any>) => { state.version = 3; }],
+    ["bad stage", (state: Record<string, any>) => { state.stage = "running"; }],
+    ["duplicate run", (state: Record<string, any>) => { state.trialRuns[1].scenarioId = state.trialRuns[0].scenarioId; }],
+    ["wrong phase run", (state: Record<string, any>) => { state.trialRuns[0].scenarioId = "f01"; }],
+    ["missing authorization trace", (state: Record<string, any>) => {
+      const run = state.trialRuns.find((candidate: any) => candidate.status === "completed");
+      run.authorizationUses = [];
+    }],
+    ["invalid notebook provenance", (state: Record<string, any>) => {
+      state.notebook.pagesById[state.notebook.activePageIds[0]].sourceCaseIds = ["future-99"];
+    }],
+    ["missing active notebook page", (state: Record<string, any>) => {
+      state.notebook.activePageIds.push("page-missing");
+    }],
+    ["unknown authority tool", (state: Record<string, any>) => { state.authority.enabledTools.push("admin"); }],
+    ["negative authority cap", (state: Record<string, any>) => { state.authority.actionCaps.verify = -1; }],
+    ["unknown authority action", (state: Record<string, any>) => { state.authority.actionCaps.destroy = 1; }],
+    ["settlement mismatch", (state: Record<string, any>) => { state.trialSettlement.deliveryProfit += 1; }],
+    ["bad skipped case", (state: Record<string, any>) => { state.skippedTeachingCaseIds = ["t03"]; }],
+    ["duplicate frozen action", (state: Record<string, any>) => { state.frozenActions = ["verify", "verify"]; }],
+    ["duplicate audited case", (state: Record<string, any>) => { state.auditedCaseIds = ["t01", "t01"]; }],
+    ["bad opened case", (state: Record<string, any>) => { state.openedCaseId = "f16"; }],
+    ["bad ending", (state: Record<string, any>) => { state.ending = "winner"; }],
+    ["bad expansion mode", (state: Record<string, any>) => { state.expansionMode = "grant"; }],
+  ] as const)("rejects corruption: %s", (_label, mutate) => {
+    expect(loadMutation(passTrial("corruptions"), mutate)).toBeNull();
+  });
+
+  it("rejects impossible stage and settlement combinations", () => {
+    expect(loadMutation(createGame("impossible"), (state) => {
+      state.stage = "trial_settlement";
+    })).toBeNull();
+    expect(loadMutation(passTrial("impossible-full"), (state) => {
+      state.fullSettlement = state.trialSettlement;
+    })).toBeNull();
+  });
+
+  it("restores and persists only through the V0.4 key without browser crashes", () => {
+    localStorage.clear();
+    localStorage.setItem("zero-employees.v03-session", serializeGame(createGame("old"), SAVED_AT));
+    expect(restoreGame()).toBeNull();
+
+    const game = gameReducer(createGame("persisted"), { type: "start" });
+    persistCommittedGame(game, SAVED_AT);
+    expect(restoreGame()).toEqual(game);
+
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(restoreGame()).toBeNull();
+    getItem.mockRestore();
+  });
+});
+
+describe("V0.4 verified export", () => {
+  it("builds the exact dated filename and a validated pure envelope", () => {
+    const game = createGame("session-abc");
+    expect(exportFilename("session-abc", new Date("2026-07-17T00:00:00Z")))
+      .toBe("zero-employees-v04-session-abc-20260717.json");
+    expect(createExportPayload(game, SAVED_AT)).toEqual({
+      version: 4,
+      exportedAt: SAVED_AT.toISOString(),
+      state: game,
+    });
+  });
+
+  it("downloads JSON and always revokes the object URL", () => {
+    const createObjectURL = vi.fn(() => "blob:v04-export");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperties(URL, {
+      createObjectURL: { configurable: true, value: createObjectURL },
+      revokeObjectURL: { configurable: true, value: revokeObjectURL },
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    const result = downloadGameExport(createGame("session-abc"), SAVED_AT);
+
+    expect(result).toEqual({
+      filename: "zero-employees-v04-session-abc-20260717.json",
+      exportedAt: SAVED_AT.toISOString(),
+    });
+    const blob = (createObjectURL.mock.calls as unknown[][])[0][0] as Blob;
+    expect(blob.type).toBe("application/json");
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:v04-export");
+  });
+
+  it("revokes the object URL even when the synthetic click fails", () => {
+    Object.defineProperties(URL, {
+      createObjectURL: { configurable: true, value: vi.fn(() => "blob:failed") },
+      revokeObjectURL: { configurable: true, value: vi.fn() },
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
+      throw new Error("download blocked");
+    });
+
+    expect(() => downloadGameExport(createGame("failed"), SAVED_AT)).toThrow("download blocked");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:failed");
+  });
+});

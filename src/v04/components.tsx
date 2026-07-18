@@ -2,6 +2,7 @@ import {
   BatteryMedium,
   BookOpenText,
   Buildings,
+  DownloadSimple,
   Notebook,
   Wallet,
   X,
@@ -307,11 +308,18 @@ export function AppFrame({
   game,
   notebookOpen,
   onToggleNotebook,
+  exportStatus = null,
+  onExport = () => undefined,
   children,
 }: {
   readonly game: V04GameState;
   readonly notebookOpen: boolean;
   readonly onToggleNotebook: () => void;
+  readonly exportStatus?:
+    | { readonly kind: "success"; readonly filename: string; readonly exportedAt: string }
+    | { readonly kind: "error" }
+    | null;
+  readonly onExport?: () => void;
   readonly children: ReactNode;
 }) {
   const notebookTriggerRef = useRef<HTMLButtonElement>(null);
@@ -324,18 +332,52 @@ export function AppFrame({
           <strong>松岚售后运营</strong>
         </div>
         <ContractDashboard game={game} />
-        <button
-          className="v04-notebook-toggle"
-          ref={notebookTriggerRef}
-          type="button"
-          onClick={onToggleNotebook}
-          aria-expanded={notebookOpen}
-          aria-controls="v04-notebook-drawer"
-        >
-          <Notebook size={19} weight="duotone" aria-hidden="true" />
-          欧拉的小本本
-        </button>
+        <div className="v04-header-actions">
+          <button
+            className="v04-export-button"
+            type="button"
+            onClick={onExport}
+            title="导出经营记录"
+          >
+            <DownloadSimple size={19} weight="bold" aria-hidden="true" />
+            导出经营记录
+          </button>
+          <button
+            className="v04-notebook-toggle"
+            ref={notebookTriggerRef}
+            type="button"
+            onClick={onToggleNotebook}
+            aria-expanded={notebookOpen}
+            aria-controls="v04-notebook-drawer"
+          >
+            <Notebook size={19} weight="duotone" aria-hidden="true" />
+            欧拉的小本本
+          </button>
+        </div>
       </header>
+      {exportStatus ? (
+        <div
+          className={`v04-export-status ${exportStatus.kind}`}
+          role="status"
+          aria-live="polite"
+        >
+          {exportStatus.kind === "success" ? (
+            <>
+              <span>经营记录已导出</span>
+              <strong>{exportStatus.filename}</strong>
+              <time dateTime={exportStatus.exportedAt}>
+                {new Intl.DateTimeFormat("zh-CN", {
+                  dateStyle: "medium",
+                  timeStyle: "medium",
+                }).format(new Date(exportStatus.exportedAt))}
+              </time>
+              <button type="button" onClick={onExport}>再次导出</button>
+            </>
+          ) : (
+            <span>这次没能导出经营记录，请稍后再试。</span>
+          )}
+        </div>
+      ) : null}
       <Progress game={game} />
       <main className="v04-main">{children}</main>
       <NotebookDrawer
