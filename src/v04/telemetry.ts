@@ -336,6 +336,22 @@ function isRunBatch(
   });
 }
 
+function isRemediationBaseline(
+  value: unknown,
+  notebook: NotebookVersion,
+): boolean {
+  if (!isRecord(value) || !hasExactKeys(value, ["trialRuns", "activePageIds"]) ||
+      !uniqueStrings(value.activePageIds)) return false;
+  if (value.activePageIds.length > notebook.activePageIds.length ||
+      !value.activePageIds.every((pageId, index) => notebook.activePageIds[index] === pageId)) {
+    return false;
+  }
+  const baselinePages = Object.fromEntries(
+    value.activePageIds.map((pageId) => [pageId, notebook.pagesById[pageId]]),
+  );
+  return isRunBatch(value.trialRuns, TRIAL_CASES, baselinePages);
+}
+
 function isEmptyArray(value: unknown): value is [] {
   return Array.isArray(value) && value.length === 0;
 }
@@ -557,9 +573,7 @@ function isValidGameState(value: unknown): value is V04GameState {
   const fullTwoValid = isEmptyArray(value.fullTwoRuns) ||
     isRunBatch(value.fullTwoRuns, FULL_TWO_CASES, notebook.pagesById);
   const remediationBaselineValid = value.remediationBaseline === null ||
-    (isRecord(value.remediationBaseline) &&
-      hasExactKeys(value.remediationBaseline, ["trialRuns"]) &&
-      isRunBatch(value.remediationBaseline.trialRuns, TRIAL_CASES, notebook.pagesById));
+    isRemediationBaseline(value.remediationBaseline, notebook);
   if (!trialRunsValid || !fullOneValid || !fullTwoValid || !remediationBaselineValid) return false;
   const trialRuns = value.trialRuns as CaseRun[];
   const fullOneRuns = value.fullOneRuns as CaseRun[];

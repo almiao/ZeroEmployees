@@ -233,13 +233,18 @@ describe("V0.4 persistence", () => {
       type: "take_over", caseId: "t07", action: "remote_guide",
     });
     const submittedRuns = trialReview.trialRuns;
+    const submittedPageIds = trialReview.notebook.activePageIds;
 
     let remediation = gameReducer(trialReview, { type: "submit_trial" });
     const baseline = remediation.remediationBaseline;
-    expect(baseline).toEqual({ trialRuns: submittedRuns });
+    expect(baseline).toEqual({
+      trialRuns: submittedRuns,
+      activePageIds: submittedPageIds,
+    });
     if (baseline === null) throw new Error("整改提交基线缺失");
     expect(Object.isFrozen(baseline)).toBe(true);
     expect(Object.isFrozen(baseline.trialRuns)).toBe(true);
+    expect(Object.isFrozen(baseline.activePageIds)).toBe(true);
 
     remediation = gameReducer(remediation, {
       type: "save_review_experience", caseId: "t03",
@@ -260,6 +265,35 @@ describe("V0.4 persistence", () => {
       .toMatchObject({ status: "completed", recalledPageId: null });
     expect(remediation.remediationBaseline).toBe(baseline);
     expect(loadGame(serializeGame(remediation, SAVED_AT))).toEqual(remediation);
+  });
+
+  it("rejects remediated runs forged into a baseline whose page boundary predates them", () => {
+    let game = gameReducer(createGame("remediation-page-boundary"), { type: "start" });
+    game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "exact" });
+    game = gameReducer(game, { type: "save_experience", caseId: "t05", scope: "exact" });
+    game = gameReducer(game, { type: "submit_trial" });
+
+    game = gameReducer(game, { type: "save_review_experience", caseId: "t03" });
+    const completedByT03 = game.trialRuns
+      .filter(({ recalledPageId }) => recalledPageId === "page-review-t03")
+      .map(({ scenarioId }) => scenarioId);
+    expect(completedByT03).toEqual(["t02", "t03", "t04", "t08"]);
+    const currentSettlement = settleContract(TRIAL_CONTRACT, metricsForRuns(game.trialRuns));
+
+    expect(loadMutation(game, (state) => {
+      state.remediationBaseline.trialRuns = state.trialRuns;
+      state.trialSettlement = currentSettlement;
+    })).toBeNull();
+  });
+
+  it.each([
+    ["reordered", (activePageIds: string[]) => activePageIds.reverse()],
+    ["unknown", (activePageIds: string[]) => { activePageIds[0] = "page-unknown"; }],
+  ] as const)("rejects a %s remediation notebook boundary", (_label, mutate) => {
+    const remediation = remediationPath(`remediation-boundary-${_label}`);
+    expect(loadMutation(remediation, (state) => {
+      mutate(state.remediationBaseline.activePageIds);
+    })).toBeNull();
   });
 
   it("roundtrips remediation authority changes that retry pending runs via existing pages", () => {

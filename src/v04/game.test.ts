@@ -577,8 +577,12 @@ describe("V0.4 contract game", () => {
     game = gameReducer(game, { type: "submit_trial" });
     expect(game.stage).toBe("remediation");
     const remediationBaseline = game.remediationBaseline;
-    expect(remediationBaseline).toEqual({ trialRuns: game.trialRuns });
+    expect(remediationBaseline).toEqual({
+      trialRuns: game.trialRuns,
+      activePageIds: game.notebook.activePageIds,
+    });
     expect(Object.isFrozen(remediationBaseline)).toBe(true);
+    expect(Object.isFrozen(remediationBaseline?.activePageIds)).toBe(true);
     const previewCash = game.company.cash;
     game = gameReducer(game, { type: "save_review_experience", caseId: "t07" });
     game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });

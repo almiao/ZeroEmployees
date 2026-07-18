@@ -155,6 +155,7 @@ export type GameEnding =
 
 export interface RemediationBaseline {
   readonly trialRuns: readonly CaseRun[];
+  readonly activePageIds: readonly string[];
 }
 
 export interface V04GameState {
@@ -671,7 +672,10 @@ function submitTrial(state: V04GameState): V04GameState {
     ...prepared,
     stage: "remediation",
     trialSettlement: settlement,
-    remediationBaseline: { trialRuns: prepared.trialRuns },
+    remediationBaseline: {
+      trialRuns: prepared.trialRuns,
+      activePageIds: [...prepared.notebook.activePageIds],
+    },
   });
 }
 
