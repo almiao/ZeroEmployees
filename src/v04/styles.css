@@ -1,3 +1,20 @@
+html,
+body,
+#root {
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+}
+
+html,
+body {
+  background: #f4f5f2;
+}
+
+body {
+  min-height: 100dvh;
+}
+
 .v04-shell,
 .v04-shell * {
   box-sizing: border-box;
