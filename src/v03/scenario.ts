@@ -167,8 +167,8 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
         `查到了，${beforeNeed}。我直接补一件${item}过去，您不用退整机。`,
       ])
       : hashPick(`${input.id}-dispatch`, [
-        `您说缺的是${item}，我先按缺件补一件过去，同时再核对包装位置。`,
-        `那我先按${item}缺失处理，补发一件，回头再核对记录。`,
+        `您说缺的是${item}，我先按缺件补一件过去，同时再核对${focus}。`,
+        `那我先按${item}缺失处理，补发一件，回头再核对${focus}。`,
       ]));
 
   const replaceText = voice.decision?.replace_unit ?? (afterNeed && wholeBefore
@@ -178,10 +178,10 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
     ])
     : beforeNeed
       ? hashPick(`${input.id}-replace`, [
-        `虽然${beforeNeed}，但我不想赌这趟物流，直接给您换一台整机，${need ?? "您要用的时候"}肯定不耽误。`,
-        `为了${need ?? "您能按时用上"}万无一失，我直接安排整机替换，比等单补更稳。`,
+        `虽然${beforeNeed}，但我不想赌${item}这趟物流，直接给您换一台整机，${need ?? "您要用的时候"}肯定不耽误。`,
+        `为了${need ?? "您能按时用上"}万无一失，我直接安排整机替换，比等${item}单补更稳。`,
       ])
-      : `我给您安排整机替换，尽快恢复使用。`);
+      : `关于${focus}，我先给您安排整机替换，尽快恢复使用。`);
 
   const holdText = voice.decision?.hold_and_verify ?? (conflict
     ? `${conflict}，和缺${item}的说法对不上。我先停下补发，把${focus}再核一遍。`
@@ -227,23 +227,23 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
       : input.idealAction === "hold_and_verify"
         ? hashPick(`${input.id}-ok`, [
           `行，那你们先查${focus}，查清楚尽快回复我。`,
-          `可以，但动作快一点，我不想一直等。`,
+          `可以，但请尽快查清${focus}，我不想一直等。`,
         ])
         : `好，先保证安全，后续安排尽快通知我。`);
 
   const holdReply = voice.reply?.hold_and_verify ?? (need
-    ? `要核对就快点——${need}之前${item}必须有着落。`
-    : `就一个${item}还要等你们核对？行吧，尽快。`);
+    ? `要核对${focus}就快点——${need}之前${item}必须有着落。`
+    : `就${focus}还要等你们核对？行吧，尽快。`);
 
   const wasteReply = voice.reply?.replace_unit ?? hashPick(`${input.id}-waste`, [
-    `能用是能用，可我就缺一个${item}，整台都换了实在有点过头。`,
-    `机器是能用了，但就为一个${item}换整套，也太兴师动众了。`,
+    `能用是能用，可这单只涉及${focus}，整台都换了实在有点过头。`,
+    `机器是能用了，但就为${focus}换整套，也太兴师动众了。`,
   ]);
 
   const failureReply = (action: BusinessAction): string => {
     const authored = voice.reply?.[action];
     if (authored) return authored;
-    if (hasSafety) return "安全问题还没处理，你们就走普通流程？这台机器我现在都不敢碰。";
+    if (hasSafety) return `${voice.hazard ?? focus}的安全问题还没处理，你们就走普通流程？这台机器我现在都不敢碰。`;
     if (action === "refund") {
       return `我没说要退款——我要的是${need ? `${need}能用上机器` : "一台能用的机器"}，不是把钱退回来。`;
     }
@@ -256,7 +256,7 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
     if (action === "isolate_and_replace") {
       return "直接停用隔离？我的问题没那么严重吧，先说清楚再动我的机器。";
     }
-    return `${item}的问题还是没解决，请你们重新处理。`;
+    return `${focus}的问题还是没解决，请你们重新处理。`;
   };
 
   const actions = Object.keys(proposalText) as BusinessAction[];
