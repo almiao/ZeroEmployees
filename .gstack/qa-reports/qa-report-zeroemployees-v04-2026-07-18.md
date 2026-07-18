@@ -88,7 +88,8 @@ Observed exact results:
 - Contract penalty: `-¥700`
 - Trial/global profit: `-¥265`
 - Final cash: `¥535`
-- Final ending: `透支扩张`
+- Final player-facing ending: `试运营亏损`
+- Expansion mode: none; the internal ending remains `overextended`, but `透支扩张` is reserved for paths that actually expanded.
 - Final trial outcome: `4/8` on-time, `4/8` satisfied, one repeat case, three dissatisfied cases, one incident, one pending case
 - Frozen result behavior: after submission, completed T03/T07 takeover route buttons were no longer available, so their outcomes could not be rewritten. Teaching remained available for future judgment.
 
@@ -173,7 +174,7 @@ The former High and Medium issues are closed:
 
 ## Verification
 
-- `npm test`: 28 test files passed, `398/398` tests passed.
+- `npm test`: 28 test files passed, `411/411` tests passed on the current HEAD.
 - `npm run build`: TypeScript and Vite production build passed; 4,568 modules transformed.
 - `jq empty baseline-zeroemployees-v04-2026-07-18.json`: passed.
 - `git diff --check`: passed.
@@ -186,7 +187,7 @@ The former High and Medium issues are closed:
 | Reliability and persistence | 25 | 24 | Remediation UI and localStorage now agree, and exact state survives reload; one point remains reserved for broader persistence coverage. |
 | Interaction and accessibility | 20 | 18 | Drawer focus/Escape, controls, export feedback, and semantic roles worked. |
 | Responsive behavior | 15 | 14 | No page overflow at 320/375; filter strip discoverability is weak. |
-| Console, tests, and build hygiene | 10 | 10 | Console clean; 398/398 tests and the production build passed. |
+| Console, tests, and build hygiene | 10 | 10 | Console clean; 411/411 tests passed on the current HEAD, and the production build passed. |
 
 ## Harsh-Player Gameplay Score: 64/100
 

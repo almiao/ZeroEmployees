@@ -82,7 +82,9 @@
       "globalProfit": -310
     },
     "overageIncident": {
-      "ending": "透支扩张",
+      "ending": "试运营亏损",
+      "internalEnding": "overextended",
+      "expansionMode": null,
       "trialSpend": 1015,
       "budgetOverage": 315,
       "majorIncidents": 1,
