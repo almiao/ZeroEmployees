@@ -57,6 +57,11 @@ const ENDINGS = new Set<GameEnding>([
 ]);
 const ALL_CASE_IDS = new Set(V04_CASES.map(({ id }) => id));
 const ALL_TOOLS = new Set(FULL_AUTHORITY.enabledTools);
+const TRIAL_REVIEW_PAGE_IDS = new Set([
+  "page-review-t03",
+  "page-review-t04",
+  "page-review-t07",
+]);
 
 interface NotebookPageSpec {
   readonly windowId: string;
@@ -369,6 +374,28 @@ function validBudget(
   return isNonnegativeFinite(remaining) && remaining === Math.max(0, contractBudget - spend);
 }
 
+function validTrialSettlement(state: V04GameState, runs: readonly CaseRun[]): boolean {
+  if (state.trialSettlement === null) return true;
+  const current = settleContract(TRIAL_CONTRACT, metricsForRuns(runs));
+  if (sameSettlement(state.trialSettlement, current)) return true;
+  if (state.stage !== "remediation") return false;
+
+  const firstReviewIndex = state.notebook.activePageIds.findIndex((pageId) =>
+    TRIAL_REVIEW_PAGE_IDS.has(pageId));
+  if (firstReviewIndex < 0) return false;
+
+  for (let split = firstReviewIndex; split < state.notebook.activePageIds.length; split += 1) {
+    const remediationPageIds = new Set(state.notebook.activePageIds.slice(split));
+    if ([...remediationPageIds].some((pageId) => !TRIAL_REVIEW_PAGE_IDS.has(pageId))) continue;
+    const submittedRuns = runs.filter((run) =>
+      !(run.status === "completed" && run.recalledPageId !== null &&
+        remediationPageIds.has(run.recalledPageId)));
+    const submitted = settleContract(TRIAL_CONTRACT, metricsForRuns(submittedRuns));
+    if (sameSettlement(state.trialSettlement, submitted)) return true;
+  }
+  return false;
+}
+
 function validCompanyCausality(state: V04GameState, allRuns: readonly CaseRun[]): boolean {
   let expected = { ...INITIAL_COMPANY };
   try {
@@ -553,10 +580,7 @@ function isValidGameState(value: unknown): value is V04GameState {
   if (value.skippedTeachingCaseIds.some((caseId) =>
       notebook.usedTeachingWindows.includes(`guided-${caseId}`))) return false;
 
-  if (value.trialSettlement !== null &&
-      !sameSettlement(value.trialSettlement, settleContract(TRIAL_CONTRACT, metricsForRuns(trialRuns)))) {
-    return false;
-  }
+  if (!validTrialSettlement(state, trialRuns)) return false;
   if (value.fullSettlement !== null && !sameSettlement(
     value.fullSettlement,
     settleContract(FULL_CONTRACT, metricsForRuns([...fullOneRuns, ...fullTwoRuns])),

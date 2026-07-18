@@ -193,6 +193,45 @@ describe("V0.4 persistence", () => {
     expect(loadGame(serializeGame(remediation, SAVED_AT))).toEqual(remediation);
   });
 
+  it("roundtrips remediation after later review pages change runs but retain the submitted preview", () => {
+    let remediation = remediationPath("remediation-changing-runs");
+    const submittedRuns = remediation.trialRuns;
+    const submittedPreview = remediation.trialSettlement;
+    const submittedCompleted = submittedRuns.filter(({ status }) => status === "completed").length;
+
+    remediation = gameReducer(remediation, {
+      type: "save_review_experience", caseId: "t07",
+    });
+    const firstReviewRuns = remediation.trialRuns;
+    expect(firstReviewRuns).not.toEqual(submittedRuns);
+    expect(firstReviewRuns.filter(({ status }) => status === "completed")).toHaveLength(
+      submittedCompleted,
+    );
+
+    remediation = gameReducer(remediation, {
+      type: "save_review_experience", caseId: "t04",
+    });
+    expect(remediation.trialRuns).not.toEqual(firstReviewRuns);
+    expect(remediation.trialRuns.filter(({ status }) => status === "completed").length)
+      .toBeGreaterThan(submittedCompleted);
+    expect(remediation.trialSettlement).toBe(submittedPreview);
+    expect(loadGame(serializeGame(remediation, SAVED_AT))).toEqual(remediation);
+  });
+
+  it("rejects a tampered submitted preview while remediation runs are changing", () => {
+    let remediation = remediationPath("remediation-tampered-preview");
+    remediation = gameReducer(remediation, {
+      type: "save_review_experience", caseId: "t07",
+    });
+    remediation = gameReducer(remediation, {
+      type: "save_review_experience", caseId: "t04",
+    });
+
+    expect(loadMutation(remediation, (state) => {
+      state.trialSettlement.deliveryProfit += 1;
+    })).toBeNull();
+  });
+
   it("rejects exact notebook pages that could not be reached in the current stage", () => {
     const teaching = gameReducer(createGame("history-teaching"), { type: "start" });
     const reviewSource = passTrial("history-review-source");
