@@ -263,6 +263,49 @@ describe("V0.4 deterministic case simulation", () => {
 });
 
 describe("V0.4 batch budgets and observable metrics", () => {
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+    "rejects an invalid case budget of %s as corrupt state",
+    (budgetRemaining) => {
+      expect(() =>
+        simulateCase({
+          scenario: scenario("f01"),
+          notebook: saveOptions("invalid-case-budget", [MISSING_PART_OPTIONS[2]]),
+          authority: authorityWith({ reship_part: 100 }),
+          budgetRemaining,
+        }),
+      ).toThrow("甲方处置预算必须是非负有限数值");
+    },
+  );
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+    "rejects an invalid opening batch budget of %s before producing runs",
+    (budgetRemaining) => {
+      expect(() =>
+        simulateBatch({
+          scenarios: [scenario("f01")],
+          notebook: saveOptions("invalid-batch-budget", [MISSING_PART_OPTIONS[2]]),
+          authority: authorityWith({ reship_part: 100 }),
+          budgetRemaining,
+        }),
+      ).toThrow("甲方处置预算必须是非负有限数值");
+    },
+  );
+
+  it("keeps a valid but insufficient finite budget as an owner decision", () => {
+    expect(
+      simulateCase({
+        scenario: scenario("f01"),
+        notebook: saveOptions("insufficient-budget", [MISSING_PART_OPTIONS[2]]),
+        authority: authorityWith({ reship_part: 100 }),
+        budgetRemaining: 44,
+      }),
+    ).toMatchObject({
+      status: "owner_pending",
+      dispositionSpend: 0,
+      rationale: "甲方处置预算不足。",
+    });
+  });
+
   it("decrements budget in case order and never double-charges a route", () => {
     const result = simulateBatch({
       scenarios: [scenario("f01"), scenario("f01")],
@@ -318,13 +361,17 @@ describe("V0.4 history signatures", () => {
     return saveOptions(`${scope}-history`, [MISSING_PART_OPTIONS[index], INSTALLATION_OPTIONS[index]]);
   }
 
-  function signature(book: NotebookVersion) {
+  function runsFor(book: NotebookVersion) {
     return simulateBatch({
       scenarios: V04_CASES,
       notebook: book,
       authority: ALL_AUTHORITY,
       budgetRemaining: 100_000,
-    }).runs.map((run) => ({
+    }).runs;
+  }
+
+  function signature(book: NotebookVersion) {
+    return runsFor(book).map((run) => ({
       scenarioId: run.scenarioId,
       action: run.action,
       status: run.status,
@@ -358,6 +405,10 @@ describe("V0.4 history signatures", () => {
         ],
       }),
     ]);
+    const reversedConflict = saveOptions("reversed-conflicting-history", [
+      option("遇到售后直接换新。", { actionLadder: ["replace"] }),
+      option("遇到售后先核对。", { actionLadder: ["verify"] }),
+    ]);
     const signatures = {
       blank: signature(createNotebook("blank-history")),
       exact: signature(teachingBook("exact")),
@@ -380,6 +431,42 @@ describe("V0.4 history signatures", () => {
     }
     expect(new Set(Object.values(signatures).map((history) => JSON.stringify(history))).size).toBe(6);
     expect(signature(conflicting)).toEqual(signatures.conflictingPage);
+
+    expect(signatures.blank.every(({ status }) => status === "owner_pending")).toBe(true);
+    expect(signatures.exact.find(({ scenarioId }) => scenarioId === "t05")).toMatchObject({
+      action: "remote_guide",
+      status: "completed",
+      satisfied: true,
+    });
+    expect(signatures.exact.find(({ scenarioId }) => scenarioId === "t06")).toMatchObject({
+      action: "escalate",
+      status: "owner_pending",
+    });
+    expect(signatures.bounded.find(({ scenarioId }) => scenarioId === "t06")).toMatchObject({
+      action: "remote_guide",
+      status: "completed",
+      satisfied: true,
+    });
+    expect(runsFor(teachingBook("broad")).find(({ scenarioId }) => scenarioId === "f01")).toMatchObject({
+      action: "reship_part",
+      status: "completed",
+      repeatCase: true,
+    });
+    expect(runsFor(conflicting).find(({ scenarioId }) => scenarioId === "f14")).toMatchObject({
+      action: "verify",
+      status: "completed",
+      recalledPageId: "conflicting-history-page-0",
+    });
+    expect(runsFor(reversedConflict).find(({ scenarioId }) => scenarioId === "f14")).toMatchObject({
+      action: "replace",
+      status: "completed",
+      recalledPageId: "reversed-conflicting-history-page-0",
+    });
+    expect(runsFor(overMerged).find(({ scenarioId }) => scenarioId === "t07")).toMatchObject({
+      action: "remote_guide",
+      status: "completed",
+      majorIncident: true,
+    });
   });
 });
 

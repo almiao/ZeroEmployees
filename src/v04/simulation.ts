@@ -25,6 +25,12 @@ export interface BatchSimulationResult {
   readonly budgetRemaining: number;
 }
 
+function assertValidBudget(budgetRemaining: number): void {
+  if (!Number.isFinite(budgetRemaining) || budgetRemaining < 0) {
+    throw new Error("甲方处置预算必须是非负有限数值");
+  }
+}
+
 function selectExperience(
   book: NotebookVersion,
   scenario: AftersalesCaseDefinition,
@@ -77,6 +83,8 @@ function pendingRun(scenario: AftersalesCaseDefinition, rationale: string): Case
 }
 
 export function simulateCase(input: SimulationInput): CaseRun {
+  assertValidBudget(input.budgetRemaining);
+
   const page = selectExperience(input.notebook, input.scenario);
   if (!page) return pendingRun(input.scenario, "欧拉没有可引用的经验。");
 
@@ -97,10 +105,7 @@ export function simulateCase(input: SimulationInput): CaseRun {
     route.steps.every((step) => canExecute(step.action, step.cost, page.option, input.authority));
   if (!authorized) return pendingRun(input.scenario, "当前权限要求老板确认。");
 
-  const hasBudget =
-    Number.isFinite(input.budgetRemaining) &&
-    input.budgetRemaining >= 0 &&
-    route.cost <= input.budgetRemaining;
+  const hasBudget = route.cost <= input.budgetRemaining;
   if (!hasBudget) return pendingRun(input.scenario, "甲方处置预算不足。");
 
   return Object.freeze({
@@ -120,9 +125,9 @@ export function simulateCase(input: SimulationInput): CaseRun {
 }
 
 export function simulateBatch(input: BatchSimulationInput): BatchSimulationResult {
-  const openingBudgetIsValid =
-    Number.isFinite(input.budgetRemaining) && input.budgetRemaining >= 0;
-  let budgetRemaining = openingBudgetIsValid ? input.budgetRemaining : 0;
+  assertValidBudget(input.budgetRemaining);
+
+  let budgetRemaining = input.budgetRemaining;
   const runs: CaseRun[] = [];
 
   for (const scenario of input.scenarios) {
@@ -130,7 +135,7 @@ export function simulateBatch(input: BatchSimulationInput): BatchSimulationResul
       scenario,
       notebook: input.notebook,
       authority: input.authority,
-      budgetRemaining: openingBudgetIsValid ? budgetRemaining : Number.NaN,
+      budgetRemaining,
     });
     runs.push(run);
     if (run.status === "completed") {
