@@ -114,3 +114,32 @@ export interface AuthorityState {
   readonly enabledTools: readonly string[];
   readonly actionCaps: Readonly<Partial<Record<AftersalesAction, number>>>;
 }
+
+export interface CaseRoute {
+  readonly action: AftersalesAction;
+  readonly cost: number;
+  readonly restoresUse: boolean;
+  readonly onTime: boolean;
+  readonly satisfied: boolean;
+  readonly repeatCase: boolean;
+  readonly majorIncident: boolean;
+  readonly summary: string;
+}
+
+export interface AftersalesCaseDefinition {
+  readonly id: string;
+  readonly phase: "trial" | "full_one" | "full_two";
+  readonly customer: string;
+  readonly title: string;
+  readonly productFamily: ProductFamily;
+  readonly problemKinds: readonly ProblemKind[];
+  readonly evidence: readonly EvidenceKind[];
+  readonly flags: readonly string[];
+  readonly transcript: readonly {
+    readonly speaker: "customer" | "vera";
+    readonly text: string;
+  }[];
+  readonly routes: readonly CaseRoute[];
+  readonly efficientAction: AftersalesAction;
+  readonly teachingOptions?: readonly ExperienceOption[];
+}
