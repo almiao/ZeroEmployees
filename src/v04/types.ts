@@ -80,3 +80,37 @@ export interface ContractSettlement {
   readonly terminated: boolean;
   readonly reasons: readonly string[];
 }
+
+export type ExperienceScope = "exact" | "bounded" | "broad";
+
+export interface ExperienceOption {
+  readonly scope: ExperienceScope;
+  readonly sentence: string;
+  readonly problemKinds: readonly ProblemKind[];
+  readonly requiredEvidence: readonly EvidenceKind[];
+  readonly requiredFlags: readonly string[];
+  readonly actionLadder: readonly AftersalesAction[];
+  readonly autonomousSpendCap: number;
+  readonly escalationFlags: readonly string[];
+}
+
+export interface ExperiencePage {
+  readonly id: string;
+  readonly parentPageIds: readonly string[];
+  readonly sourceCaseIds: readonly string[];
+  readonly sentence: string;
+  readonly option: ExperienceOption;
+}
+
+export interface NotebookVersion {
+  readonly id: string;
+  readonly parentId: string | null;
+  readonly activePageIds: readonly string[];
+  readonly pagesById: Readonly<Record<string, ExperiencePage>>;
+  readonly usedTeachingWindows: readonly string[];
+}
+
+export interface AuthorityState {
+  readonly enabledTools: readonly string[];
+  readonly actionCaps: Readonly<Partial<Record<AftersalesAction, number>>>;
+}
