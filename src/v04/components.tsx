@@ -1,0 +1,288 @@
+import {
+  BatteryMedium,
+  BookOpenText,
+  Buildings,
+  Notebook,
+  Wallet,
+  X,
+} from "@phosphor-icons/react";
+import {
+  useEffect,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+} from "react";
+import { V04_CASES } from "./scenarios";
+import type { V04GameState } from "./game";
+import type { NotebookVersion } from "./types";
+
+const PROGRESS = ["试运营", "扩张", "全量结算"] as const;
+
+function currency(value: number): string {
+  return `¥${value.toLocaleString("zh-CN")}`;
+}
+
+function progressIndex(game: V04GameState): number {
+  if (game.stage === "final") {
+    if (game.expansionMode !== null) return 2;
+    return game.trialSettlement?.passed ? 1 : 0;
+  }
+  if (game.stage === "trial_settlement" || game.stage === "expansion") return 1;
+  if (["full_one_review", "full_two_review"].includes(game.stage)) return 2;
+  return 0;
+}
+
+function currentBudget(game: V04GameState): number {
+  const fullContractActive =
+    ["expansion", "full_one_review", "full_two_review"].includes(game.stage) ||
+    (game.stage === "final" && game.expansionMode !== null);
+  return fullContractActive
+    ? game.fullBudgetRemaining
+    : game.trialBudgetRemaining;
+}
+
+export function PrimaryButton({
+  className = "",
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      className={`v04-button v04-button-primary ${className}`.trim()}
+      type="button"
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function SecondaryButton({
+  className = "",
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      className={`v04-button v04-button-secondary ${className}`.trim()}
+      type="button"
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Metric({
+  label,
+  value,
+  icon,
+  tone = "default",
+}: {
+  readonly label: string;
+  readonly value: ReactNode;
+  readonly icon?: ReactNode;
+  readonly tone?: "default" | "healthy" | "risk";
+}) {
+  return (
+    <div className={`v04-metric ${tone}`}>
+      {icon ? <span className="v04-metric-icon" aria-hidden="true">{icon}</span> : null}
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
+export interface LedgerRow {
+  readonly label: string;
+  readonly value: ReactNode;
+  readonly note?: string;
+  readonly tone?: "default" | "healthy" | "risk";
+}
+
+export function Ledger({
+  caption,
+  rows,
+}: {
+  readonly caption: string;
+  readonly rows: readonly LedgerRow[];
+}) {
+  return (
+    <table className="v04-ledger">
+      <caption>{caption}</caption>
+      <tbody>
+        {rows.map((row) => (
+          <tr className={row.tone ?? "default"} key={row.label}>
+            <th scope="row">
+              {row.label}
+              {row.note ? <small>{row.note}</small> : null}
+            </th>
+            <td>{row.value}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function ContractDashboard({ game }: { readonly game: V04GameState }) {
+  return (
+    <dl className="v04-dashboard" aria-label="公司经营状态">
+      <Metric
+        icon={<Buildings size={18} weight="duotone" />}
+        label="公司现金"
+        value={currency(game.company.cash)}
+        tone="healthy"
+      />
+      <Metric
+        icon={<BatteryMedium size={18} weight="duotone" />}
+        label="老板精力"
+        value={game.company.ownerEnergy}
+      />
+      <Metric
+        icon={<Wallet size={18} weight="duotone" />}
+        label="甲方预算余额"
+        value={`${currentBudget(game).toLocaleString("zh-CN")} 元`}
+      />
+    </dl>
+  );
+}
+
+function Progress({ game }: { readonly game: V04GameState }) {
+  const current = progressIndex(game);
+  return (
+    <nav className="v04-progress" aria-label="合同进度">
+      <ol>
+        {PROGRESS.map((label, index) => (
+          <li
+            className={index === current ? "current" : index < current ? "complete" : "pending"}
+            aria-current={index === current ? "step" : undefined}
+            key={label}
+          >
+            <span aria-hidden="true">{index + 1}</span>
+            <strong>{label}</strong>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function notebookSource(sourceCaseIds: readonly string[]): string {
+  return sourceCaseIds
+    .map((caseId) => {
+      const scenario = V04_CASES.find(({ id }) => id === caseId);
+      return scenario ? `${scenario.customer} · ${scenario.title}` : caseId;
+    })
+    .join("；");
+}
+
+export function NotebookDrawer({
+  open,
+  book,
+  onClose,
+}: {
+  readonly open: boolean;
+  readonly book: NotebookVersion;
+  readonly onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [onClose, open]);
+
+  if (!open) return null;
+  const pages = book.activePageIds
+    .map((pageId) => book.pagesById[pageId])
+    .filter((page) => page !== undefined);
+
+  return (
+    <>
+      <div className="v04-drawer-scrim" aria-hidden="true" onClick={onClose} />
+      <aside
+        id="v04-notebook-drawer"
+        className="v04-notebook-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="v04-notebook-title"
+      >
+        <header>
+          <div>
+            <Notebook size={22} weight="duotone" aria-hidden="true" />
+            <div>
+              <h2 id="v04-notebook-title">欧拉的小本本</h2>
+              <p>{pages.length} 页在用经验</p>
+            </div>
+          </div>
+          <button
+            className="v04-icon-button"
+            type="button"
+            onClick={onClose}
+            aria-label="关闭欧拉的小本本"
+            title="关闭"
+          >
+            <X size={20} weight="bold" aria-hidden="true" />
+          </button>
+        </header>
+        <div className="v04-notebook-pages">
+          {pages.length === 0 ? (
+            <div className="v04-notebook-blank">
+              <BookOpenText size={32} weight="duotone" aria-hidden="true" />
+              <strong>这里还没有经验</strong>
+              <p>处理完售后，欧拉会把值得复用的判断写在这里。</p>
+            </div>
+          ) : (
+            <ol>
+              {pages.map((page) => (
+                <li key={page.id}>
+                  <p>{page.sentence}</p>
+                  <small>来自 {notebookSource(page.sourceCaseIds)}</small>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </aside>
+    </>
+  );
+}
+
+export function AppFrame({
+  game,
+  notebookOpen,
+  onToggleNotebook,
+  children,
+}: {
+  readonly game: V04GameState;
+  readonly notebookOpen: boolean;
+  readonly onToggleNotebook: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="v04-shell">
+      <header className="v04-header">
+        <div className="v04-brand">
+          <span>零员工公司</span>
+          <strong>松岚售后运营</strong>
+        </div>
+        <ContractDashboard game={game} />
+        <button
+          className="v04-notebook-toggle"
+          type="button"
+          onClick={onToggleNotebook}
+          aria-expanded={notebookOpen}
+          aria-controls="v04-notebook-drawer"
+        >
+          <Notebook size={19} weight="duotone" aria-hidden="true" />
+          欧拉的小本本
+        </button>
+      </header>
+      <Progress game={game} />
+      <main className="v04-main">{children}</main>
+      <NotebookDrawer open={notebookOpen} book={game.notebook} onClose={onToggleNotebook} />
+    </div>
+  );
+}
