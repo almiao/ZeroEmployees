@@ -1,6 +1,9 @@
 import {
   applyCashExpansion,
   applyLoanExpansion,
+  EXPANSION_COST,
+  EXPANSION_LOAN_PRINCIPAL,
+  EXPANSION_LOAN_REPAYMENT,
   FULL_CONTRACT,
   INITIAL_COMPANY,
   settleContract,
@@ -201,6 +204,34 @@ export type GameAction =
 export interface TakeoverAvailability {
   readonly allowed: boolean;
   readonly reason: string | null;
+}
+
+export interface FinancialSummary {
+  readonly trialDeliveryProfit: number;
+  readonly fullDeliveryProfit: number;
+  readonly expansionInvestment: number;
+  readonly borrowingInterest: number;
+  readonly wholeGameProfit: number;
+}
+
+export function financialSummary(state: V04GameState): FinancialSummary {
+  const trialDeliveryProfit = state.trialSettlement?.deliveryProfit ?? 0;
+  const fullDeliveryProfit = state.fullSettlement?.deliveryProfit ?? 0;
+  const expansionInvestment = state.expansionMode === null ? 0 : EXPANSION_COST;
+  const borrowingInterest = state.expansionMode === "loan"
+    ? EXPANSION_LOAN_REPAYMENT - EXPANSION_LOAN_PRINCIPAL
+    : 0;
+  return Object.freeze({
+    trialDeliveryProfit,
+    fullDeliveryProfit,
+    expansionInvestment,
+    borrowingInterest,
+    wholeGameProfit:
+      trialDeliveryProfit +
+      fullDeliveryProfit -
+      expansionInvestment -
+      borrowingInterest,
+  });
 }
 
 const EMPTY_RUNS: readonly CaseRun[] = deepFreeze([]);

@@ -1,16 +1,19 @@
-import { ArrowRight, CheckCircle, ClipboardText, FlagCheckered } from "@phosphor-icons/react";
-import { useReducer, useState, type Dispatch } from "react";
+import { ArrowRight, ClipboardText } from "@phosphor-icons/react";
+import { useEffect, useReducer, useRef, useState, type Dispatch } from "react";
 import { TRIAL_CONTRACT } from "./contracts";
 import { AppFrame, Ledger, PrimaryButton } from "./components";
 import {
+  FULL_AUTHORITY,
   createGame,
   gameReducer,
   takeoverAvailability,
   type GameAction,
   type V04GameState,
 } from "./game";
+import { INITIAL_TRIAL_AUTHORITY } from "./notebook";
 import { ReviewWorkspace } from "./ReviewWorkspace";
-import { TRIAL_CASES } from "./scenarios";
+import { FULL_ONE_CASES, FULL_TWO_CASES, TRIAL_CASES } from "./scenarios";
+import { SettlementWorkspace } from "./SettlementWorkspace";
 import { TeachingWorkspace } from "./TeachingWorkspace";
 import type { AftersalesCaseDefinition } from "./types";
 import "./styles.css";
@@ -109,65 +112,6 @@ function teachingCase(game: V04GameState) {
   return scenario as AftersalesCaseDefinition & { readonly id: "t01" | "t05" };
 }
 
-function FinalHandoff({ game }: { readonly game: V04GameState }) {
-  const pendingCount = game.trialRuns.filter(({ status }) => status === "owner_pending").length;
-  const clientOutcome = game.trialSettlement?.passed
-    ? "松岚已经确认本期试运营结果。"
-    : "松岚未通过试运营验收，双方不再继续本期扩张。";
-  const companyOutcome = game.ending === "small_stable"
-    ? "公司保留现有现金与经验，暂时维持小规模经营。"
-    : "公司将按本期结果收束这份合作。";
-
-  return (
-    <section className="v04-settlement-handoff" aria-labelledby="v04-final-title">
-      <div className="v04-workspace-header">
-        <div>
-          <p className="v04-kicker">
-            <FlagCheckered size={18} weight="duotone" aria-hidden="true" />
-            松岚售后运营 · 合作结论
-          </p>
-          <h1 id="v04-final-title">这份试运营合作告一段落</h1>
-          <p>{clientOutcome}</p>
-        </div>
-      </div>
-      <div className="v04-final-summary">
-        <p>{game.trialRuns.length} 笔售后中，仍有 {pendingCount} 笔等待老板处理。</p>
-        <p>零员工公司以 {money(game.company.cash)} 现金结束这次合作。</p>
-        <p>{companyOutcome}</p>
-      </div>
-    </section>
-  );
-}
-
-function TrialSettlementHandoff({ game }: { readonly game: V04GameState }) {
-  const settlement = game.trialSettlement;
-  if (!settlement) throw new Error("试运营验收结果缺失");
-  return (
-    <section className="v04-settlement-handoff" aria-labelledby="v04-settlement-title">
-      <header className="v04-workspace-header">
-        <div>
-          <p className="v04-kicker">
-            <CheckCircle size={18} weight="fill" aria-hidden="true" />
-            松岚售后运营 · 试运营验收
-          </p>
-          <h1 id="v04-settlement-title">试运营验收已生成</h1>
-          <p>8 笔售后已经形成正式验收记录，扩张决策将在下一步开放。</p>
-        </div>
-        <span className="v04-case-status">验收通过</span>
-      </header>
-      <Ledger
-        caption="试运营验收摘要"
-        rows={[
-          { label: "确认服务费", value: money(settlement.recognizedServiceFee), tone: "healthy" },
-          { label: "质量与效率奖励", value: money(settlement.qualityBonus + settlement.efficiencyBonus), tone: "healthy" },
-          { label: "履约罚款", value: money(settlement.penalties), tone: settlement.penalties > 0 ? "risk" : "default" },
-          { label: "本期交付利润", value: money(settlement.deliveryProfit), tone: settlement.deliveryProfit >= 0 ? "healthy" : "risk" },
-        ]}
-      />
-    </section>
-  );
-}
-
 function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
   switch (game.stage) {
     case "welcome":
@@ -184,20 +128,20 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
       );
     }
     case "trial_review":
-    case "remediation":
       return (
         <ReviewWorkspace
-          title={game.stage === "remediation" ? "试运营需要整改" : "试运营复盘"}
-          description={game.stage === "remediation"
-            ? "验收暂未通过。补齐关键判断或亲自处理老板待办，再重新提交。"
-            : "欧拉已经批量处理 8 笔售后。阅读不消耗精力，深查、教学和接管会消耗老板精力。"}
+          title="试运营复盘"
+          description="欧拉已经批量处理 8 笔售后。阅读不消耗精力，深查、教学和接管会消耗老板精力。"
           runs={game.trialRuns}
           scenarios={TRIAL_CASES}
           notebook={game.notebook}
           openedCaseId={game.openedCaseId}
           auditedCaseIds={game.auditedCaseIds}
           ownerEnergy={game.company.ownerEnergy}
-          primaryLabel={game.stage === "remediation" ? "完成整改并重新验收" : "提交试运营验收"}
+          authority={game.authority}
+          authorityCeiling={INITIAL_TRIAL_AUTHORITY}
+          frozenActions={game.frozenActions}
+          primaryLabel="提交试运营验收"
           onOpen={(caseId) => dispatch({ type: "open_case", caseId })}
           onClose={() => dispatch({ type: "close_case" })}
           onAudit={(caseId) => dispatch({ type: "deep_audit", caseId })}
@@ -205,13 +149,72 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
           getTakeoverAvailability={(caseId, action) =>
             takeoverAvailability(game, caseId, action)}
           onSaveExperience={(caseId) => dispatch({ type: "save_review_experience", caseId })}
-          onPrimary={() => dispatch({ type: game.stage === "remediation" ? "finish_remediation" : "submit_trial" })}
+          onChangeAuthority={(authority) => dispatch({ type: "change_authority", authority })}
+          onPrimary={() => dispatch({ type: "submit_trial" })}
         />
       );
+    case "remediation":
+      return (
+        <div className="v04-remediation-stack">
+          <SettlementWorkspace game={game} dispatch={dispatch} />
+          <ReviewWorkspace
+            title="试运营需要整改"
+            description="验收暂未通过。补齐关键判断或亲自处理老板待办，再重新提交。已经完成的售后记录不会被重写。"
+            runs={game.trialRuns}
+            scenarios={TRIAL_CASES}
+            notebook={game.notebook}
+            openedCaseId={game.openedCaseId}
+            auditedCaseIds={game.auditedCaseIds}
+            ownerEnergy={game.company.ownerEnergy}
+            authority={game.authority}
+            authorityCeiling={INITIAL_TRIAL_AUTHORITY}
+            frozenActions={game.frozenActions}
+            primaryLabel="完成整改并重新验收"
+            onOpen={(caseId) => dispatch({ type: "open_case", caseId })}
+            onClose={() => dispatch({ type: "close_case" })}
+            onAudit={(caseId) => dispatch({ type: "deep_audit", caseId })}
+            onTakeOver={(caseId, action) => dispatch({ type: "take_over", caseId, action })}
+            getTakeoverAvailability={(caseId, action) => takeoverAvailability(game, caseId, action)}
+            onSaveExperience={(caseId) => dispatch({ type: "save_review_experience", caseId })}
+            onChangeAuthority={(authority) => dispatch({ type: "change_authority", authority })}
+            onPrimary={() => dispatch({ type: "finish_remediation" })}
+          />
+        </div>
+      );
     case "trial_settlement":
-      return <TrialSettlementHandoff game={game} />;
+      return <SettlementWorkspace game={game} dispatch={dispatch} />;
+    case "full_one_review":
+    case "full_two_review": {
+      const firstBatch = game.stage === "full_one_review";
+      return (
+        <ReviewWorkspace
+          title={firstBatch ? "全量合同 · 第一批复盘" : "全量合同 · 第二批复盘"}
+          description={firstBatch
+            ? "复盘首批 8 笔全量售后，确认已有经验是否正确覆盖新证据。"
+            : "复盘第二批 8 笔售后，并确认全量合同的最终交付结果。"}
+          runs={firstBatch ? game.fullOneRuns : game.fullTwoRuns}
+          scenarios={firstBatch ? FULL_ONE_CASES : FULL_TWO_CASES}
+          notebook={game.notebook}
+          openedCaseId={game.openedCaseId}
+          auditedCaseIds={game.auditedCaseIds}
+          ownerEnergy={game.company.ownerEnergy}
+          authority={game.authority}
+          authorityCeiling={FULL_AUTHORITY}
+          frozenActions={game.frozenActions}
+          primaryLabel={firstBatch ? "进入第二批" : "提交全量合同验收"}
+          onOpen={(caseId) => dispatch({ type: "open_case", caseId })}
+          onClose={() => dispatch({ type: "close_case" })}
+          onAudit={(caseId) => dispatch({ type: "deep_audit", caseId })}
+          onTakeOver={(caseId, action) => dispatch({ type: "take_over", caseId, action })}
+          getTakeoverAvailability={(caseId, action) => takeoverAvailability(game, caseId, action)}
+          onSaveExperience={(caseId) => dispatch({ type: "save_review_experience", caseId })}
+          onChangeAuthority={(authority) => dispatch({ type: "change_authority", authority })}
+          onPrimary={() => dispatch({ type: firstBatch ? "submit_full_one" : "submit_full_two" })}
+        />
+      );
+    }
     case "final":
-      return <FinalHandoff game={game} />;
+      return <SettlementWorkspace game={game} dispatch={dispatch} />;
     default:
       throw new Error(`V0.4 暂不支持阶段 ${game.stage}`);
   }
@@ -224,6 +227,14 @@ export function V04App() {
     () => createGame(createSessionId()),
   );
   const [notebookOpen, setNotebookOpen] = useState(false);
+  const previousStage = useRef(game.stage);
+
+  useEffect(() => {
+    if (previousStage.current !== game.stage) {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      previousStage.current = game.stage;
+    }
+  }, [game.stage]);
 
   return (
     <AppFrame

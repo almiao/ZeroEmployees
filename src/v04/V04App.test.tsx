@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppFrame } from "./components";
-import { createGame, gameReducer, type V04GameState } from "./game";
+import { FULL_AUTHORITY, createGame, gameReducer, type V04GameState } from "./game";
+import { INITIAL_TRIAL_AUTHORITY } from "./notebook";
 import { ReviewWorkspace } from "./ReviewWorkspace";
-import { TRIAL_CASES } from "./scenarios";
+import { FULL_ONE_CASES, TRIAL_CASES } from "./scenarios";
+import { SettlementWorkspace } from "./SettlementWorkspace";
 import { V04App } from "./V04App";
 
 function startTrial() {
@@ -39,6 +41,44 @@ function reachBroadTrialReview() {
   saveGuidedExperience("客户说商品不能正常使用时，我会优先安排最快恢复方案；500 元以内我自己处理。");
   expect(screen.getByRole("heading", { name: "试运营复盘" })).toBeTruthy();
 }
+
+function passTrialThroughUi() {
+  reachBroadTrialReview();
+  for (const customer of ["蒋婕", "陈嘉禾", "许芸"]) {
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`查看 ${customer}`) }));
+    fireEvent.click(screen.getByRole("button", { name: "写进小本本 · 1 精力" }));
+    fireEvent.click(screen.getByRole("button", { name: "返回售后单列表" }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: "提交试运营验收" }));
+}
+
+function passedTrialState(sessionId = "settlement-fixture") {
+  let game = gameReducer(createGame(sessionId), { type: "start" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t07" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t03" });
+  return gameReducer(game, { type: "submit_trial" });
+}
+
+function terminatedFullState() {
+  let game = gameReducer(createGame("component-termination"), { type: "start" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t03" });
+  game = gameReducer(game, { type: "submit_trial" });
+  game = gameReducer(game, { type: "expand_with_cash" });
+  game = gameReducer(game, { type: "take_over", caseId: "f04", action: "verify" });
+  game = gameReducer(game, { type: "take_over", caseId: "f08", action: "remote_guide" });
+  game = gameReducer(game, { type: "submit_full_one" });
+  return gameReducer(game, { type: "submit_full_two" });
+}
+
+beforeEach(() => {
+  vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+});
 
 afterEach(() => {
   cleanup();
@@ -228,6 +268,82 @@ describe("V04App guided teaching", () => {
 });
 
 describe("V04App trial review", () => {
+  it("edits tool access and autonomous amounts in natural language without spending energy", () => {
+    let game = gameReducer(createGame("authority-editor"), { type: "start" });
+    game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
+    game = gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
+    const onChangeAuthority = vi.fn();
+
+    const view = render(
+      <ReviewWorkspace
+        title="试运营复盘"
+        description="复盘测试"
+        runs={game.trialRuns}
+        scenarios={TRIAL_CASES}
+        notebook={game.notebook}
+        openedCaseId={null}
+        auditedCaseIds={[]}
+        ownerEnergy={game.company.ownerEnergy}
+        authority={game.authority}
+        authorityCeiling={INITIAL_TRIAL_AUTHORITY}
+        frozenActions={[]}
+        primaryLabel="提交试运营验收"
+        onOpen={() => undefined}
+        onClose={() => undefined}
+        onAudit={() => undefined}
+        onTakeOver={() => undefined}
+        getTakeoverAvailability={() => ({ allowed: true, reason: null })}
+        onChangeAuthority={onChangeAuthority}
+        onPrimary={() => undefined}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("工具与权限"));
+    expect(screen.getByText(/判断依据、可用工具和自主处置金额分别管理/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "补件发货通道" }));
+    const verifyCap = screen.getByRole("spinbutton", { name: "核对订单与证据自主额度" });
+    fireEvent.change(verifyCap, { target: { value: "60" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存权限设置" }));
+
+    expect(onChangeAuthority).toHaveBeenCalledWith({
+      enabledTools: INITIAL_TRIAL_AUTHORITY.enabledTools.filter((tool) => tool !== "part_dispatch"),
+      actionCaps: { ...INITIAL_TRIAL_AUTHORITY.actionCaps, verify: 60 },
+    });
+    expect(game.company.ownerEnergy).toBe(6);
+
+    fireEvent.change(verifyCap, { target: { value: "12.5" } });
+    expect(screen.getByRole("button", { name: "保存权限设置" }).hasAttribute("disabled"))
+      .toBe(true);
+
+    view.rerender(
+      <ReviewWorkspace
+        title="全量合同 · 第一批复盘"
+        description="复盘测试"
+        runs={game.trialRuns}
+        scenarios={TRIAL_CASES}
+        notebook={game.notebook}
+        openedCaseId={null}
+        auditedCaseIds={[]}
+        ownerEnergy={game.company.ownerEnergy}
+        authority={FULL_AUTHORITY}
+        authorityCeiling={FULL_AUTHORITY}
+        frozenActions={["remote_guide"]}
+        primaryLabel="进入第二批"
+        onOpen={() => undefined}
+        onClose={() => undefined}
+        onAudit={() => undefined}
+        onTakeOver={() => undefined}
+        getTakeoverAvailability={() => ({ allowed: true, reason: null })}
+        onChangeAuthority={onChangeAuthority}
+        onPrimary={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByText("工具与权限"));
+    const frozen = screen.getByRole("spinbutton", { name: /远程指导恢复使用自主额度.*事故后已冻结/ });
+    expect(frozen.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText("事故后已冻结")).toBeTruthy();
+  });
+
   it("notifies the game when returning from an opened order", () => {
     let game = gameReducer(createGame("review-close-callback"), { type: "start" });
     game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
@@ -244,12 +360,16 @@ describe("V04App trial review", () => {
         openedCaseId={null}
         auditedCaseIds={[]}
         ownerEnergy={game.company.ownerEnergy}
+        authority={game.authority}
+        authorityCeiling={INITIAL_TRIAL_AUTHORITY}
+        frozenActions={[]}
         primaryLabel="提交试运营验收"
         onOpen={() => undefined}
         onClose={onClose}
         onAudit={() => undefined}
         onTakeOver={() => undefined}
         getTakeoverAvailability={() => ({ allowed: true, reason: null })}
+        onChangeAuthority={() => undefined}
         onPrimary={() => undefined}
       />,
     );
@@ -398,7 +518,7 @@ describe("V04App trial review", () => {
       fireEvent.click(screen.getByRole("button", { name: "返回售后单列表" }));
     }
     fireEvent.click(screen.getByRole("button", { name: "提交试运营验收" }));
-    expect(screen.getByRole("heading", { name: "试运营验收已生成" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "甲方阶段验收" })).toBeTruthy();
     passing.unmount();
 
     render(<V04App />);
@@ -409,13 +529,15 @@ describe("V04App trial review", () => {
     fireEvent.click(screen.getByRole("button", { name: "返回售后单列表" }));
     fireEvent.click(screen.getByRole("button", { name: "提交试运营验收" }));
     expect(screen.getByRole("heading", { name: "试运营需要整改" })).toBeTruthy();
+    expect(screen.getByRole("table", { name: "试运营结算明细" })).toBeTruthy();
+    expect(screen.getByText("按时结案未达标")).toBeTruthy();
+    expect(screen.getByText("满意客户未达标")).toBeTruthy();
     expect(screen.getByRole("button", { name: "完成整改并重新验收" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /查看 许芸/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "完成整改并重新验收" }));
-    expect(screen.getByRole("heading", { name: "这份试运营合作告一段落" })).toBeTruthy();
-    expect(screen.getByText("松岚未通过试运营验收，双方不再继续本期扩张。")).toBeTruthy();
-    expect(screen.getByText("8 笔售后中，仍有 8 笔等待老板处理。")).toBeTruthy();
-    expect(within(screen.getByRole("banner")).getByText("¥1,150")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "小而稳定" })).toBeTruthy();
+    expect(screen.getByText(/老板亲自完成 0 笔；仍有 8 笔等待判断/)).toBeTruthy();
+    expect(within(screen.getByLabelText("公司经营状态")).getByText("¥1,150")).toBeTruthy();
   });
 });
 
@@ -468,5 +590,126 @@ describe("AppFrame contract stage mapping", () => {
     const progress = screen.getByRole("navigation", { name: "合同进度" });
     expect(within(progress).getByText("扩张").closest("li")?.getAttribute("aria-current"))
       .toBe("step");
+  });
+});
+
+describe("V04App settlement and expansion", () => {
+  it("settles a real preferred-provider path and explains the exact business result", () => {
+    render(<V04App />);
+    passTrialThroughUi();
+
+    expect(screen.getByRole("heading", { name: "甲方阶段验收" })).toBeTruthy();
+    const trialLedger = screen.getByRole("table", { name: "试运营结算明细" });
+    expect(within(trialLedger).getByText("确认合同服务费").parentElement?.textContent).toContain("¥1,100");
+    expect(within(trialLedger).getByText("质量奖励").parentElement?.textContent).toContain("¥150");
+    expect(within(trialLedger).getByText("效率奖励").parentElement?.textContent).toContain("¥150");
+    expect(within(trialLedger).getByText("履约运营成本").parentElement?.textContent).toContain("-¥350");
+    expect(within(trialLedger).getByText("甲方预算超支").parentElement?.textContent).toContain("¥0");
+    expect(within(trialLedger).getByText("本期交付利润").parentElement?.textContent).toContain("¥1,050");
+    expect(screen.getByText("甲方处置预算已用").parentElement?.textContent).toContain("¥365");
+    expect(screen.getByText("甲方处置预算剩余").parentElement?.textContent).toContain("¥335");
+
+    const cashChoice = screen.getByRole("button", { name: /自有现金扩张.*投入 ¥600/ });
+    expect(cashChoice.closest("article")?.textContent).toMatch(/当前 ¥1,850.*投入后 ¥1,250/);
+    const scrollTo = vi.mocked(window.scrollTo);
+    scrollTo.mockClear();
+    fireEvent.click(cashChoice);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: "instant" });
+    expect(screen.getByRole("heading", { name: "全量合同 · 第一批复盘" })).toBeTruthy();
+    expect(within(screen.getByLabelText("公司经营状态")).getByText("¥1,250")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "进入第二批" }));
+    expect(screen.getByRole("heading", { name: "全量合同 · 第二批复盘" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "提交全量合同验收" }));
+
+    const fullLedger = screen.getByRole("table", { name: "全量合同结算明细" });
+    expect(within(fullLedger).getByText("本期交付利润").parentElement?.textContent).toContain("¥2,500");
+    expect(screen.getByText("扩张投入已在承接合同时支付，本次结算不再重复扣除。"))
+      .toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "生成经营结论" }));
+
+    expect(screen.getByRole("heading", { name: "优质服务商" })).toBeTruthy();
+    for (const heading of [
+      "甲方要求什么？",
+      "欧拉完成了什么？",
+      "甲方预算花在哪里？",
+      "公司实际赚了多少钱？",
+      "多少工作最终仍回到老板手里？",
+      "哪些经验和权限改变了结果？",
+    ]) expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+    expect(screen.getByText(/洗衣机到货前已有撞击证据.*等待老板/)).toBeTruthy();
+    expect(screen.getAllByText(/何颂.*预算紧张时中控故障.*安排换新.*¥650/)).toHaveLength(2);
+    const profitLedger = screen.getByRole("table", { name: "全局经营利润" });
+    expect(within(profitLedger).getByRole("row", { name: "全局经营利润 ¥2,950" })).toBeTruthy();
+    expect(screen.getByText(/公司最终现金.*¥3,750/)).toBeTruthy();
+  });
+
+  it("shows borrowing pressure before expansion and repays principal plus interest once", () => {
+    const passed = passedTrialState("loan-ui");
+    const dispatch = vi.fn();
+    const trialView = render(<SettlementWorkspace game={passed} dispatch={dispatch} />);
+
+    const loan = screen.getByRole("button", { name: /借款扩张.*借款 ¥500.*最终偿还 ¥650/ });
+    expect(loan.closest("article")?.textContent).toContain("利息压力 ¥150");
+    fireEvent.click(loan);
+    expect(dispatch).toHaveBeenCalledWith({ type: "expand_with_loan" });
+    trialView.unmount();
+
+    let final = gameReducer(passed, { type: "expand_with_loan" });
+    final = gameReducer(final, { type: "submit_full_one" });
+    final = gameReducer(final, { type: "submit_full_two" });
+    const finalView = render(<SettlementWorkspace game={final} dispatch={() => undefined} />);
+    expect(screen.getByText(/借款应偿还 ¥650.*已偿还 ¥650.*剩余 ¥0/)).toBeTruthy();
+    expect(screen.getByRole("table", { name: "全量合同结算明细" })).toBeTruthy();
+    finalView.unmount();
+
+    const concluded = gameReducer(final, { type: "finish" });
+    render(<SettlementWorkspace game={concluded} dispatch={() => undefined} />);
+    const profit = screen.getByRole("table", { name: "全局经营利润" });
+    expect(within(profit).getByRole("row", { name: "借款利息 -¥150" })).toBeTruthy();
+    expect(within(profit).getByRole("row", { name: "全局经营利润 ¥2,800" })).toBeTruthy();
+    expect(screen.getByText(/公司最终现金.*¥3,600/)).toBeTruthy();
+  });
+
+  it("ends naturally when the owner stays small", () => {
+    const small = gameReducer(passedTrialState("small-ui"), { type: "stay_small" });
+    render(<SettlementWorkspace game={small} dispatch={() => undefined} />);
+
+    expect(screen.getByRole("heading", { name: "小而稳定" })).toBeTruthy();
+    expect(screen.getByText(/公司最终现金.*¥1,850/)).toBeTruthy();
+    expect(screen.queryByText(/借款应偿还/)).toBeNull();
+  });
+
+  it("renders a reducer-produced two-incident termination and names both failed orders", () => {
+    const settled = terminatedFullState();
+    const settlementView = render(<SettlementWorkspace game={settled} dispatch={() => undefined} />);
+    const ledger = screen.getByRole("table", { name: "全量合同结算明细" });
+    expect(within(ledger).getByRole("row", { name: "确认合同服务费 ¥1,040" })).toBeTruthy();
+    expect(within(ledger).getByRole("row", { name: "履约罚款 -¥1,900" })).toBeTruthy();
+    expect(within(ledger).getByRole("row", { name: "本期交付利润 -¥1,560" })).toBeTruthy();
+    settlementView.unmount();
+
+    const concluded = gameReducer(settled, { type: "finish" });
+    render(<SettlementWorkspace game={concluded} dispatch={() => undefined} />);
+    expect(screen.getByRole("heading", { name: "合同终止" })).toBeTruthy();
+    for (const caseId of ["f04", "f08"]) {
+      const scenario = FULL_ONE_CASES.find(({ id }) => id === caseId);
+      expect(scenario).toBeTruthy();
+      expect(screen.getByText(new RegExp(`${scenario?.customer}.*${scenario?.title}.*品牌重大事故`)))
+        .toBeTruthy();
+    }
+  });
+
+  it("keeps the F04 review lesson available with visible provenance", () => {
+    render(<V04App />);
+    passTrialThroughUi();
+    fireEvent.click(screen.getByRole("button", { name: /自有现金扩张.*投入 ¥600/ }));
+    fireEvent.click(screen.getByRole("button", { name: /查看 邵宁.*洗衣机到货前已有撞击证据/ }));
+
+    expect(screen.getByText(/订单和物流已经有到货前破损证据时/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "写进小本本 · 1 精力" }));
+    const book = openNotebook();
+    expect(within(book).getByText(/订单和物流已经有到货前破损证据时/)).toBeTruthy();
+    expect(within(book).getByText(/来自 邵宁 · 洗衣机到货前已有撞击证据/)).toBeTruthy();
   });
 });

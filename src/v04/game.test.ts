@@ -4,6 +4,7 @@ import {
   FULL_AUTHORITY,
   REVIEW_EXPERIENCE_OPTIONS,
   createGame,
+  financialSummary,
   gameReducer,
   takeoverAvailability,
   type V04GameState,
@@ -107,6 +108,29 @@ function finalFixture(
 }
 
 describe("V0.4 contract game", () => {
+  it("derives whole-game profit without treating expansion principal as revenue", () => {
+    const cashPath = finalFixture();
+    expect(financialSummary(cashPath)).toEqual({
+      trialDeliveryProfit: 1_050,
+      fullDeliveryProfit: 2_500,
+      expansionInvestment: 600,
+      borrowingInterest: 0,
+      wholeGameProfit: 2_950,
+    });
+
+    const loanPath = finalFixture({
+      expansionMode: "loan",
+      company: { cash: 3_600, ownerEnergy: 3, loanBalance: 0 },
+    });
+    expect(financialSummary(loanPath)).toEqual({
+      trialDeliveryProfit: 1_050,
+      fullDeliveryProfit: 2_500,
+      expansionInvestment: 600,
+      borrowingInterest: 150,
+      wholeGameProfit: 2_800,
+    });
+  });
+
   it("creates the exact immutable opening state and only starts into teaching", () => {
     const game = createGame("session-1");
 

@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   ClipboardText,
+  GearSix,
   MagnifyingGlass,
   Notebook,
   UserFocus,
@@ -12,6 +13,7 @@ import { PrimaryButton, SecondaryButton } from "./components";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
+  AuthorityState,
   CaseRoute,
   CaseRun,
   NotebookVersion,
@@ -33,6 +35,19 @@ const ACTION_LABELS: Readonly<Record<AftersalesAction, string>> = {
   price_protect: "进行保价或补偿",
   isolate: "先停用隔离，再安全换新",
   escalate: "交由老板确认",
+};
+
+const TOOL_LABELS: Readonly<Record<string, string>> = {
+  evidence_lookup: "订单与证据查询",
+  remote_guidance: "远程指导台",
+  part_dispatch: "补件发货通道",
+  logistics_recall: "物流召回通道",
+  onsite_network: "上门服务网络",
+  repair_network: "维修服务网络",
+  loaner_network: "备用设备网络",
+  replacement_channel: "换新通道",
+  return_channel: "退货通道",
+  compensation_channel: "保价补偿通道",
 };
 
 const FILTERS: readonly { readonly id: ReviewFilter; readonly label: string }[] = [
@@ -167,6 +182,134 @@ function ReviewBatch({
         </ol>
       )}
     </>
+  );
+}
+
+function authorityDraft(authority: AuthorityState, ceiling: AuthorityState) {
+  const enabledActions = new Set<AftersalesAction>();
+  const caps = {} as Record<AftersalesAction, string>;
+  for (const action of Object.keys(ceiling.actionCaps) as AftersalesAction[]) {
+    const current = authority.actionCaps[action];
+    if (current !== undefined) enabledActions.add(action);
+    caps[action] = current === undefined ? "" : String(current);
+  }
+  return {
+    enabledTools: new Set(authority.enabledTools),
+    enabledActions,
+    caps,
+  };
+}
+
+function AuthorityEditor({
+  authority,
+  ceiling,
+  frozenActions,
+  onSave,
+}: {
+  readonly authority: AuthorityState;
+  readonly ceiling: AuthorityState;
+  readonly frozenActions: readonly AftersalesAction[];
+  readonly onSave: (authority: AuthorityState) => void;
+}) {
+  const [draft, setDraft] = useState(() => authorityDraft(authority, ceiling));
+  useEffect(() => {
+    setDraft(authorityDraft(authority, ceiling));
+  }, [authority, ceiling, frozenActions]);
+
+  const ceilingActions = Object.keys(ceiling.actionCaps) as AftersalesAction[];
+  const valid = ceilingActions.every((action) => {
+    if (!draft.enabledActions.has(action)) return true;
+    if (frozenActions.includes(action)) return false;
+    const maximum = ceiling.actionCaps[action];
+    const value = Number(draft.caps[action]);
+    return maximum !== undefined && draft.caps[action].trim() !== "" &&
+      Number.isFinite(value) && Number.isInteger(value) && value >= 0 && value <= maximum;
+  });
+
+  return (
+    <details className="v04-authority-editor">
+      <summary><GearSix size={19} weight="duotone" aria-hidden="true" />工具与权限</summary>
+      <p>甲方把判断依据、可用工具和自主处置金额分别管理；调整这里不消耗老板精力，只会让尚未结案的售后重新判断。</p>
+      <div className="v04-authority-columns">
+        <fieldset>
+          <legend>欧拉可以调用的工具</legend>
+          {ceiling.enabledTools.map((tool) => (
+            <label key={tool}>
+              <input
+                type="checkbox"
+                checked={draft.enabledTools.has(tool)}
+                onChange={(event) => setDraft((current) => {
+                  const enabledTools = new Set(current.enabledTools);
+                  if (event.target.checked) enabledTools.add(tool);
+                  else enabledTools.delete(tool);
+                  return { ...current, enabledTools };
+                })}
+              />
+              <span>{TOOL_LABELS[tool] ?? "已核定业务工具"}</span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset>
+          <legend>欧拉可以自主决定的金额</legend>
+          {ceilingActions.map((action) => {
+            const frozen = frozenActions.includes(action);
+            const enabled = draft.enabledActions.has(action) && !frozen;
+            const maximum = ceiling.actionCaps[action] ?? 0;
+            return (
+              <div className="v04-authority-cap" key={action}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={enabled}
+                    disabled={frozen}
+                    aria-label={`允许${ACTION_LABELS[action]}自主处置`}
+                    onChange={(event) => setDraft((current) => {
+                      const enabledActions = new Set(current.enabledActions);
+                      const caps = { ...current.caps };
+                      if (event.target.checked) {
+                        enabledActions.add(action);
+                        if (caps[action].trim() === "") caps[action] = String(maximum);
+                      } else enabledActions.delete(action);
+                      return { ...current, enabledActions, caps };
+                    })}
+                  />
+                  <span>{ACTION_LABELS[action]}</span>
+                </label>
+                <input
+                  className="v04-authority-amount"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={maximum}
+                  step={1}
+                  value={draft.caps[action]}
+                  disabled={!enabled || frozen}
+                  aria-label={`${ACTION_LABELS[action]}自主额度${frozen ? "，事故后已冻结" : ""}`}
+                  onChange={(event) => setDraft((current) => ({
+                    ...current,
+                    caps: { ...current.caps, [action]: event.target.value },
+                  }))}
+                />
+                <small>{frozen ? "事故后已冻结" : `最高 ¥${maximum.toLocaleString("zh-CN")}`}</small>
+              </div>
+            );
+          })}
+        </fieldset>
+      </div>
+      <PrimaryButton
+        disabled={!valid}
+        onClick={() => {
+          if (!valid) return;
+          const actionCaps: Partial<Record<AftersalesAction, number>> = {};
+          for (const action of ceilingActions) {
+            if (draft.enabledActions.has(action) && !frozenActions.includes(action)) {
+              actionCaps[action] = Number(draft.caps[action]);
+            }
+          }
+          onSave({ enabledTools: [...draft.enabledTools], actionCaps });
+        }}
+      >保存权限设置</PrimaryButton>
+    </details>
   );
 }
 
@@ -338,6 +481,9 @@ export function ReviewWorkspace({
   openedCaseId,
   auditedCaseIds,
   ownerEnergy,
+  authority,
+  authorityCeiling,
+  frozenActions,
   primaryLabel,
   onOpen,
   onClose,
@@ -345,6 +491,7 @@ export function ReviewWorkspace({
   onTakeOver,
   getTakeoverAvailability,
   onSaveExperience,
+  onChangeAuthority,
   onPrimary,
 }: {
   readonly title: string;
@@ -355,6 +502,9 @@ export function ReviewWorkspace({
   readonly openedCaseId: string | null;
   readonly auditedCaseIds: readonly string[];
   readonly ownerEnergy: number;
+  readonly authority: AuthorityState;
+  readonly authorityCeiling: AuthorityState;
+  readonly frozenActions: readonly AftersalesAction[];
   readonly primaryLabel: string;
   readonly onOpen: (caseId: string) => void;
   readonly onClose: () => void;
@@ -365,6 +515,7 @@ export function ReviewWorkspace({
     action: AftersalesAction,
   ) => TakeoverAvailability;
   readonly onSaveExperience?: (caseId: ReviewExperienceCaseId) => void;
+  readonly onChangeAuthority: (authority: AuthorityState) => void;
   readonly onPrimary: () => void;
 }) {
   const [filter, setFilter] = useState<ReviewFilter>("all");
@@ -422,6 +573,12 @@ export function ReviewWorkspace({
           <span className="v04-risk-callout"><WarningCircle size={17} weight="fill" aria-hidden="true" />品牌风险待处理</span>
         ) : null}
       </header>
+      <AuthorityEditor
+        authority={authority}
+        ceiling={authorityCeiling}
+        frozenActions={frozenActions}
+        onSave={onChangeAuthority}
+      />
       <ReviewBatch
         runs={runs}
         scenarios={scenarios}

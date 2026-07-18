@@ -1568,3 +1568,334 @@
     animation: none;
   }
 }
+
+.v04-settlement,
+.v04-final-report {
+  display: grid;
+  gap: 24px;
+}
+
+.v04-settlement-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  gap: 28px;
+  align-items: start;
+  padding-block: 20px;
+  border-top: 1px solid var(--v04-line-strong);
+  border-bottom: 1px solid var(--v04-line-strong);
+}
+
+.v04-budget-ledger {
+  margin: 0;
+  border-top: 1px solid var(--v04-line-strong);
+}
+
+.v04-budget-ledger > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--v04-line);
+}
+
+.v04-budget-ledger dt {
+  color: var(--v04-ink-soft);
+}
+
+.v04-budget-ledger dd {
+  margin: 0;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.v04-budget-ledger p {
+  margin: 14px 0 0;
+  color: var(--v04-muted);
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+
+.v04-settlement-reasons {
+  padding: 16px 18px;
+  border-left: 3px solid var(--v04-risk);
+  background: var(--v04-risk-soft);
+}
+
+.v04-settlement-reasons h2,
+.v04-expansion h2,
+.v04-final-report h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: 0;
+}
+
+.v04-settlement-reasons ul {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  color: var(--v04-ink-soft);
+}
+
+.v04-expansion {
+  display: grid;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.v04-expansion-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.v04-expansion-options article {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr auto;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--v04-line-strong);
+  border-radius: 6px;
+  background: var(--v04-surface);
+}
+
+.v04-expansion-options article > svg {
+  color: var(--v04-teal);
+}
+
+.v04-expansion-options h3,
+.v04-expansion-options p {
+  margin: 0;
+  letter-spacing: 0;
+}
+
+.v04-expansion-options h3 {
+  font-size: 0.98rem;
+}
+
+.v04-expansion-options strong {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.v04-expansion-options p,
+.v04-expansion-options small {
+  color: var(--v04-muted);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.v04-finalize {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 18px 0;
+  border-top: 1px solid var(--v04-line-strong);
+  border-bottom: 1px solid var(--v04-line-strong);
+}
+
+.v04-finalize p {
+  flex: 1 1 360px;
+  margin: 0;
+  color: var(--v04-ink-soft);
+}
+
+.v04-remediation-stack {
+  display: grid;
+  gap: 38px;
+}
+
+.v04-remediation-stack > .v04-review {
+  padding-top: 32px;
+  border-top: 1px solid var(--v04-line-strong);
+}
+
+.v04-final-report > section {
+  display: grid;
+  gap: 12px;
+  padding: 20px 0;
+  border-top: 1px solid var(--v04-line);
+}
+
+.v04-final-report > section > p {
+  margin: 0;
+  color: var(--v04-ink-soft);
+  line-height: 1.7;
+}
+
+.v04-report-lines {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v04-report-lines li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--v04-line);
+  color: var(--v04-ink-soft);
+  line-height: 1.55;
+}
+
+.v04-authority-editor {
+  margin: 0 0 18px;
+  border-top: 1px solid var(--v04-line-strong);
+  border-bottom: 1px solid var(--v04-line-strong);
+  background: var(--v04-surface-soft);
+}
+
+.v04-authority-editor summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--v04-ink);
+  font-weight: 750;
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+.v04-authority-editor summary svg {
+  color: var(--v04-teal);
+}
+
+.v04-authority-editor > p {
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--v04-line);
+  color: var(--v04-muted);
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+.v04-authority-columns {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1.28fr);
+  gap: 24px;
+  padding: 14px 16px 18px;
+}
+
+.v04-authority-columns fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.v04-authority-columns legend {
+  margin-bottom: 8px;
+  font-size: 0.84rem;
+  font-weight: 750;
+  color: var(--v04-ink-soft);
+}
+
+.v04-authority-columns fieldset:first-child label,
+.v04-authority-cap > label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  color: var(--v04-ink-soft);
+}
+
+.v04-authority-columns input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  accent-color: var(--v04-cobalt);
+}
+
+.v04-authority-cap {
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) 112px 96px;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  border-bottom: 1px solid var(--v04-line);
+}
+
+.v04-authority-amount {
+  width: 112px;
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 1px solid var(--v04-line-strong);
+  border-radius: 4px;
+  background: var(--v04-surface);
+  color: var(--v04-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.v04-authority-cap small {
+  color: var(--v04-muted);
+  font-size: 0.76rem;
+}
+
+.v04-authority-cap:has(input:disabled) small {
+  color: var(--v04-risk);
+}
+
+.v04-authority-editor > .v04-button {
+  margin: 0 16px 18px;
+}
+
+.v04-authority-editor summary:focus-visible,
+.v04-authority-columns label:has(input:focus-visible),
+.v04-authority-amount:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--v04-cobalt) 32%, transparent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 820px) {
+  .v04-settlement-grid,
+  .v04-authority-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .v04-expansion-options,
+  .v04-report-lines {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .v04-settlement-grid {
+    gap: 20px;
+  }
+
+  .v04-settlement-grid .v04-ledger,
+  .v04-final-report .v04-ledger {
+    display: block;
+  }
+
+  .v04-settlement-grid .v04-ledger tbody,
+  .v04-settlement-grid .v04-ledger tr,
+  .v04-final-report .v04-ledger tbody,
+  .v04-final-report .v04-ledger tr {
+    display: grid;
+  }
+
+  .v04-settlement-grid .v04-ledger tr,
+  .v04-final-report .v04-ledger tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .v04-authority-cap {
+    grid-template-columns: minmax(0, 1fr) 96px;
+  }
+
+  .v04-authority-cap small {
+    grid-column: 1 / -1;
+    padding-bottom: 8px;
+  }
+
+  .v04-authority-amount {
+    width: 96px;
+  }
+}
