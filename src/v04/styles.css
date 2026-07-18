@@ -1127,6 +1127,24 @@
   margin-top: 26px;
 }
 
+.v04-final-summary {
+  margin-top: 26px;
+  border-top: 1px solid var(--v04-line-strong);
+  border-bottom: 1px solid var(--v04-line-strong);
+}
+
+.v04-final-summary p {
+  margin: 0;
+  padding: 14px 0;
+  color: var(--v04-ink-soft);
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+
+.v04-final-summary p + p {
+  border-top: 1px solid var(--v04-line);
+}
+
 @media (max-width: 760px) {
   .v04-workspace-header {
     display: grid;

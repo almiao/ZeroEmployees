@@ -166,6 +166,7 @@ export interface V04GameState {
   readonly fullBudgetRemaining: number;
   readonly openedCaseId: string | null;
   readonly auditedCaseIds: readonly string[];
+  readonly skippedTeachingCaseIds: readonly ("t01" | "t05")[];
   readonly frozenActions: readonly AftersalesAction[];
   readonly expansionMode: "cash" | "loan" | null;
   readonly ending: GameEnding | null;
@@ -185,6 +186,7 @@ export type GameAction =
     }
   | { readonly type: "submit_trial" }
   | { readonly type: "open_case"; readonly caseId: string }
+  | { readonly type: "close_case" }
   | { readonly type: "deep_audit"; readonly caseId: string }
   | { readonly type: "take_over"; readonly caseId: string; readonly action: AftersalesAction }
   | { readonly type: "change_authority"; readonly authority: AuthorityState }
@@ -198,6 +200,7 @@ export type GameAction =
 
 const EMPTY_RUNS: readonly CaseRun[] = deepFreeze([]);
 const EMPTY_CASE_IDS: readonly string[] = deepFreeze([]);
+const EMPTY_GUIDED_CASE_IDS: readonly ("t01" | "t05")[] = deepFreeze([]);
 
 export function createGame(sessionId: string): V04GameState {
   return deepFreeze({
@@ -219,6 +222,7 @@ export function createGame(sessionId: string): V04GameState {
     fullBudgetRemaining: FULL_CONTRACT.dispositionBudget,
     openedCaseId: null,
     auditedCaseIds: EMPTY_CASE_IDS,
+    skippedTeachingCaseIds: EMPTY_GUIDED_CASE_IDS,
     frozenActions: deepFreeze([]),
     expansionMode: null,
     ending: null,
@@ -382,10 +386,17 @@ function guidedWindow(caseId: "t01" | "t05"): string {
   return `guided-${caseId}`;
 }
 
+function guidedCaseHandled(state: V04GameState, caseId: "t01" | "t05"): boolean {
+  return state.skippedTeachingCaseIds.includes(caseId) ||
+    state.notebook.usedTeachingWindows.includes(guidedWindow(caseId));
+}
+
+function ensureGuidedCaseAvailable(state: V04GameState, caseId: "t01" | "t05"): void {
+  if (guidedCaseHandled(state, caseId)) throw new Error(`教学案例 ${caseId} 已经处理`);
+}
+
 function openTrialWhenReady(state: V04GameState): V04GameState {
-  const ready = (["t01", "t05"] as const).every((caseId) =>
-    state.notebook.usedTeachingWindows.includes(guidedWindow(caseId)),
-  );
+  const ready = (["t01", "t05"] as const).every((caseId) => guidedCaseHandled(state, caseId));
   if (!ready) return state;
   const simulation = simulateBatch({
     scenarios: TRIAL_CASES,
@@ -409,6 +420,7 @@ function saveGuidedExperience(
   action: Extract<GameAction, { type: "save_experience" }>,
 ): V04GameState {
   ensureStage(state, ["teaching"], "当前阶段不能保存引导经验");
+  ensureGuidedCaseAvailable(state, action.caseId);
   ensureEnergy(state, 1);
   const options = action.caseId === "t01" ? MISSING_PART_OPTIONS : INSTALLATION_OPTIONS;
   const option = options.find(({ scope }) => scope === action.scope);
@@ -430,17 +442,11 @@ function skipGuidedExperience(
   caseId: "t01" | "t05",
 ): V04GameState {
   ensureStage(state, ["teaching"], "当前阶段不能跳过引导教学");
-  const window = guidedWindow(caseId);
-  if (state.notebook.usedTeachingWindows.includes(window)) {
-    throw new Error(`教学窗口 ${window} 已经使用`);
-  }
-  const notebook: NotebookVersion = {
-    ...state.notebook,
-    id: `book-${state.notebook.activePageIds.length}-skip-${caseId}`,
-    parentId: state.notebook.id,
-    usedTeachingWindows: [...state.notebook.usedTeachingWindows, window],
-  };
-  return openTrialWhenReady(deepFreeze({ ...state, notebook }));
+  ensureGuidedCaseAvailable(state, caseId);
+  return openTrialWhenReady(deepFreeze({
+    ...state,
+    skippedTeachingCaseIds: [...state.skippedTeachingCaseIds, caseId],
+  }));
 }
 
 function saveReviewExperience(
@@ -723,6 +729,13 @@ export function gameReducer(state: V04GameState, action: GameAction): V04GameSta
     case "open_case":
       visibleCase(state, action.caseId);
       return deepFreeze({ ...state, openedCaseId: action.caseId });
+    case "close_case":
+      ensureStage(
+        state,
+        ["trial_review", "remediation", "full_one_review", "full_two_review"],
+        "当前阶段不能关闭售后单",
+      );
+      return deepFreeze({ ...state, openedCaseId: null });
     case "deep_audit":
       visibleCase(state, action.caseId);
       if (state.openedCaseId !== action.caseId) throw new Error("请先打开这笔售后");

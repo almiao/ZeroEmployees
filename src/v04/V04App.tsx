@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle, ClipboardText } from "@phosphor-icons/react";
+import { ArrowRight, CheckCircle, ClipboardText, FlagCheckered } from "@phosphor-icons/react";
 import { useReducer, useState, type Dispatch } from "react";
 import { TRIAL_CONTRACT } from "./contracts";
 import { AppFrame, Ledger, PrimaryButton } from "./components";
@@ -95,10 +95,42 @@ function Welcome({ onStart }: { readonly onStart: () => void }) {
 }
 
 function teachingCase(game: V04GameState) {
-  const caseId = game.notebook.usedTeachingWindows.includes("guided-t01") ? "t05" : "t01";
+  const t01Handled = game.notebook.usedTeachingWindows.includes("guided-t01") ||
+    game.skippedTeachingCaseIds.includes("t01");
+  const caseId = t01Handled ? "t05" : "t01";
   const scenario = TRIAL_CASES.find(({ id }) => id === caseId);
   if (!scenario) throw new Error(`缺少引导案例 ${caseId}`);
   return scenario as AftersalesCaseDefinition & { readonly id: "t01" | "t05" };
+}
+
+function FinalHandoff({ game }: { readonly game: V04GameState }) {
+  const pendingCount = game.trialRuns.filter(({ status }) => status === "owner_pending").length;
+  const clientOutcome = game.trialSettlement?.passed
+    ? "松岚已经确认本期试运营结果。"
+    : "松岚未通过试运营验收，双方不再继续本期扩张。";
+  const companyOutcome = game.ending === "small_stable"
+    ? "公司保留现有现金与经验，暂时维持小规模经营。"
+    : "公司将按本期结果收束这份合作。";
+
+  return (
+    <section className="v04-settlement-handoff" aria-labelledby="v04-final-title">
+      <div className="v04-workspace-header">
+        <div>
+          <p className="v04-kicker">
+            <FlagCheckered size={18} weight="duotone" aria-hidden="true" />
+            松岚售后运营 · 合作结论
+          </p>
+          <h1 id="v04-final-title">这份试运营合作告一段落</h1>
+          <p>{clientOutcome}</p>
+        </div>
+      </div>
+      <div className="v04-final-summary">
+        <p>{game.trialRuns.length} 笔售后中，仍有 {pendingCount} 笔等待老板处理。</p>
+        <p>零员工公司以 {money(game.company.cash)} 现金结束这次合作。</p>
+        <p>{companyOutcome}</p>
+      </div>
+    </section>
+  );
 }
 
 function TrialSettlementHandoff({ game }: { readonly game: V04GameState }) {
@@ -161,6 +193,7 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
           ownerEnergy={game.company.ownerEnergy}
           primaryLabel={game.stage === "remediation" ? "完成整改并重新验收" : "提交试运营验收"}
           onOpen={(caseId) => dispatch({ type: "open_case", caseId })}
+          onClose={() => dispatch({ type: "close_case" })}
           onAudit={(caseId) => dispatch({ type: "deep_audit", caseId })}
           onTakeOver={(caseId, action) => dispatch({ type: "take_over", caseId, action })}
           onSaveExperience={(caseId) => dispatch({ type: "save_review_experience", caseId })}
@@ -169,6 +202,8 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
       );
     case "trial_settlement":
       return <TrialSettlementHandoff game={game} />;
+    case "final":
+      return <FinalHandoff game={game} />;
     default:
       throw new Error(`V0.4 暂不支持阶段 ${game.stage}`);
   }

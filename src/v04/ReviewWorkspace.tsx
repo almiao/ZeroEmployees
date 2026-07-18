@@ -326,6 +326,7 @@ export function ReviewWorkspace({
   ownerEnergy,
   primaryLabel,
   onOpen,
+  onClose,
   onAudit,
   onTakeOver,
   onSaveExperience,
@@ -341,6 +342,7 @@ export function ReviewWorkspace({
   readonly ownerEnergy: number;
   readonly primaryLabel: string;
   readonly onOpen: (caseId: string) => void;
+  readonly onClose: () => void;
   readonly onAudit: (caseId: string) => void;
   readonly onTakeOver: (caseId: string, action: AftersalesAction) => void;
   readonly onSaveExperience?: (caseId: ReviewExperienceCaseId) => void;
@@ -359,7 +361,10 @@ export function ReviewWorkspace({
         notebook={notebook}
         audited={auditedCaseIds.includes(selectedRun.scenarioId)}
         ownerEnergy={ownerEnergy}
-        onBack={() => setSelectedCaseId(null)}
+        onBack={() => {
+          setSelectedCaseId(null);
+          onClose();
+        }}
         onAudit={() => onAudit(selectedRun.scenarioId)}
         onTakeOver={(action) => onTakeOver(selectedRun.scenarioId, action)}
         onSaveExperience={onSaveExperience}

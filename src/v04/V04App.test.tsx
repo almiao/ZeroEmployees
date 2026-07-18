@@ -3,7 +3,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppFrame } from "./components";
-import { createGame, type V04GameState } from "./game";
+import { createGame, gameReducer, type V04GameState } from "./game";
+import { ReviewWorkspace } from "./ReviewWorkspace";
+import { TRIAL_CASES } from "./scenarios";
 import { V04App } from "./V04App";
 
 function startTrial() {
@@ -194,6 +196,9 @@ describe("V04App guided teaching", () => {
     fireEvent.click(screen.getByRole("button", { name: "这次不记" }));
 
     expect(screen.getByRole("heading", { name: "罗静 · 智能门锁安装参数错误" })).toBeTruthy();
+    const skippedBook = openNotebook();
+    expect(within(skippedBook).getByText("这里还没有经验")).toBeTruthy();
+    closeNotebook();
     expect(screen.getByRole("button", { name: "写进小本本" }).hasAttribute("disabled")).toBe(true);
     chooseGuidedExperience("商品安装或连接失败时，我会先核对型号、环境和报错，能远程恢复就指导；上门超过 200 元先问你。");
 
@@ -223,6 +228,40 @@ describe("V04App guided teaching", () => {
 });
 
 describe("V04App trial review", () => {
+  it("notifies the game when returning from an opened order", () => {
+    let game = gameReducer(createGame("review-close-callback"), { type: "start" });
+    game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
+    game = gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
+    const onClose = vi.fn();
+
+    render(
+      <ReviewWorkspace
+        title="试运营复盘"
+        description="复盘测试"
+        runs={game.trialRuns}
+        scenarios={TRIAL_CASES}
+        notebook={game.notebook}
+        openedCaseId={null}
+        auditedCaseIds={[]}
+        ownerEnergy={game.company.ownerEnergy}
+        primaryLabel="提交试运营验收"
+        onOpen={() => undefined}
+        onClose={onClose}
+        onAudit={() => undefined}
+        onTakeOver={() => undefined}
+        onPrimary={() => undefined}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /查看 许芸/ }));
+    fireEvent.click(screen.getByRole("button", { name: "返回售后单列表" }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("heading", { name: "试运营复盘" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /查看 孙乐彤/ }));
+    expect(screen.getByRole("heading", { name: "孙乐彤 · 两笔订单序列号不一致" })).toBeTruthy();
+  });
+
   it("filters the eight delegated outcomes with visible counts and named results", () => {
     render(<V04App />);
     reachBroadTrialReview();
@@ -339,6 +378,11 @@ describe("V04App trial review", () => {
     expect(screen.getByRole("heading", { name: "试运营需要整改" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "完成整改并重新验收" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /查看 许芸/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "完成整改并重新验收" }));
+    expect(screen.getByRole("heading", { name: "这份试运营合作告一段落" })).toBeTruthy();
+    expect(screen.getByText("松岚未通过试运营验收，双方不再继续本期扩张。")).toBeTruthy();
+    expect(screen.getByText("8 笔售后中，仍有 8 笔等待老板处理。")).toBeTruthy();
+    expect(within(screen.getByRole("banner")).getByText("¥1,150")).toBeTruthy();
   });
 });
 

@@ -123,6 +123,7 @@ describe("V0.4 contract game", () => {
       fullBudgetRemaining: 5_000,
       openedCaseId: null,
       auditedCaseIds: [],
+      skippedTeachingCaseIds: [],
       frozenActions: [],
       expansionMode: null,
       ending: null,
@@ -133,6 +134,32 @@ describe("V0.4 contract game", () => {
     expect(() => gameReducer(game, { type: "submit_trial" })).toThrow(
       "当前阶段不能提交试运营",
     );
+  });
+
+  it("records skipped teaching outside the notebook without changing its identity", () => {
+    let game = gameReducer(createGame("session-skip-identity"), { type: "start" });
+    const openingNotebook = game.notebook;
+    const openingNotebookJson = JSON.stringify(openingNotebook);
+
+    game = gameReducer(game, { type: "skip_guided_teaching", caseId: "t01" });
+
+    expect(game.stage).toBe("teaching");
+    expect(game.notebook).toBe(openingNotebook);
+    expect(JSON.stringify(game.notebook)).toBe(openingNotebookJson);
+    expect(game.notebook.usedTeachingWindows).toEqual([]);
+    expect(game.skippedTeachingCaseIds).toEqual(["t01"]);
+    expect(Object.isFrozen(game.skippedTeachingCaseIds)).toBe(true);
+    expect(() => gameReducer(game, { type: "skip_guided_teaching", caseId: "t01" }))
+      .toThrow("教学案例 t01 已经处理");
+    expect(() =>
+      gameReducer(game, { type: "save_experience", caseId: "t01", scope: "bounded" }),
+    ).toThrow("教学案例 t01 已经处理");
+
+    game = gameReducer(game, { type: "skip_guided_teaching", caseId: "t05" });
+    expect(game.stage).toBe("trial_review");
+    expect(game.notebook).toBe(openingNotebook);
+    expect(game.skippedTeachingCaseIds).toEqual(["t01", "t05"]);
+    expect(game.trialRuns.every(({ status }) => status === "owner_pending")).toBe(true);
   });
 
   it("plays a profitable preferred-provider path without hidden fallback", () => {
@@ -268,6 +295,22 @@ describe("V0.4 contract game", () => {
       gameReducer(game, { type: "take_over", caseId: "t07", action: "isolate" }),
     ).toThrow("老板精力不足");
     expect(game.company.ownerEnergy).toBe(0);
+  });
+
+  it("opens and closes a review order without consuming resources", () => {
+    let game = teachBroadTrial("session-close-case");
+    const company = game.company;
+    const notebook = game.notebook;
+
+    game = gameReducer(game, { type: "open_case", caseId: "t03" });
+    expect(game.openedCaseId).toBe("t03");
+    game = gameReducer(game, { type: "close_case" });
+
+    expect(game.openedCaseId).toBeNull();
+    expect(game.company).toBe(company);
+    expect(game.notebook).toBe(notebook);
+    expect(() => gameReducer(createGame("close-too-early"), { type: "close_case" }))
+      .toThrow("当前阶段不能关闭售后单");
   });
 
   it("requires visible unique audits and a pending authored takeover route", () => {
