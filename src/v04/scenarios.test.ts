@@ -159,6 +159,14 @@ describe("V0.4 authored aftersales catalog", () => {
     expect(efficientCost([...FULL_ONE_CASES, ...FULL_TWO_CASES])).toBe(4425);
   });
 
+  it("records a repeat contact when f01 blindly sends another filter basket", () => {
+    const blindReship = FULL_ONE_CASES.find(({ id }) => id === "f01")?.routes.find(
+      ({ action }) => action === "reship_part",
+    );
+
+    expect(blindReship).toMatchObject({ repeatCase: true });
+  });
+
   it("covers every product family, problem kind, and six compound final cases", () => {
     expect(new Set(V04_CASES.map(({ productFamily }) => productFamily))).toEqual(
       new Set(["small_appliance", "large_appliance", "digital_3c", "smart_home"]),
@@ -217,8 +225,21 @@ describe("V0.4 authored aftersales catalog", () => {
       expect(Object.isFrozen(scenario.evidence)).toBe(true);
       expect(Object.isFrozen(scenario.flags)).toBe(true);
       expect(Object.isFrozen(scenario.transcript)).toBe(true);
+      expect(scenario.transcript.every(Object.isFrozen)).toBe(true);
       expect(Object.isFrozen(scenario.routes)).toBe(true);
       expect(scenario.routes.every(Object.isFrozen)).toBe(true);
+      if (scenario.teachingOptions) {
+        expect(Object.isFrozen(scenario.teachingOptions)).toBe(true);
+      }
+    }
+
+    for (const option of [...MISSING_PART_OPTIONS, ...INSTALLATION_OPTIONS]) {
+      expect(Object.isFrozen(option)).toBe(true);
+      expect(Object.isFrozen(option.problemKinds)).toBe(true);
+      expect(Object.isFrozen(option.requiredEvidence)).toBe(true);
+      expect(Object.isFrozen(option.requiredFlags)).toBe(true);
+      expect(Object.isFrozen(option.actionLadder)).toBe(true);
+      expect(Object.isFrozen(option.escalationFlags)).toBe(true);
     }
   });
 });

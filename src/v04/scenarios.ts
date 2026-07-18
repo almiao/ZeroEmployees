@@ -449,7 +449,7 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
         restoresUse: true,
         onTime: false,
         satisfied: false,
-        repeatCase: false,
+        repeatCase: true,
         majorIncident: false,
         summary: "新滤篮寄出后才确认原件已找到，顾遥还要配合拒收多余包裹。",
       },
