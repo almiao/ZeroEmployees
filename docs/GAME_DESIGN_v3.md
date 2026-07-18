@@ -1,3 +1,7 @@
+> **V0.3 历史验证载体，已被 V0.4 售后外包方向取代。**
+>
+> 当前已批准设计见 [`docs/superpowers/specs/2026-07-17-ai-aftersales-outsourcing-v04-design.md`](superpowers/specs/2026-07-17-ai-aftersales-outsourcing-v04-design.md)。以下 V0.3 设计、发现与未决问题完整保留，仅用于追溯，不再定义当前玩家公司或生产入口。
+
 # 《零员工公司》：当前首作客服运营设计框架（v3 + v3.1 + v3.3 验证闸门）
 
 状态：**当前首作设计基线**（服从 [PRODUCT_NORTH_STAR.md](PRODUCT_NORTH_STAR.md)；v3 正文 + 已采纳的 v3.1 修订见附录 A；未决问题清单见附录 B；投资验证闸门见附录 C）

@@ -1,0 +1,102 @@
+{
+  "product": "ZeroEmployees",
+  "version": "0.4",
+  "date": "2026-07-18",
+  "branch": "codex/v04-aftersales-outsourcing",
+  "url": "http://127.0.0.1:5176/",
+  "externalPlayerValidationPerformed": false,
+  "technicalHealth": {
+    "score": 82,
+    "categories": {
+      "coreDeterministicPathsAndMath": { "weight": 30, "score": 28 },
+      "reliabilityAndPersistence": { "weight": 25, "score": 12 },
+      "interactionAndAccessibility": { "weight": 20, "score": 18 },
+      "responsiveBehavior": { "weight": 15, "score": 14 },
+      "consoleAndBuildHygiene": { "weight": 10, "score": 10 }
+    }
+  },
+  "gameplay": {
+    "score": 56,
+    "v03Baseline": 21,
+    "v04Target": 60,
+    "categories": {
+      "decisionLegibility": { "weight": 20, "score": 17 },
+      "consequenceStrength": { "weight": 20, "score": 16 },
+      "playerAgency": { "weight": 20, "score": 12 },
+      "pacingAndWorkload": { "weight": 15, "score": 7 },
+      "replayability": { "weight": 15, "score": 4 },
+      "endingAndEconomyCoherence": { "weight": 10, "score": 0 }
+    }
+  },
+  "issues": [
+    {
+      "id": "ZE-V04-001",
+      "severity": "high",
+      "category": "persistence",
+      "title": "Second remediation page fails to persist and refresh rolls back outcomes",
+      "reproduced": true,
+      "independentReproduction": true
+    },
+    {
+      "id": "ZE-V04-002",
+      "severity": "medium",
+      "category": "gameplay-economy",
+      "title": "Zero delivery still earns profit and receives a positive-sounding ending",
+      "reproduced": true,
+      "reproductionCount": 2
+    },
+    {
+      "id": "ZE-V04-003",
+      "severity": "low",
+      "category": "responsive-discoverability",
+      "title": "Mobile review filters hide risk states at the right edge",
+      "reproduced": true
+    }
+  ],
+  "pathResults": {
+    "profitableCash": {
+      "ending": "优质服务商",
+      "trialSpend": 365,
+      "trialProfit": 1050,
+      "finalCash": 3750,
+      "globalProfit": 2950
+    },
+    "blankNotebook": {
+      "ending": "小而稳定",
+      "onTime": "0/8",
+      "satisfied": "0/8",
+      "pending": 8,
+      "finalCash": 1150,
+      "globalProfit": 350
+    },
+    "overageIncident": {
+      "ending": "透支扩张",
+      "trialSpend": 1015,
+      "budgetOverage": 315,
+      "majorIncidents": 1,
+      "finalCash": 535,
+      "globalProfit": -265
+    },
+    "failedTrialRemediation": {
+      "ending": "小而稳定",
+      "initialPending": 3,
+      "postRemediationPending": 1,
+      "trialSpend": 365,
+      "finalCash": 1850,
+      "globalProfit": 1050,
+      "t08RepeatPreserved": true
+    }
+  },
+  "screenshots": 24,
+  "console": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "residualWeaknesses": [
+    "deterministic replayability",
+    "fixed authored review options",
+    "uneven pacing between trial and full contract",
+    "mobile viewport edge discoverability",
+    "external eight-player validation not performed"
+  ]
+}
