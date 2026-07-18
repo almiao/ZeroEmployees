@@ -3,6 +3,7 @@
 ## Metadata
 
 - Date: 2026-07-18
+- Retest date: 2026-07-19
 - QA window: 22:36-23:10 CST (approximately 34 minutes)
 - Branch: `codex/v04-aftersales-outsourcing`
 - Production root reset commit: `da9cfde`
@@ -17,7 +18,7 @@
 
 V0.4's authored gameplay paths, settlement math, responsive root reset, notebook focus management, authority controls, export feedback, and named evidence trail are operational. The profitable cash route reaches the expected `¥3,750` ending cash and `¥2,950` global profit, while overage and incident choices produce explicit penalties and a loss.
 
-Release confidence is reduced by one high-priority persistence defect: during failed-trial remediation, writing the second review page fails to save. The UI warns that refresh will lose progress, and refresh demonstrably rolls back the page and its case outcomes while leaving an internally inconsistent saved notebook/run state. A separate gameplay/economy issue lets a zero-delivery run (`0/8`, eight pending cases) retain `¥350` profit and the positive-sounding `小而稳定` ending.
+The original High persistence defect and Medium blank-path economy defect are both closed. Browser retesting confirms remediation now persists the exact UI state through reload, and zero delivery now retains only 40% of the service fee, loses `¥310`, and ends as `试运营亏损`. The remaining open issue is the Low mobile filter discoverability weakness; broader gameplay weaknesses around replayability, authored choices, and pacing also remain.
 
 ## Tested Paths
 
@@ -47,7 +48,7 @@ Observed exact results:
 2. Submitted with all eight trial cases pending.
 3. Performed no remediation and completed reinspection.
 
-Observed exact results, reproduced twice from cleared storage:
+Original exact results, reproduced twice from cleared storage before the fix:
 
 - On-time: `0/8`
 - Satisfied: `0/8`
@@ -60,6 +61,17 @@ Observed exact results, reproduced twice from cleared storage:
 - Final copy also says there was not enough completed delivery to describe the run as growth.
 
 This is internally consistent in arithmetic (`1100 - 350 - 400 = 350`) but weak in contract/economy semantics: the player receives the full service fee despite delivering no resolved case, and the ending label reads more positively than the underlying result.
+
+Retest on 2026-07-19 after `6137bcf`:
+
+- Recognized service fee: `¥440` (40% of `¥1,100`)
+- Contract penalties: `¥400`
+- Operating cost: `¥350`
+- Trial/global profit: `-¥310`
+- Final cash: `¥490`
+- Ending: `试运营亏损`
+- Final report naturally explains the `4/8` minimum acceptance line, 40% fee retention, and resulting loss.
+- Browser console: `0` errors, `0` warnings.
 
 ### Path 3: Overage and Brand Incident
 
@@ -107,12 +119,14 @@ Observed exact results:
 - Notebook drawer: focus moved to the close control; Escape closed the drawer and returned focus to the `欧拉的小本本` trigger.
 - Authority editor: tool toggle and save completed with no console error; controls fit the page width.
 - Export: a JSON file downloaded and a visible `经营记录已导出` status included the filename and timestamp.
-- Refresh: normal saved state restored, but the remediation persistence defect below causes a reproducible rollback.
+- Refresh: normal and remediated saved state restored exactly in the 2026-07-19 retest.
 - Viewport edge: the review filter row is an internal horizontal scroller. At 375px, `二次售后` and `品牌风险` begin outside the visible area without a strong overflow cue.
 
 ## Issues
 
 ### ZE-V04-001 - High - Second remediation page fails to persist and refresh rolls back outcomes
+
+Status: **Resolved** on 2026-07-19 by `a4955f4..6fd537f`.
 
 Reproduction:
 
@@ -131,11 +145,17 @@ Observed:
 
 Evidence: screenshots 15 and 18. The defect reproduced independently in a fresh Playwright browser session.
 
+Retest evidence: in a real broad/broad remediation run, writing T03 and then T04 produced UI and `localStorage` values of owner energy `4`, disposition spend `¥365`, pending cases `1`, and notebook pages T03/T04. No save-failure alert appeared. Reload preserved the exact state, and the browser console remained at `0` errors and `0` warnings. Evidence: screenshot 26.
+
 ### ZE-V04-002 - Medium - Zero delivery still earns profit and receives a positive-sounding ending
+
+Status: **Resolved** on 2026-07-19 by `6137bcf`.
 
 Reproduced twice from clean storage. Skipping both teaching windows leaves all eight cases pending and produces `0/8` on-time and `0/8` satisfied, yet the full `¥1,100` service fee is recognized, global profit is `¥350`, and the ending is `小而稳定`. The final report simultaneously says the run cannot be described as growth. This weakens the failure state and makes non-play economically viable.
 
 Evidence: screenshots 08-10.
+
+Retest evidence: the blank `0/8` path recognizes a `¥440` service fee, applies `¥400` penalties and `¥350` operating cost, produces `-¥310` profit and `¥490` cash, and displays `试运营亏损`. The final report explicitly explains the 40% fee retention and loss in natural language. Browser console remained at `0` errors and `0` warnings. Evidence: screenshot 25.
 
 ### ZE-V04-003 - Low - Mobile review filters hide risk states at the right edge
 
@@ -145,9 +165,11 @@ Evidence: screenshots 21-22.
 
 ## Top Three Issues
 
-1. Remediation persistence failure and refresh rollback (`ZE-V04-001`).
-2. Blank-notebook non-delivery remains profitable and gets `小而稳定` (`ZE-V04-002`).
-3. Mobile review hides the last two risk filters without a clear overflow cue (`ZE-V04-003`).
+The former High and Medium issues are closed:
+
+1. **Closed:** remediation persistence failure and refresh rollback (`ZE-V04-001`).
+2. **Closed:** blank-notebook non-delivery profit and positive ending (`ZE-V04-002`).
+3. **Open Low:** mobile review hides the last two risk filters without a clear overflow cue (`ZE-V04-003`).
 
 ## Verification
 
@@ -156,17 +178,17 @@ Evidence: screenshots 21-22.
 - `jq empty baseline-zeroemployees-v04-2026-07-18.json`: passed.
 - `git diff --check`: passed.
 
-## Technical Health Score: 82/100
+## Technical Health Score: 94/100
 
 | Category | Weight | Score | Notes |
 | --- | ---: | ---: | --- |
 | Core deterministic paths and math | 30 | 28 | Four requested paths and named evidence matched expected outcomes. |
-| Reliability and persistence | 25 | 12 | High-priority remediation save failure with proven refresh loss. |
+| Reliability and persistence | 25 | 24 | Remediation UI and localStorage now agree, and exact state survives reload; one point remains reserved for broader persistence coverage. |
 | Interaction and accessibility | 20 | 18 | Drawer focus/Escape, controls, export feedback, and semantic roles worked. |
 | Responsive behavior | 15 | 14 | No page overflow at 320/375; filter strip discoverability is weak. |
 | Console, tests, and build hygiene | 10 | 10 | Console clean; 398/398 tests and the production build passed. |
 
-## Harsh-Player Gameplay Score: 56/100
+## Harsh-Player Gameplay Score: 64/100
 
 V0.3 internal baseline: `21/100`. V0.4 target: `60/100`.
 
@@ -177,9 +199,9 @@ V0.3 internal baseline: `21/100`. V0.4 target: `60/100`.
 | Player agency | 20 | 12 | Teaching, authority, takeover, and expansion choices exist, but authored review options remain fixed. |
 | Pacing and workload | 15 | 7 | Trial review is dense; the 16-case full contract can collapse into two mostly observational batch transitions. |
 | Replayability | 15 | 4 | Deterministic case order and stable optimal routes make repeated runs highly solvable. |
-| Ending/economy coherence | 10 | 0 | The blank-notebook path rewards total non-delivery with profit and `小而稳定`. |
+| Ending/economy coherence | 10 | 8 | Zero delivery now loses money, retains only 40% of the fee, and receives the natural `试运营亏损` conclusion. |
 
-The score is materially above V0.3's `21`, but it does not yet clear the `60` target under a harsh-player standard. External players may score it differently; no external validation occurred in this task.
+The score is materially above V0.3's `21` and now clears the `60` target under this harsh-player rubric. This does not erase the residual gameplay weaknesses below, and external players may score it differently; no external validation occurred in this task.
 
 ## Residual Weaknesses
 
@@ -215,3 +237,5 @@ The score is materially above V0.3's `21`, but it does not yet clear the `60` ta
 22. `22-mobile-review-375x812.png` - mobile review
 23. `23-mobile-final-375x812.png` - mobile final
 24. `24-mobile-teaching-375x812.png` - mobile teaching
+25. `25-blank-path-fixed.png` - fixed blank path with `¥440` recognized fee, `-¥310` profit, and `试运营亏损`
+26. `26-remediation-refresh-fixed.png` - remediation T03/T04 state preserved after reload

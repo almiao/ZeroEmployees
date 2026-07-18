@@ -6,17 +6,17 @@
   "url": "http://127.0.0.1:5176/",
   "externalPlayerValidationPerformed": false,
   "technicalHealth": {
-    "score": 82,
+    "score": 94,
     "categories": {
       "coreDeterministicPathsAndMath": { "weight": 30, "score": 28 },
-      "reliabilityAndPersistence": { "weight": 25, "score": 12 },
+      "reliabilityAndPersistence": { "weight": 25, "score": 24 },
       "interactionAndAccessibility": { "weight": 20, "score": 18 },
       "responsiveBehavior": { "weight": 15, "score": 14 },
       "consoleAndBuildHygiene": { "weight": 10, "score": 10 }
     }
   },
   "gameplay": {
-    "score": 56,
+    "score": 64,
     "v03Baseline": 21,
     "v04Target": 60,
     "categories": {
@@ -25,7 +25,7 @@
       "playerAgency": { "weight": 20, "score": 12 },
       "pacingAndWorkload": { "weight": 15, "score": 7 },
       "replayability": { "weight": 15, "score": 4 },
-      "endingAndEconomyCoherence": { "weight": 10, "score": 0 }
+      "endingAndEconomyCoherence": { "weight": 10, "score": 8 }
     }
   },
   "issues": [
@@ -35,7 +35,11 @@
       "category": "persistence",
       "title": "Second remediation page fails to persist and refresh rolls back outcomes",
       "reproduced": true,
-      "independentReproduction": true
+      "independentReproduction": true,
+      "status": "resolved",
+      "resolvedBy": "a4955f4..6fd537f",
+      "retestDate": "2026-07-19",
+      "retestEvidence": "Broad/broad remediation wrote T03 then T04; UI and localStorage both showed energy 4, spend 365, pending 1, and T03/T04 pages. No alert; reload preserved exact state; console 0 errors and 0 warnings."
     },
     {
       "id": "ZE-V04-002",
@@ -43,14 +47,19 @@
       "category": "gameplay-economy",
       "title": "Zero delivery still earns profit and receives a positive-sounding ending",
       "reproduced": true,
-      "reproductionCount": 2
+      "reproductionCount": 2,
+      "status": "resolved",
+      "resolvedBy": "6137bcf",
+      "retestDate": "2026-07-19",
+      "retestEvidence": "Blank 0/8 path recognized fee 440, penalties 400, operating cost 350, profit -310, cash 490, heading 试运营亏损, natural fee-retention copy, and console 0 errors and 0 warnings."
     },
     {
       "id": "ZE-V04-003",
       "severity": "low",
       "category": "responsive-discoverability",
       "title": "Mobile review filters hide risk states at the right edge",
-      "reproduced": true
+      "reproduced": true,
+      "status": "open"
     }
   ],
   "pathResults": {
@@ -62,12 +71,15 @@
       "globalProfit": 2950
     },
     "blankNotebook": {
-      "ending": "小而稳定",
+      "ending": "试运营亏损",
       "onTime": "0/8",
       "satisfied": "0/8",
       "pending": 8,
-      "finalCash": 1150,
-      "globalProfit": 350
+      "recognizedServiceFee": 440,
+      "penalties": 400,
+      "operatingCost": 350,
+      "finalCash": 490,
+      "globalProfit": -310
     },
     "overageIncident": {
       "ending": "透支扩张",
@@ -84,10 +96,15 @@
       "trialSpend": 365,
       "finalCash": 1850,
       "globalProfit": 1050,
-      "t08RepeatPreserved": true
+      "t08RepeatPreserved": true,
+      "retestEnergy": 4,
+      "retestPending": 1,
+      "retestNotebookPages": ["T03", "T04"],
+      "reloadPreservedExactState": true,
+      "saveFailureAlertShown": false
     }
   },
-  "screenshots": 24,
+  "screenshots": 26,
   "console": {
     "errors": 0,
     "warnings": 0
