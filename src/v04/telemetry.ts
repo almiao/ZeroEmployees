@@ -346,6 +346,10 @@ function isRemediationBaseline(
       !value.activePageIds.every((pageId, index) => notebook.activePageIds[index] === pageId)) {
     return false;
   }
+  if (notebook.activePageIds.some((pageId) =>
+    pageId.startsWith("page-guided-") && !value.activePageIds.includes(pageId))) {
+    return false;
+  }
   const baselinePages = Object.fromEntries(
     value.activePageIds.map((pageId) => [pageId, notebook.pagesById[pageId]]),
   );

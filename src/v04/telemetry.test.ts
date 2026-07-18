@@ -286,6 +286,21 @@ describe("V0.4 persistence", () => {
     })).toBeNull();
   });
 
+  it("rejects a remediation baseline that omits guided pages from reachable history", () => {
+    const remediation = remediationPath("remediation-missing-guided-boundary");
+    let skipped = gameReducer(createGame("all-pending-baseline"), { type: "start" });
+    skipped = gameReducer(skipped, { type: "skip_guided_teaching", caseId: "t01" });
+    skipped = gameReducer(skipped, { type: "skip_guided_teaching", caseId: "t05" });
+    expect(skipped.trialRuns.every(({ status }) => status === "owner_pending")).toBe(true);
+    const pendingSettlement = settleContract(TRIAL_CONTRACT, metricsForRuns(skipped.trialRuns));
+
+    expect(loadMutation(remediation, (state) => {
+      state.remediationBaseline.activePageIds = [];
+      state.remediationBaseline.trialRuns = skipped.trialRuns;
+      state.trialSettlement = pendingSettlement;
+    })).toBeNull();
+  });
+
   it.each([
     ["reordered", (activePageIds: string[]) => activePageIds.reverse()],
     ["unknown", (activePageIds: string[]) => { activePageIds[0] = "page-unknown"; }],
