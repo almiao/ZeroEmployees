@@ -2,7 +2,13 @@ import { ArrowRight, CheckCircle, ClipboardText, FlagCheckered } from "@phosphor
 import { useReducer, useState, type Dispatch } from "react";
 import { TRIAL_CONTRACT } from "./contracts";
 import { AppFrame, Ledger, PrimaryButton } from "./components";
-import { createGame, gameReducer, type GameAction, type V04GameState } from "./game";
+import {
+  createGame,
+  gameReducer,
+  takeoverAvailability,
+  type GameAction,
+  type V04GameState,
+} from "./game";
 import { ReviewWorkspace } from "./ReviewWorkspace";
 import { TRIAL_CASES } from "./scenarios";
 import { TeachingWorkspace } from "./TeachingWorkspace";
@@ -196,6 +202,8 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
           onClose={() => dispatch({ type: "close_case" })}
           onAudit={(caseId) => dispatch({ type: "deep_audit", caseId })}
           onTakeOver={(caseId, action) => dispatch({ type: "take_over", caseId, action })}
+          getTakeoverAvailability={(caseId, action) =>
+            takeoverAvailability(game, caseId, action)}
           onSaveExperience={(caseId) => dispatch({ type: "save_review_experience", caseId })}
           onPrimary={() => dispatch({ type: game.stage === "remediation" ? "finish_remediation" : "submit_trial" })}
         />

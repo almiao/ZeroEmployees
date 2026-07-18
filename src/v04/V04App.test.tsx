@@ -249,41 +249,74 @@ describe("V04App trial review", () => {
         onClose={onClose}
         onAudit={() => undefined}
         onTakeOver={() => undefined}
+        getTakeoverAvailability={() => ({ allowed: true, reason: null })}
         onPrimary={() => undefined}
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /查看 许芸/ }));
-    fireEvent.click(screen.getByRole("button", { name: "返回售后单列表" }));
+    const origin = screen.getByRole("button", { name: /查看 许芸/ });
+    origin.focus();
+    fireEvent.click(origin);
+    const back = screen.getByRole("button", { name: "返回售后单列表" });
+    expect(document.activeElement).toBe(back);
+    fireEvent.click(back);
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("heading", { name: "试运营复盘" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /查看 孙乐彤/ }));
+    const restored = screen.getByRole("button", { name: /查看 许芸/ });
+    expect(document.activeElement).toBe(restored);
+    const nextOrder = screen.getByRole("button", { name: /查看 孙乐彤/ });
+    nextOrder.focus();
+    fireEvent.click(nextOrder);
     expect(screen.getByRole("heading", { name: "孙乐彤 · 两笔订单序列号不一致" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "返回售后单列表" }));
   });
 
   it("filters the eight delegated outcomes with visible counts and named results", () => {
     render(<V04App />);
     reachBroadTrialReview();
 
-    const filters = screen.getByRole("tablist", { name: "售后单筛选" });
-    expect(within(filters).getByRole("tab", { name: "全部 8" })).toBeTruthy();
-    expect(within(filters).getByRole("tab", { name: "待老板处理 3" })).toBeTruthy();
-    expect(within(filters).getByRole("tab", { name: "客户不满意 4" })).toBeTruthy();
-    expect(within(filters).getByRole("tab", { name: "有预算支出 4" })).toBeTruthy();
-    expect(within(filters).getByRole("tab", { name: "二次售后 1" })).toBeTruthy();
-    expect(within(filters).getByRole("tab", { name: "品牌风险 0" })).toBeTruthy();
+    const filters = screen.getByRole("group", { name: "售后单筛选" });
+    expect(within(filters).getByRole("button", { name: "全部 8", pressed: true })).toBeTruthy();
+    expect(within(filters).getByRole("button", { name: "待老板处理 3", pressed: false })).toBeTruthy();
+    expect(within(filters).getByRole("button", { name: "客户不满意 4", pressed: false })).toBeTruthy();
+    expect(within(filters).getByRole("button", { name: "有预算支出 4", pressed: false })).toBeTruthy();
+    expect(within(filters).getByRole("button", { name: "二次售后 1", pressed: false })).toBeTruthy();
+    expect(within(filters).getByRole("button", { name: "品牌风险 0", pressed: false })).toBeTruthy();
 
-    fireEvent.click(within(filters).getByRole("tab", { name: "待老板处理 3" }));
+    fireEvent.click(within(filters).getByRole("button", { name: "待老板处理 3" }));
+    expect(within(filters).getByRole("button", { name: "待老板处理 3", pressed: true })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /查看 .* 售后记录/ })).toHaveLength(3);
     expect(screen.getByRole("button", { name: /查看 许芸 · 冰箱轻微凹痕但功能正常/ })).toBeTruthy();
 
-    fireEvent.click(within(filters).getByRole("tab", { name: "二次售后 1" }));
+    fireEvent.click(within(filters).getByRole("button", { name: "二次售后 1" }));
     expect(screen.getAllByRole("button", { name: /查看 .* 售后记录/ })).toHaveLength(1);
     expect(screen.getByRole("button", { name: /查看 孙乐彤 · 两笔订单序列号不一致/ })).toBeTruthy();
 
-    fireEvent.click(within(filters).getByRole("tab", { name: "品牌风险 0" }));
+    fireEvent.click(within(filters).getByRole("button", { name: "品牌风险 0" }));
     expect(screen.getByText("当前筛选下没有售后单")).toBeTruthy();
+  });
+
+  it("disables an unaffordable third takeover without dispatching it", () => {
+    render(<V04App />);
+    startTrial();
+    fireEvent.click(screen.getByRole("button", { name: "这次不记" }));
+    fireEvent.click(screen.getByRole("button", { name: "这次不记" }));
+
+    for (const [customer, amount] of [["许芸", "¥750"], ["罗静", "¥420"]] as const) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`查看 ${customer}`) }));
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`亲自安排换新.*${amount}`) }));
+      fireEvent.click(screen.getByRole("button", { name: "返回售后单列表" }));
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: /查看 冯睿/ }));
+    const blocked = screen.getByRole("button", { name: /亲自安排换新.*¥350/ });
+    expect(blocked.hasAttribute("disabled")).toBe(true);
+    expect(within(blocked).getByText(/甲方处置预算和公司现金不足/)).toBeTruthy();
+    fireEvent.click(blocked);
+
+    expect(screen.getByRole("heading", { name: "冯睿 · 扫地机器人 5GHz 配网失败" })).toBeTruthy();
+    expect(within(screen.getByRole("banner")).getByText("4")).toBeTruthy();
   });
 
   it("opens a completed wrong order as a seven-step causal trace without takeover", () => {

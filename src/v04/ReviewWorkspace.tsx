@@ -6,8 +6,8 @@ import {
   UserFocus,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { useState } from "react";
-import { REVIEW_EXPERIENCE_OPTIONS } from "./game";
+import { useEffect, useRef, useState } from "react";
+import { REVIEW_EXPERIENCE_OPTIONS, type TakeoverAvailability } from "./game";
 import { PrimaryButton, SecondaryButton } from "./components";
 import type {
   AftersalesAction,
@@ -94,6 +94,7 @@ function ReviewBatch({
   filter,
   onFilter,
   onOpen,
+  onOrderButtonRef,
   onPrimary,
   primaryLabel,
 }: {
@@ -102,6 +103,7 @@ function ReviewBatch({
   readonly filter: ReviewFilter;
   readonly onFilter: (filter: ReviewFilter) => void;
   readonly onOpen: (caseId: string) => void;
+  readonly onOrderButtonRef: (caseId: string, element: HTMLButtonElement | null) => void;
   readonly onPrimary: () => void;
   readonly primaryLabel: string;
 }) {
@@ -109,14 +111,13 @@ function ReviewBatch({
   return (
     <>
       <div className="v04-review-toolbar">
-        <div className="v04-filter-tabs" role="tablist" aria-label="售后单筛选">
+        <div className="v04-filter-tabs" role="group" aria-label="售后单筛选">
           {FILTERS.map((item) => {
             const count = filterRuns(runs, item.id).length;
             return (
               <button
                 type="button"
-                role="tab"
-                aria-selected={filter === item.id}
+                aria-pressed={filter === item.id}
                 key={item.id}
                 onClick={() => onFilter(item.id)}
               >
@@ -153,6 +154,7 @@ function ReviewBatch({
                 </dl>
                 <button
                   className="v04-order-open"
+                  ref={(element) => onOrderButtonRef(run.scenarioId, element)}
                   type="button"
                   onClick={() => onOpen(run.scenarioId)}
                   aria-label={`查看 ${scenario.customer} · ${scenario.title} 售后记录`}
@@ -177,6 +179,7 @@ function CaseTrace({
   onBack,
   onAudit,
   onTakeOver,
+  getTakeoverAvailability,
   onSaveExperience,
 }: {
   readonly run: CaseRun;
@@ -187,16 +190,22 @@ function CaseTrace({
   readonly onBack: () => void;
   readonly onAudit: () => void;
   readonly onTakeOver: (action: AftersalesAction) => void;
+  readonly getTakeoverAvailability: (action: AftersalesAction) => TakeoverAvailability;
   readonly onSaveExperience: ((caseId: ReviewExperienceCaseId) => void) | undefined;
 }) {
+  const backRef = useRef<HTMLButtonElement>(null);
   const recalledPage = run.recalledPageId ? notebook.pagesById[run.recalledPageId] : null;
   const reviewOption = REVIEW_EXPERIENCE_OPTIONS[run.scenarioId as ReviewExperienceCaseId];
   const reviewWindowUsed = notebook.usedTeachingWindows.includes(`review-${run.scenarioId}`);
 
+  useEffect(() => {
+    backRef.current?.focus();
+  }, []);
+
   return (
     <div className="v04-case-trace">
       <div className="v04-trace-header">
-        <button className="v04-back-button" type="button" onClick={onBack}>
+        <button className="v04-back-button" ref={backRef} type="button" onClick={onBack}>
           <ArrowLeft size={18} weight="bold" aria-hidden="true" />
           返回售后单列表
         </button>
@@ -294,18 +303,23 @@ function CaseTrace({
               </div>
               <p>选择一条已核定的处置路线，甲方预算按标明金额支出。</p>
               <div>
-                {scenario.routes.map((route) => (
-                  <button
-                    type="button"
-                    disabled={ownerEnergy < 2}
-                    key={route.action}
-                    onClick={() => onTakeOver(route.action)}
-                    aria-label={`${takeoverCommand(scenario, route)}，甲方预算 ${currency(route.cost)}，消耗 2 点精力，亲自接管`}
-                  >
-                    <span>{takeoverCommand(scenario, route)}</span>
-                    <small>甲方预算 {currency(route.cost)} · 消耗 2 点精力</small>
-                  </button>
-                ))}
+                {scenario.routes.map((route) => {
+                  const availability = getTakeoverAvailability(route.action);
+                  const reason = availability.reason;
+                  return (
+                    <button
+                      type="button"
+                      disabled={!availability.allowed}
+                      key={route.action}
+                      onClick={() => onTakeOver(route.action)}
+                      aria-label={`${takeoverCommand(scenario, route)}，甲方预算 ${currency(route.cost)}，消耗 2 点精力，亲自接管${reason ? `，${reason}` : ""}`}
+                    >
+                      <span>{takeoverCommand(scenario, route)}</span>
+                      <small>甲方预算 {currency(route.cost)} · 消耗 2 点精力</small>
+                      {reason ? <small className="v04-takeover-reason">{reason}</small> : null}
+                    </button>
+                  );
+                })}
               </div>
             </section>
           ) : null}
@@ -329,6 +343,7 @@ export function ReviewWorkspace({
   onClose,
   onAudit,
   onTakeOver,
+  getTakeoverAvailability,
   onSaveExperience,
   onPrimary,
 }: {
@@ -345,13 +360,30 @@ export function ReviewWorkspace({
   readonly onClose: () => void;
   readonly onAudit: (caseId: string) => void;
   readonly onTakeOver: (caseId: string, action: AftersalesAction) => void;
+  readonly getTakeoverAvailability: (
+    caseId: string,
+    action: AftersalesAction,
+  ) => TakeoverAvailability;
   readonly onSaveExperience?: (caseId: ReviewExperienceCaseId) => void;
   readonly onPrimary: () => void;
 }) {
   const [filter, setFilter] = useState<ReviewFilter>("all");
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(openedCaseId);
+  const originCaseIdRef = useRef<string | null>(openedCaseId);
+  const restoreFocusCaseIdRef = useRef<string | null>(null);
+  const reviewHeadingRef = useRef<HTMLHeadingElement>(null);
+  const orderButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const selectedRun = runs.find(({ scenarioId }) => scenarioId === selectedCaseId) ?? null;
   const selectedScenario = scenarios.find(({ id }) => id === selectedCaseId) ?? null;
+
+  useEffect(() => {
+    if (selectedCaseId !== null || restoreFocusCaseIdRef.current === null) return;
+    const caseId = restoreFocusCaseIdRef.current;
+    const target = orderButtonRefs.current.get(caseId) ?? reviewHeadingRef.current;
+    target?.focus();
+    restoreFocusCaseIdRef.current = null;
+    originCaseIdRef.current = null;
+  }, [filter, runs, selectedCaseId]);
 
   if (selectedRun && selectedScenario) {
     return (
@@ -362,11 +394,14 @@ export function ReviewWorkspace({
         audited={auditedCaseIds.includes(selectedRun.scenarioId)}
         ownerEnergy={ownerEnergy}
         onBack={() => {
+          restoreFocusCaseIdRef.current = originCaseIdRef.current ?? selectedRun.scenarioId;
           setSelectedCaseId(null);
           onClose();
         }}
         onAudit={() => onAudit(selectedRun.scenarioId)}
         onTakeOver={(action) => onTakeOver(selectedRun.scenarioId, action)}
+        getTakeoverAvailability={(action) =>
+          getTakeoverAvailability(selectedRun.scenarioId, action)}
         onSaveExperience={onSaveExperience}
       />
     );
@@ -380,7 +415,7 @@ export function ReviewWorkspace({
             <ClipboardText size={18} weight="duotone" aria-hidden="true" />
             8 笔售后 · 批量交付结果
           </p>
-          <h1 id="v04-review-title">{title}</h1>
+          <h1 id="v04-review-title" ref={reviewHeadingRef} tabIndex={-1}>{title}</h1>
           <p>{description}</p>
         </div>
         {runs.some(({ majorIncident }) => majorIncident) ? (
@@ -393,8 +428,13 @@ export function ReviewWorkspace({
         filter={filter}
         onFilter={setFilter}
         onOpen={(caseId) => {
+          originCaseIdRef.current = caseId;
           onOpen(caseId);
           setSelectedCaseId(caseId);
+        }}
+        onOrderButtonRef={(caseId, element) => {
+          if (element) orderButtonRefs.current.set(caseId, element);
+          else orderButtonRefs.current.delete(caseId);
         }}
         onPrimary={onPrimary}
         primaryLabel={primaryLabel}

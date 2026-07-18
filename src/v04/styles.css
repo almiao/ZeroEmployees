@@ -146,6 +146,7 @@
 .v04-filter-tabs button:focus-visible,
 .v04-order-open:focus-visible,
 .v04-back-button:focus-visible,
+.v04-workspace-header h1:focus-visible,
 .v04-takeover button:focus-visible {
   outline: 3px solid rgba(36, 86, 166, 0.35);
   outline-offset: 2px;
@@ -817,7 +818,7 @@
   border-right: 0;
 }
 
-.v04-filter-tabs button[aria-selected="true"] {
+.v04-filter-tabs button[aria-pressed="true"] {
   background: var(--v04-cobalt);
   color: #ffffff;
 }
@@ -1116,6 +1117,11 @@
   margin-top: 3px;
   color: var(--v04-muted);
   font-size: 0.66rem;
+}
+
+.v04-takeover button .v04-takeover-reason {
+  color: var(--v04-risk);
+  font-weight: 700;
 }
 
 .v04-settlement-handoff {

@@ -198,6 +198,11 @@ export type GameAction =
   | { readonly type: "submit_full_two" }
   | { readonly type: "finish" };
 
+export interface TakeoverAvailability {
+  readonly allowed: boolean;
+  readonly reason: string | null;
+}
+
 const EMPTY_RUNS: readonly CaseRun[] = deepFreeze([]);
 const EMPTY_CASE_IDS: readonly string[] = deepFreeze([]);
 const EMPTY_GUIDED_CASE_IDS: readonly ("t01" | "t05")[] = deepFreeze([]);
@@ -500,24 +505,38 @@ function manualRun(scenario: AftersalesCaseDefinition, route: CaseRoute): CaseRu
   });
 }
 
-function takeOver(
+export function takeoverAvailability(
   state: V04GameState,
   caseId: string,
   action: AftersalesAction,
-): V04GameState {
-  ensureStage(
-    state,
-    ["trial_review", "remediation", "full_one_review", "full_two_review"],
-    "当前阶段不能亲自接管售后",
-  );
-  ensureEnergy(state, 2);
+): TakeoverAvailability {
+  const reviewStages: readonly GameStage[] = [
+    "trial_review",
+    "remediation",
+    "full_one_review",
+    "full_two_review",
+  ];
+  if (!reviewStages.includes(state.stage)) {
+    return { allowed: false, reason: "当前阶段不能亲自接管售后" };
+  }
+  if (!Number.isFinite(state.company.ownerEnergy) || state.company.ownerEnergy < 2) {
+    return { allowed: false, reason: "老板精力不足" };
+  }
+
   const batch = currentBatch(state);
-  const scenario = visibleCase(state, caseId);
+  const scenario = batch.scenarios.find(({ id }) => id === caseId);
   const oldRun = batch.runs.find((run) => run.scenarioId === caseId);
-  if (!oldRun) throw new Error(`当前阶段没有售后单 ${caseId}`);
-  if (oldRun.status === "completed") throw new Error("这笔售后已经结案");
+  if (!scenario || !oldRun) {
+    return { allowed: false, reason: `当前阶段没有售后单 ${caseId}` };
+  }
+  if (oldRun.status === "completed") {
+    return { allowed: false, reason: "这笔售后已经结案" };
+  }
+
   const route = scenario.routes.find((candidate) => candidate.action === action);
-  if (!route) throw new Error("这笔售后没有这种处置方案");
+  if (!route) {
+    return { allowed: false, reason: "这笔售后没有这种处置方案" };
+  }
 
   const trial = batch.runField === "trialRuns";
   const contractBudget = trial
@@ -532,8 +551,24 @@ function takeOver(
   );
   const addedOverage = Math.max(0, route.cost - batch.budgetRemaining);
   if (currentOverage + addedOverage > state.company.cash) {
-    throw new Error("甲方处置预算和公司现金不足");
+    return { allowed: false, reason: "甲方处置预算和公司现金不足" };
   }
+
+  return { allowed: true, reason: null };
+}
+
+function takeOver(
+  state: V04GameState,
+  caseId: string,
+  action: AftersalesAction,
+): V04GameState {
+  const availability = takeoverAvailability(state, caseId, action);
+  if (!availability.allowed) {
+    throw new Error(availability.reason ?? "这笔售后暂时不能接管");
+  }
+  const batch = currentBatch(state);
+  const scenario = visibleCase(state, caseId);
+  const route = scenario.routes.find((candidate) => candidate.action === action)!;
   const runs = batch.runs.map((run) =>
     run.scenarioId === caseId ? manualRun(scenario, route) : run,
   );

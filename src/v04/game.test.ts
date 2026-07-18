@@ -5,6 +5,7 @@ import {
   REVIEW_EXPERIENCE_OPTIONS,
   createGame,
   gameReducer,
+  takeoverAvailability,
   type V04GameState,
 } from "./game";
 import { INITIAL_TRIAL_AUTHORITY } from "./notebook";
@@ -465,6 +466,38 @@ describe("V0.4 contract game", () => {
     expect(() =>
       gameReducer(unaffordable, { type: "take_over", caseId: "t03", action: "replace" }),
     ).toThrow("甲方处置预算和公司现金不足");
+  });
+
+  it("uses one affordability decision for successive owner takeovers", () => {
+    let game = blankTrial("session-takeover-affordability");
+
+    expect(takeoverAvailability(game, "t03", "replace")).toEqual({
+      allowed: true,
+      reason: null,
+    });
+    game = gameReducer(game, { type: "take_over", caseId: "t03", action: "replace" });
+    expect(takeoverAvailability(game, "t05", "replace")).toEqual({
+      allowed: true,
+      reason: null,
+    });
+    game = gameReducer(game, { type: "take_over", caseId: "t05", action: "replace" });
+
+    expect(takeoverAvailability(game, "t06", "replace")).toEqual({
+      allowed: false,
+      reason: "甲方处置预算和公司现金不足",
+    });
+    expect(() =>
+      gameReducer(game, { type: "take_over", caseId: "t06", action: "replace" }),
+    ).toThrow("甲方处置预算和公司现金不足");
+    expect(takeoverAvailability(game, "t03", "replace")).toEqual({
+      allowed: false,
+      reason: "这笔售后已经结案",
+    });
+    expect(takeoverAvailability(
+      { ...game, company: { ...game.company, ownerEnergy: 1 } },
+      "t07",
+      "isolate",
+    )).toEqual({ allowed: false, reason: "老板精力不足" });
   });
 
   it("counts first-batch overage before funding a second-batch takeover", () => {
