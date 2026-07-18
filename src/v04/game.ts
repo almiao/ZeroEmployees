@@ -38,7 +38,7 @@ function deepFreeze<T>(value: T): T {
 }
 
 export const REVIEW_EXPERIENCE_OPTIONS: Readonly<
-  Record<"t03" | "t04" | "t07", ExperienceOption>
+  Record<"t03" | "t04" | "t07" | "f04", ExperienceOption>
 > = deepFreeze({
   t04: {
     scope: "bounded",
@@ -100,6 +100,17 @@ export const REVIEW_EXPERIENCE_OPTIONS: Readonly<
     ],
     autonomousSpendCap: 1_200,
     escalationFlags: ["evidence_conflict", "safety_risk"],
+  },
+  f04: {
+    scope: "exact",
+    sentence:
+      "订单和物流已经有到货前破损证据时，我不会让客户重复举证；我会直接按已有证据安排换新，证据本身冲突时再请你确认。",
+    problemKinds: ["delivery", "quality"],
+    requiredEvidence: ["logistics", "photo"],
+    requiredFlags: ["pre_delivery_damage", "existing_evidence"],
+    actionLadder: ["replace"],
+    autonomousSpendCap: 900,
+    escalationFlags: ["evidence_conflict"],
   },
 });
 
@@ -170,7 +181,7 @@ export type GameAction =
   | { readonly type: "skip_guided_teaching"; readonly caseId: "t01" | "t05" }
   | {
       readonly type: "save_review_experience";
-      readonly caseId: "t03" | "t04" | "t07";
+      readonly caseId: "t03" | "t04" | "t07" | "f04";
     }
   | { readonly type: "submit_trial" }
   | { readonly type: "open_case"; readonly caseId: string }
@@ -434,13 +445,17 @@ function skipGuidedExperience(
 
 function saveReviewExperience(
   state: V04GameState,
-  caseId: "t03" | "t04" | "t07",
+  caseId: "t03" | "t04" | "t07" | "f04",
 ): V04GameState {
-  ensureStage(
-    state,
-    ["trial_review", "remediation", "full_one_review"],
-    "当前阶段不能确认复盘经验",
-  );
+  if (caseId === "f04") {
+    ensureStage(state, ["full_one_review"], "F04 复盘只能在全量第一批进行");
+  } else {
+    ensureStage(
+      state,
+      ["trial_review", "remediation", "full_one_review"],
+      "当前阶段不能确认复盘经验",
+    );
+  }
   ensureEnergy(state, 1);
   const notebook = saveExperience(state.notebook, {
     pageId: `page-review-${caseId}`,

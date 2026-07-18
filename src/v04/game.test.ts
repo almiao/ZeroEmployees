@@ -346,6 +346,45 @@ describe("V0.4 contract game", () => {
     expect(game.authority).toEqual(FULL_AUTHORITY);
   });
 
+  it("teaches f04 only in full-one review and retries that pending case without rewriting history", () => {
+    const trial = passTrial("session-f04-review");
+    const game = gameReducer(trial, { type: "expand_with_cash" });
+    const pendingF04 = game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04");
+    const completedBefore = game.fullOneRuns.filter(({ status }) => status === "completed");
+
+    expect(pendingF04?.status).toBe("owner_pending");
+    const reviewed = gameReducer(game, { type: "save_review_experience", caseId: "f04" });
+
+    expect(reviewed.company.ownerEnergy).toBe(game.company.ownerEnergy - 1);
+    expect(reviewed.fullBudgetRemaining).toBe(game.fullBudgetRemaining - 800);
+    expect(reviewed.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")).toMatchObject({
+      status: "completed",
+      action: "replace",
+      dispositionSpend: 800,
+      onTime: true,
+      satisfied: true,
+    });
+    for (const oldRun of completedBefore) {
+      expect(reviewed.fullOneRuns.find(({ scenarioId }) => scenarioId === oldRun.scenarioId)).toBe(
+        oldRun,
+      );
+    }
+    expect(reviewed.notebook.pagesById["page-review-f04"]).toMatchObject({
+      sourceCaseIds: ["f04"],
+      sentence: REVIEW_EXPERIENCE_OPTIONS.f04.sentence,
+      option: REVIEW_EXPERIENCE_OPTIONS.f04,
+    });
+    expect(reviewed.notebook.usedTeachingWindows).toContain("review-f04");
+    expect(reviewed.notebook.parentId).toBe(game.notebook.id);
+
+    expect(() =>
+      gameReducer(teachBroadTrial("session-f04-too-early"), {
+        type: "save_review_experience",
+        caseId: "f04",
+      }),
+    ).toThrow("F04 复盘只能在全量第一批进行");
+  });
+
   it("allows owner-funded budget overage but rejects unaffordable takeover", () => {
     const pending = routeRun("t03", "price_protect", {
       status: "owner_pending",
@@ -455,33 +494,7 @@ describe("V0.4 contract game", () => {
     );
   });
 
-  it("recognizes forty percent service fee on a terminating full contract", () => {
-    let game = passTrial("session-termination");
-    game = gameReducer(game, { type: "expand_with_cash" });
-    game = gameReducer(game, { type: "submit_full_one" });
-    const incidentOne = routeRun("f08", "remote_guide");
-    const incidentTwo = routeRun("f15", "verify");
-    const corruptRuns = game.fullTwoRuns.map((run) =>
-      run.scenarioId === "f15" ? incidentTwo : run,
-    );
-    const terminating: V04GameState = {
-      ...game,
-      fullOneRuns: game.fullOneRuns.map((run) =>
-        run.scenarioId === "f08" ? incidentOne : run,
-      ),
-      fullTwoRuns: corruptRuns,
-    };
-
-    const settled = gameReducer(terminating, { type: "submit_full_two" });
-    expect(settled.fullSettlement).toMatchObject({
-      recognizedServiceFee: Math.floor(FULL_CONTRACT.serviceFee * 0.4),
-      terminated: true,
-    });
-    expect(settled.stage).toBe("final");
-    expect(gameReducer(settled, { type: "finish" }).ending).toBe("terminated");
-  });
-
-  it("freezes an incident action and books a terminating trial loss exactly", () => {
+  it("freezes an incident action and permits unrelated authority changes", () => {
     const base = blankTrial("session-trial-termination");
     const incident = routeRun("t07", "remote_guide");
     const oneIncident: V04GameState = {
@@ -509,21 +522,55 @@ describe("V0.4 contract game", () => {
       enabledTools: ["evidence_lookup"],
       actionCaps: { verify: 50 },
     });
+  });
 
-    const twoIncidents: V04GameState = {
-      ...base,
-      trialRuns: [incident, { ...incident, scenarioId: "t08" }],
-    };
-    const terminated = gameReducer(twoIncidents, { type: "submit_trial" });
-    expect(terminated.trialSettlement).toMatchObject({
-      recognizedServiceFee: Math.floor(TRIAL_CONTRACT.serviceFee * 0.4),
-      deliveryProfit: -910,
+  it("terminates the full contract through two authored owner actions", () => {
+    let game = teachBroadTrial("session-action-termination");
+    game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
+    game = gameReducer(game, { type: "save_review_experience", caseId: "t03" });
+    game = gameReducer(game, { type: "submit_trial" });
+    expect(game.trialSettlement?.passed).toBe(true);
+    expect(game.company.ownerEnergy).toBe(4);
+    game = gameReducer(game, { type: "expand_with_cash" });
+    expect(game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")?.status).toBe(
+      "owner_pending",
+    );
+    expect(game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f08")?.status).toBe(
+      "owner_pending",
+    );
+
+    game = gameReducer(game, { type: "take_over", caseId: "f04", action: "verify" });
+    game = gameReducer(game, { type: "take_over", caseId: "f08", action: "remote_guide" });
+    expect(game.company.ownerEnergy).toBe(0);
+    expect(game.frozenActions).toEqual(["verify", "remote_guide"]);
+    expect(game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")).toMatchObject({
+      status: "completed",
+      action: "verify",
+      majorIncident: true,
+    });
+    expect(game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f08")).toMatchObject({
+      status: "completed",
+      action: "remote_guide",
+      majorIncident: true,
+    });
+
+    game = gameReducer(game, { type: "submit_full_one" });
+    game = gameReducer(game, { type: "submit_full_two" });
+    const terminationMetrics = metricsForRuns([...game.fullOneRuns, ...game.fullTwoRuns]);
+    expect(terminationMetrics).toEqual({
+      onTimeCount: 8,
+      satisfiedCount: 8,
+      repeatCaseCount: 5,
+      majorIncidentCount: 2,
+      dispositionSpend: 1_895,
+    });
+    expect(game.fullSettlement).toMatchObject({
+      recognizedServiceFee: 1_040,
+      penalties: 1_900,
+      deliveryProfit: -1_560,
       terminated: true,
     });
-    expect(terminated.company.cash).toBe(
-      INITIAL_COMPANY.cash + (terminated.trialSettlement?.deliveryProfit ?? 0),
-    );
-    expect(terminated.ending).toBe("terminated");
+    expect(gameReducer(game, { type: "finish" }).ending).toBe("terminated");
   });
 
   it("charges cash and loan expansion once and repays only available cash", () => {
