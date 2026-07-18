@@ -1,9 +1,12 @@
-import { ArrowRight, ChatCenteredText, ClipboardText } from "@phosphor-icons/react";
+import { ArrowRight, CheckCircle, ClipboardText } from "@phosphor-icons/react";
 import { useReducer, useState, type Dispatch } from "react";
 import { TRIAL_CONTRACT } from "./contracts";
 import { AppFrame, Ledger, PrimaryButton } from "./components";
 import { createGame, gameReducer, type GameAction, type V04GameState } from "./game";
+import { ReviewWorkspace } from "./ReviewWorkspace";
 import { TRIAL_CASES } from "./scenarios";
+import { TeachingWorkspace } from "./TeachingWorkspace";
+import type { AftersalesCaseDefinition } from "./types";
 import "./styles.css";
 
 function money(value: number): string {
@@ -91,34 +94,38 @@ function Welcome({ onStart }: { readonly onStart: () => void }) {
   );
 }
 
-function TeachingHandoff() {
-  const firstCase = TRIAL_CASES[0];
+function teachingCase(game: V04GameState) {
+  const caseId = game.notebook.usedTeachingWindows.includes("guided-t01") ? "t05" : "t01";
+  const scenario = TRIAL_CASES.find(({ id }) => id === caseId);
+  if (!scenario) throw new Error(`缺少引导案例 ${caseId}`);
+  return scenario as AftersalesCaseDefinition & { readonly id: "t01" | "t05" };
+}
+
+function TrialSettlementHandoff({ game }: { readonly game: V04GameState }) {
+  const settlement = game.trialSettlement;
+  if (!settlement) throw new Error("试运营验收结果缺失");
   return (
-    <section className="v04-teaching-handoff" aria-labelledby="v04-case-title">
-      <header>
+    <section className="v04-settlement-handoff" aria-labelledby="v04-settlement-title">
+      <header className="v04-workspace-header">
         <div>
           <p className="v04-kicker">
-            <ChatCenteredText size={18} weight="duotone" aria-hidden="true" />
-            试运营 1/8
+            <CheckCircle size={18} weight="fill" aria-hidden="true" />
+            松岚售后运营 · 试运营验收
           </p>
-          <h1 id="v04-case-title">{firstCase.customer} · {firstCase.title}</h1>
+          <h1 id="v04-settlement-title">试运营验收已生成</h1>
+          <p>8 笔售后已经形成正式验收记录，扩张决策将在下一步开放。</p>
         </div>
-        <span className="v04-case-status">等待你的判断</span>
+        <span className="v04-case-status">验收通过</span>
       </header>
-      <div className="v04-case-handoff">
-        <section aria-labelledby="v04-customer-message">
-          <h2 id="v04-customer-message">客户现在遇到的问题</h2>
-          <blockquote>{firstCase.transcript[0].text}</blockquote>
-        </section>
-        <section aria-labelledby="v04-known-evidence">
-          <h2 id="v04-known-evidence">欧拉已经核对到</h2>
-          <ul>
-            {firstCase.transcript.slice(1).map((line) => (
-              <li key={`${line.speaker}-${line.text}`}>{line.text}</li>
-            ))}
-          </ul>
-        </section>
-      </div>
+      <Ledger
+        caption="试运营验收摘要"
+        rows={[
+          { label: "确认服务费", value: money(settlement.recognizedServiceFee), tone: "healthy" },
+          { label: "质量与效率奖励", value: money(settlement.qualityBonus + settlement.efficiencyBonus), tone: "healthy" },
+          { label: "履约罚款", value: money(settlement.penalties), tone: settlement.penalties > 0 ? "risk" : "default" },
+          { label: "本期交付利润", value: money(settlement.deliveryProfit), tone: settlement.deliveryProfit >= 0 ? "healthy" : "risk" },
+        ]}
+      />
     </section>
   );
 }
@@ -127,8 +134,41 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
   switch (game.stage) {
     case "welcome":
       return <Welcome onStart={() => dispatch({ type: "start" })} />;
-    case "teaching":
-      return <TeachingHandoff />;
+    case "teaching": {
+      const scenario = teachingCase(game);
+      return (
+        <TeachingWorkspace
+          key={scenario.id}
+          scenario={scenario}
+          onConfirm={(scope) => dispatch({ type: "save_experience", caseId: scenario.id, scope })}
+          onSkip={() => dispatch({ type: "skip_guided_teaching", caseId: scenario.id })}
+        />
+      );
+    }
+    case "trial_review":
+    case "remediation":
+      return (
+        <ReviewWorkspace
+          title={game.stage === "remediation" ? "试运营需要整改" : "试运营复盘"}
+          description={game.stage === "remediation"
+            ? "验收暂未通过。补齐关键判断或亲自处理老板待办，再重新提交。"
+            : "欧拉已经批量处理 8 笔售后。阅读不消耗精力，深查、教学和接管会消耗老板精力。"}
+          runs={game.trialRuns}
+          scenarios={TRIAL_CASES}
+          notebook={game.notebook}
+          openedCaseId={game.openedCaseId}
+          auditedCaseIds={game.auditedCaseIds}
+          ownerEnergy={game.company.ownerEnergy}
+          primaryLabel={game.stage === "remediation" ? "完成整改并重新验收" : "提交试运营验收"}
+          onOpen={(caseId) => dispatch({ type: "open_case", caseId })}
+          onAudit={(caseId) => dispatch({ type: "deep_audit", caseId })}
+          onTakeOver={(caseId, action) => dispatch({ type: "take_over", caseId, action })}
+          onSaveExperience={(caseId) => dispatch({ type: "save_review_experience", caseId })}
+          onPrimary={() => dispatch({ type: game.stage === "remediation" ? "finish_remediation" : "submit_trial" })}
+        />
+      );
+    case "trial_settlement":
+      return <TrialSettlementHandoff game={game} />;
     default:
       throw new Error(`V0.4 暂不支持阶段 ${game.stage}`);
   }

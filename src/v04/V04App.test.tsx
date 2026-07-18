@@ -6,6 +6,38 @@ import { AppFrame } from "./components";
 import { createGame, type V04GameState } from "./game";
 import { V04App } from "./V04App";
 
+function startTrial() {
+  fireEvent.click(screen.getByRole("button", { name: "签下试运营合同" }));
+}
+
+function chooseGuidedExperience(sentence: string) {
+  const veraLine = screen.getAllByRole("button", { name: /选择欧拉这句话/ }).at(-1);
+  if (!veraLine) throw new Error("测试未找到可选择的欧拉原话");
+  fireEvent.click(veraLine);
+  fireEvent.click(screen.getByRole("radio", { name: sentence }));
+}
+
+function saveGuidedExperience(sentence: string) {
+  chooseGuidedExperience(sentence);
+  fireEvent.click(screen.getByRole("button", { name: "写进小本本" }));
+}
+
+function openNotebook() {
+  fireEvent.click(screen.getByRole("button", { name: "欧拉的小本本" }));
+  return screen.getByRole("dialog", { name: "欧拉的小本本" });
+}
+
+function closeNotebook() {
+  fireEvent.click(screen.getByRole("button", { name: "关闭欧拉的小本本" }));
+}
+
+function reachBroadTrialReview() {
+  startTrial();
+  saveGuidedExperience("客户说交付内容不完整时，我会先补上缺的东西；单笔超过 300 元再来问你。");
+  saveGuidedExperience("客户说商品不能正常使用时，我会优先安排最快恢复方案；500 元以内我自己处理。");
+  expect(screen.getByRole("heading", { name: "试运营复盘" })).toBeTruthy();
+}
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -24,7 +56,7 @@ describe("V04App contract shell", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "签下试运营合同" }));
 
-    expect(screen.getByText("试运营 1/8")).toBeTruthy();
+    expect(screen.getByText("引导复盘 · 1/2")).toBeTruthy();
   });
 
   it("keeps the operating resources and contract progress visible", () => {
@@ -121,6 +153,192 @@ describe("V04App contract shell", () => {
       screen.getByText("完成本期交付后确认，是零员工公司的经营收入。"),
     ).toBeTruthy();
     expect(screen.queryByText(/评分|score/i)).toBeNull();
+  });
+});
+
+describe("V04App guided teaching", () => {
+  it("teaches T01 from a selected Vera line and only writes the confirmed sentence", () => {
+    render(<V04App />);
+    startTrial();
+
+    expect(screen.getByRole("heading", { name: "林妍 · 确认缺滤篮" })).toBeTruthy();
+    expect(screen.getByText("咖啡机到了，但箱子里没有滤篮，今晚还想试着做第一杯。")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "写进小本本" }).hasAttribute("disabled")).toBe(true);
+
+    chooseGuidedExperience("确认缺少能单独补发的小件时，我会先补件；超过 100 元或已有多次售后记录就先问你。");
+
+    expect(screen.getByText("欧拉会这样处理")).toBeTruthy();
+    expect(screen.getByText("确认缺少可单独补发的小件时，我会补发。")).toBeTruthy();
+    expect(screen.getByText("欧拉会先来问你")).toBeTruthy();
+    expect(screen.getByText("整机无法使用或多次售后时，我会先问你。")).toBeTruthy();
+    expect(
+      screen.getAllByText("确认缺少能单独补发的小件时，我会先补件；超过 100 元或已有多次售后记录就先问你。"),
+    ).toHaveLength(2);
+
+    const beforeConfirm = openNotebook();
+    expect(within(beforeConfirm).getByText("这里还没有经验")).toBeTruthy();
+    closeNotebook();
+
+    fireEvent.click(screen.getByRole("button", { name: "写进小本本" }));
+    expect(screen.getByRole("heading", { name: "罗静 · 智能门锁安装参数错误" })).toBeTruthy();
+    const book = openNotebook();
+    expect(
+      within(book).getByText("确认缺少能单独补发的小件时，我会先补件；超过 100 元或已有多次售后记录就先问你。"),
+    ).toBeTruthy();
+    expect(within(book).getByText("来自 林妍 · 确认缺滤篮")).toBeTruthy();
+  });
+
+  it("resets selection for T05 and previews its authored boundaries independently", () => {
+    render(<V04App />);
+    startTrial();
+    fireEvent.click(screen.getByRole("button", { name: "这次不记" }));
+
+    expect(screen.getByRole("heading", { name: "罗静 · 智能门锁安装参数错误" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "写进小本本" }).hasAttribute("disabled")).toBe(true);
+    chooseGuidedExperience("商品安装或连接失败时，我会先核对型号、环境和报错，能远程恢复就指导；上门超过 200 元先问你。");
+
+    expect(screen.getByText("安装或连接失败时，我会先核对环境和报错。")).toBeTruthy();
+    expect(screen.getByText("涉及拆机、安全或多次售后时，我会先问你。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "写进小本本" }));
+
+    const book = openNotebook();
+    expect(
+      within(book).getByText("商品安装或连接失败时，我会先核对型号、环境和报错，能远程恢复就指导；上门超过 200 元先问你。"),
+    ).toBeTruthy();
+    expect(within(book).queryByText(/林妍/)).toBeNull();
+  });
+
+  it("never exposes implementation vocabulary in teaching or review", () => {
+    render(<V04App />);
+    startTrial();
+    chooseGuidedExperience("客户说交付内容不完整时，我会先补上缺的东西；单笔超过 300 元再来问你。");
+    fireEvent.click(screen.getByRole("button", { name: "写进小本本" }));
+    chooseGuidedExperience("客户说商品不能正常使用时，我会优先安排最快恢复方案；500 元以内我自己处理。");
+    fireEvent.click(screen.getByRole("button", { name: "写进小本本" }));
+
+    expect(document.body.textContent).not.toMatch(
+      /problemKinds|requiredEvidence|requiredFlags|actionLadder|autonomousSpendCap|escalationFlags|\bexact\b|\bbounded\b|\bbroad\b/,
+    );
+  });
+});
+
+describe("V04App trial review", () => {
+  it("filters the eight delegated outcomes with visible counts and named results", () => {
+    render(<V04App />);
+    reachBroadTrialReview();
+
+    const filters = screen.getByRole("tablist", { name: "售后单筛选" });
+    expect(within(filters).getByRole("tab", { name: "全部 8" })).toBeTruthy();
+    expect(within(filters).getByRole("tab", { name: "待老板处理 3" })).toBeTruthy();
+    expect(within(filters).getByRole("tab", { name: "客户不满意 4" })).toBeTruthy();
+    expect(within(filters).getByRole("tab", { name: "有预算支出 4" })).toBeTruthy();
+    expect(within(filters).getByRole("tab", { name: "二次售后 1" })).toBeTruthy();
+    expect(within(filters).getByRole("tab", { name: "品牌风险 0" })).toBeTruthy();
+
+    fireEvent.click(within(filters).getByRole("tab", { name: "待老板处理 3" }));
+    expect(screen.getAllByRole("button", { name: /查看 .* 售后记录/ })).toHaveLength(3);
+    expect(screen.getByRole("button", { name: /查看 许芸 · 冰箱轻微凹痕但功能正常/ })).toBeTruthy();
+
+    fireEvent.click(within(filters).getByRole("tab", { name: "二次售后 1" }));
+    expect(screen.getAllByRole("button", { name: /查看 .* 售后记录/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /查看 孙乐彤 · 两笔订单序列号不一致/ })).toBeTruthy();
+
+    fireEvent.click(within(filters).getByRole("tab", { name: "品牌风险 0" }));
+    expect(screen.getByText("当前筛选下没有售后单")).toBeTruthy();
+  });
+
+  it("opens a completed wrong order as a seven-step causal trace without takeover", () => {
+    render(<V04App />);
+    reachBroadTrialReview();
+    fireEvent.click(screen.getByRole("button", { name: /查看 孙乐彤 · 两笔订单序列号不一致/ }));
+
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(headings).toEqual([
+      "她看见什么",
+      "想起哪页经验",
+      "为什么这样处理",
+      "使用什么权限",
+      "花费多少预算",
+      "后来发生什么",
+      "对合同和利润造成什么影响",
+    ]);
+    expect(screen.getByText("两笔订单相隔半年，照片里的序列号末四位和新订单对不上，我先查设备绑定记录。")).toBeTruthy();
+    const recalled = screen.getByRole("heading", { name: "想起哪页经验" }).parentElement;
+    const permission = screen.getByRole("heading", { name: "使用什么权限" }).parentElement;
+    expect(recalled && within(recalled).getByText(/客户说交付内容不完整时/)).toBeTruthy();
+    expect(permission && within(permission).getByText(/补发配件/)).toBeTruthy();
+    expect(screen.getByText("使用甲方处置预算 ¥90")).toBeTruthy();
+    expect(screen.getByText(/按旧订单补出的遥控器无法配对新机/)).toBeTruthy();
+    expect(screen.getByText(/未按时结案.*客户不满意.*产生二次售后/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /亲自接管/ })).toBeNull();
+  });
+
+  it("charges deep audit once, teaches a pending review, and preserves T08 history", () => {
+    render(<V04App />);
+    reachBroadTrialReview();
+    fireEvent.click(screen.getByRole("button", { name: /查看 许芸 · 冰箱轻微凹痕但功能正常/ }));
+
+    expect(within(screen.getByRole("banner")).getByText("6")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "深入核对完整记录 · 1 精力" }));
+    expect(within(screen.getByRole("banner")).getByText("5")).toBeTruthy();
+    expect(screen.getByText("完整记录已展开")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "深入核对完整记录 · 1 精力" })).toBeNull();
+
+    expect(screen.getByText(/客户需要保价、退货或例外处理时/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "写进小本本 · 1 精力" }));
+    expect(within(screen.getByRole("banner")).getByText("4")).toBeTruthy();
+    const book = openNotebook();
+    expect(within(book).getByText(/客户需要保价、退货或例外处理时/)).toBeTruthy();
+    closeNotebook();
+
+    fireEvent.click(screen.getByRole("button", { name: "返回售后单列表" }));
+    fireEvent.click(screen.getByRole("button", { name: /查看 陈嘉禾 · 家人已签收的物流争议/ }));
+    fireEvent.click(screen.getByRole("button", { name: "写进小本本 · 1 精力" }));
+    fireEvent.click(screen.getByRole("button", { name: "返回售后单列表" }));
+    fireEvent.click(screen.getByRole("button", { name: /查看 许芸 · 冰箱轻微凹痕但功能正常/ }));
+    const later = screen.getByRole("heading", { name: "后来发生什么" }).parentElement;
+    expect(later && within(later).getByText("确认制冷与门封正常后补偿 80 元，许芸当天保留现机并结束售后。")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "返回售后单列表" }));
+    fireEvent.click(screen.getByRole("button", { name: /查看 孙乐彤 · 两笔订单序列号不一致/ }));
+    expect(screen.getByText(/按旧订单补出的遥控器无法配对新机/)).toBeTruthy();
+  });
+
+  it("offers exact-cost authored takeover commands only while an order is pending", () => {
+    render(<V04App />);
+    reachBroadTrialReview();
+    fireEvent.click(screen.getByRole("button", { name: /查看 许芸 · 冰箱轻微凹痕但功能正常/ }));
+
+    const takeover = screen.getByRole("button", { name: /亲自按现状补偿 80 元.*消耗 2 点精力/ });
+    fireEvent.click(takeover);
+    const later = screen.getByRole("heading", { name: "后来发生什么" }).parentElement;
+    expect(later && within(later).getByText("确认制冷与门封正常后补偿 80 元，许芸当天保留现机并结束售后。")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /亲自接管/ })).toBeNull();
+    expect(within(screen.getByRole("banner")).getByText("4")).toBeTruthy();
+  });
+
+  it("submits both passing and remediated trial paths without a stage crash", () => {
+    const passing = render(<V04App />);
+    reachBroadTrialReview();
+    for (const customer of ["蒋婕", "陈嘉禾", "许芸"]) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`查看 ${customer}`) }));
+      fireEvent.click(screen.getByRole("button", { name: "写进小本本 · 1 精力" }));
+      fireEvent.click(screen.getByRole("button", { name: "返回售后单列表" }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "提交试运营验收" }));
+    expect(screen.getByRole("heading", { name: "试运营验收已生成" })).toBeTruthy();
+    passing.unmount();
+
+    render(<V04App />);
+    startTrial();
+    fireEvent.click(screen.getByRole("button", { name: "这次不记" }));
+    fireEvent.click(screen.getByRole("button", { name: "这次不记" }));
+    fireEvent.click(screen.getByRole("button", { name: /查看 许芸/ }));
+    fireEvent.click(screen.getByRole("button", { name: "返回售后单列表" }));
+    fireEvent.click(screen.getByRole("button", { name: "提交试运营验收" }));
+    expect(screen.getByRole("heading", { name: "试运营需要整改" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "完成整改并重新验收" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /查看 许芸/ })).toBeTruthy();
   });
 });
 
