@@ -1,7 +1,8 @@
-import { canExecute } from "./notebook";
+import { canExecute, REQUIRED_TOOL_BY_ACTION } from "./notebook";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
+  AuthorizationUse,
   AuthorityState,
   CaseRoute,
   CaseRun,
@@ -10,6 +11,14 @@ import type {
   NotebookVersion,
   SimulationInput,
 } from "./types";
+
+const EMPTY_AUTHORIZATION_USES: readonly AuthorizationUse[] = Object.freeze([]);
+
+function freezeAuthorizationUses(
+  uses: readonly AuthorizationUse[],
+): readonly AuthorizationUse[] {
+  return Object.freeze(uses.map((use) => Object.freeze({ ...use })));
+}
 
 const SCOPE_RANK = { exact: 3, bounded: 2, broad: 1 } as const;
 
@@ -79,6 +88,7 @@ function pendingRun(scenario: AftersalesCaseDefinition, rationale: string): Case
     recalledPageId: null,
     rationale,
     summary: "等待老板处理，尚未形成客户结果。",
+    authorizationUses: EMPTY_AUTHORIZATION_USES,
   });
 }
 
@@ -121,6 +131,13 @@ export function simulateCase(input: SimulationInput): CaseRun {
     recalledPageId: page.id,
     rationale: `欧拉引用“${page.sentence}”并在权限内执行。`,
     summary: route.summary,
+    authorizationUses: freezeAuthorizationUses(route.steps.map((step) => ({
+      action: step.action,
+      cost: step.cost,
+      tool: REQUIRED_TOOL_BY_ACTION[step.action] ?? null,
+      authorityCap: input.authority.actionCaps[step.action] ?? null,
+      mode: "autonomous" as const,
+    }))),
   });
 }
 

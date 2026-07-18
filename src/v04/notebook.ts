@@ -6,7 +6,7 @@ import type {
   NotebookVersion,
 } from "./types";
 
-const REQUIRED_TOOL_BY_ACTION: Partial<Record<AftersalesAction, string>> = {
+export const REQUIRED_TOOL_BY_ACTION: Readonly<Partial<Record<AftersalesAction, string>>> = {
   verify: "evidence_lookup",
   remote_guide: "remote_guidance",
   reship_part: "part_dispatch",

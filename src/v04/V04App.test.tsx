@@ -463,6 +463,10 @@ describe("V04App trial review", () => {
     expect(screen.getByText(/按旧订单补出的遥控器无法配对新机/)).toBeTruthy();
     expect(screen.getByText(/未按时结案.*客户不满意.*产生二次售后/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /亲自接管/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "深入核对完整记录 · 1 精力" }));
+    expect(screen.getByText(/调用来自 林妍 · 确认缺滤篮 的经验/)).toBeTruthy();
+    expect(screen.getByLabelText("完整处置轨迹").textContent).not.toMatch(/\bt01\b/);
   });
 
   it("charges deep audit once, teaches a pending review, and preserves T08 history", () => {
@@ -635,10 +639,19 @@ describe("V04App settlement and expansion", () => {
       "甲方预算花在哪里？",
       "公司实际赚了多少钱？",
       "多少工作最终仍回到老板手里？",
-      "哪些经验和权限改变了结果？",
+      "哪条经验和哪项权限造成了关键结果？",
     ]) expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
-    expect(screen.getByText(/洗衣机到货前已有撞击证据.*等待老板/)).toBeTruthy();
-    expect(screen.getAllByText(/何颂.*预算紧张时中控故障.*安排换新.*¥650/)).toHaveLength(2);
+    const f04Entry = screen.getByRole("heading", {
+      name: "邵宁 · 洗衣机到货前已有撞击证据",
+    }).closest("article");
+    const f16Entry = screen.getByRole("heading", {
+      name: "何颂 · 预算紧张时中控故障",
+    }).closest("article");
+    expect(f04Entry?.textContent).toMatch(/等待老板/);
+    expect(f04Entry?.textContent).toMatch(/甲方支出 0 元.*按时结案和满意客户.*各少计 1 笔/);
+    expect(f16Entry?.textContent).toMatch(/商品无法使用、需要维修或客户有明确时限时/);
+    expect(f16Entry?.textContent).toMatch(/换新通道.*安排换新 ¥650.*执行时自主额度 ¥1,200/);
+    expect(f16Entry?.textContent).toMatch(/比维修方案 ¥280 多使用 ¥370/);
     const profitLedger = screen.getByRole("table", { name: "全局经营利润" });
     expect(within(profitLedger).getByRole("row", { name: "全局经营利润 ¥2,950" })).toBeTruthy();
     expect(screen.getByText(/公司最终现金.*¥3,750/)).toBeTruthy();
@@ -671,6 +684,41 @@ describe("V04App settlement and expansion", () => {
     expect(screen.getByText(/公司最终现金.*¥3,600/)).toBeTruthy();
   });
 
+  it("reports the authority used at execution after later authority changes", () => {
+    let game = gameReducer(passedTrialState("historical-authority-ui"), {
+      type: "expand_with_cash",
+    });
+    game = gameReducer(game, { type: "submit_full_one" });
+    const completedF16 = game.fullTwoRuns.find(({ scenarioId }) => scenarioId === "f16");
+    expect(completedF16?.authorizationUses).toContainEqual({
+      action: "replace",
+      cost: 650,
+      tool: "replacement_channel",
+      authorityCap: 1_200,
+      mode: "autonomous",
+    });
+
+    game = gameReducer(game, {
+      type: "change_authority",
+      authority: {
+        enabledTools: [...game.authority.enabledTools],
+        actionCaps: { ...game.authority.actionCaps, replace: 700 },
+      },
+    });
+    expect(game.fullTwoRuns.find(({ scenarioId }) => scenarioId === "f16"))
+      .toBe(completedF16);
+
+    game = gameReducer(game, { type: "submit_full_two" });
+    game = gameReducer(game, { type: "finish" });
+    render(<SettlementWorkspace game={game} dispatch={() => undefined} />);
+
+    const f16Entry = screen.getByRole("heading", {
+      name: "何颂 · 预算紧张时中控故障",
+    }).closest("article");
+    expect(f16Entry?.textContent).toMatch(/换新通道.*执行时自主额度 ¥1,200/);
+    expect(f16Entry?.textContent).not.toContain("执行时自主额度 ¥700");
+  });
+
   it("ends naturally when the owner stays small", () => {
     const small = gameReducer(passedTrialState("small-ui"), { type: "stay_small" });
     render(<SettlementWorkspace game={small} dispatch={() => undefined} />);
@@ -695,8 +743,10 @@ describe("V04App settlement and expansion", () => {
     for (const caseId of ["f04", "f08"]) {
       const scenario = FULL_ONE_CASES.find(({ id }) => id === caseId);
       expect(scenario).toBeTruthy();
-      expect(screen.getByText(new RegExp(`${scenario?.customer}.*${scenario?.title}.*品牌重大事故`)))
-        .toBeTruthy();
+      const incidentEntry = screen.getByRole("heading", {
+        name: `${scenario?.customer} · ${scenario?.title}`,
+      }).closest("article");
+      expect(incidentEntry?.textContent).toMatch(/品牌重大事故.*¥500.*服务费从 ¥2,600 降为 ¥1,040/);
     }
   });
 
@@ -708,6 +758,9 @@ describe("V04App settlement and expansion", () => {
 
     expect(screen.getByText(/订单和物流已经有到货前破损证据时/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "写进小本本 · 1 精力" }));
+    fireEvent.click(screen.getByRole("button", { name: "深入核对完整记录 · 1 精力" }));
+    expect(screen.getByText(/调用来自 邵宁 · 洗衣机到货前已有撞击证据 的经验/)).toBeTruthy();
+    expect(screen.getByLabelText("完整处置轨迹").textContent).not.toMatch(/\bf04\b/);
     const book = openNotebook();
     expect(within(book).getByText(/订单和物流已经有到货前破损证据时/)).toBeTruthy();
     expect(within(book).getByText(/来自 邵宁 · 洗衣机到货前已有撞击证据/)).toBeTruthy();

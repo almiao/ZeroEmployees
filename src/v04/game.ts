@@ -533,6 +533,13 @@ function manualRun(scenario: AftersalesCaseDefinition, route: CaseRoute): CaseRu
     recalledPageId: null,
     rationale: `老板依据这笔售后的完整记录，亲自执行“${route.summary}”`,
     summary: route.summary,
+    authorizationUses: route.steps.map((step) => ({
+      action: step.action,
+      cost: step.cost,
+      tool: null,
+      authorityCap: null,
+      mode: "owner" as const,
+    })),
   });
 }
 

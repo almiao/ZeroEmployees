@@ -13,7 +13,7 @@ import {
   type RefObject,
   type ReactNode,
 } from "react";
-import { V04_CASES } from "./scenarios";
+import { naturalCaseSource } from "./scenarios";
 import type { V04GameState } from "./game";
 import type { NotebookVersion } from "./types";
 
@@ -170,12 +170,7 @@ function Progress({ game }: { readonly game: V04GameState }) {
 }
 
 function notebookSource(sourceCaseIds: readonly string[]): string {
-  return sourceCaseIds
-    .map((caseId) => {
-      const scenario = V04_CASES.find(({ id }) => id === caseId);
-      return scenario ? `${scenario.customer} · ${scenario.title}` : caseId;
-    })
-    .join("；");
+  return sourceCaseIds.map(naturalCaseSource).join("；");
 }
 
 export function NotebookDrawer({

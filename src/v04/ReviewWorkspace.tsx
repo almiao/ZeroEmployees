@@ -10,6 +10,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { REVIEW_EXPERIENCE_OPTIONS, type TakeoverAvailability } from "./game";
 import { PrimaryButton, SecondaryButton } from "./components";
+import { naturalCaseSource } from "./scenarios";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
@@ -92,8 +93,14 @@ function contractImpact(run: CaseRun): string {
 
 function permissionText(run: CaseRun): string {
   if (run.status === "owner_pending") return "欧拉没有足够权限执行，已把这笔售后放进老板待办。";
-  if (run.rationale.startsWith("老板依据")) return "老板亲自接管并通过甲方审批通道完成处置。";
-  return `欧拉在当前工具与额度内执行了“${ACTION_LABELS[run.action]}”。`;
+  if (run.authorizationUses.some(({ mode }) => mode === "owner")) {
+    return "老板亲自接管，未使用欧拉自主额度。";
+  }
+  return run.authorizationUses.map((use) => {
+    const tool = use.tool ? TOOL_LABELS[use.tool] ?? "已核定业务工具" : "无需外部工具";
+    const cap = use.authorityCap === null ? "未使用自主额度" : `执行时自主额度 ${currency(use.authorityCap)}`;
+    return `${tool}执行“${ACTION_LABELS[use.action]}” ${currency(use.cost)}，${cap}`;
+  }).join("；");
 }
 
 function takeoverCommand(scenario: AftersalesCaseDefinition, route: CaseRoute): string {
@@ -418,7 +425,7 @@ function CaseTrace({
               <h3>完整处置轨迹</h3>
               <ol>
                 <li>读取客户陈述与已有记录</li>
-                <li>{recalledPage ? `调用来自 ${recalledPage.sourceCaseIds.join("、")} 的经验` : "未找到可调用经验"}</li>
+                <li>{recalledPage ? `调用来自 ${recalledPage.sourceCaseIds.map(naturalCaseSource).join("；")} 的经验` : "未找到可调用经验"}</li>
                 <li>{permissionText(run)}</li>
                 <li>{run.summary}</li>
               </ol>

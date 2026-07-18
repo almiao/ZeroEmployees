@@ -115,6 +115,14 @@ export interface AuthorityState {
   readonly actionCaps: Readonly<Partial<Record<AftersalesAction, number>>>;
 }
 
+export interface AuthorizationUse {
+  readonly action: AftersalesAction;
+  readonly cost: number;
+  readonly tool: string | null;
+  readonly authorityCap: number | null;
+  readonly mode: "autonomous" | "owner";
+}
+
 export interface CaseRouteStep {
   readonly action: AftersalesAction;
   readonly cost: number;
@@ -163,6 +171,7 @@ export interface CaseRun {
   readonly recalledPageId: string | null;
   readonly rationale: string;
   readonly summary: string;
+  readonly authorizationUses: readonly AuthorizationUse[];
 }
 
 export interface SimulationInput {

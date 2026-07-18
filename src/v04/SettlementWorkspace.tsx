@@ -46,6 +46,19 @@ const ACTION_LABELS: Readonly<Record<AftersalesAction, string>> = {
   escalate: "交由老板确认",
 };
 
+const TOOL_LABELS: Readonly<Record<string, string>> = {
+  evidence_lookup: "订单与证据查询",
+  remote_guidance: "远程指导台",
+  part_dispatch: "补件发货通道",
+  logistics_recall: "物流召回通道",
+  onsite_network: "上门服务网络",
+  repair_network: "维修服务网络",
+  loaner_network: "备用设备网络",
+  replacement_channel: "换新通道",
+  return_channel: "退货通道",
+  compensation_channel: "保价补偿通道",
+};
+
 const ENDING_LABELS: Readonly<Record<GameEnding, string>> = {
   terminated: "合同终止",
   overextended: "透支扩张",
@@ -206,6 +219,89 @@ function runLine(run: CaseRun): string | null {
   return `${scenario.customer} · ${scenario.title}：${ACTION_LABELS[run.action]}，甲方支出 ${money(run.dispositionSpend)}`;
 }
 
+function experienceUsed(game: V04GameState, run: CaseRun): string {
+  if (run.authorizationUses.some(({ mode }) => mode === "owner")) {
+    return "这笔由老板亲自接管，没有调用欧拉的小本本。";
+  }
+  if (!run.recalledPageId) return "欧拉当时没有找到可引用的经验。";
+  return game.notebook.pagesById[run.recalledPageId]?.sentence ?? "当时引用的经验已经归档。";
+}
+
+function authorizationUsed(run: CaseRun): string {
+  if (run.status === "owner_pending") return "没有执行工具，也没有使用欧拉自主额度。";
+  if (run.authorizationUses.some(({ mode }) => mode === "owner")) {
+    return "老板亲自接管，未使用欧拉自主额度。";
+  }
+  return run.authorizationUses.map((use) => {
+    const tool = use.tool ? TOOL_LABELS[use.tool] ?? "已核定业务工具" : "无需外部工具";
+    const cap = use.authorityCap === null ? "未使用自主额度" : `执行时自主额度 ${money(use.authorityCap)}`;
+    return `${tool} · ${ACTION_LABELS[use.action]} ${money(use.cost)}（${cap}）`;
+  }).join("；");
+}
+
+function contractForScenario(scenario: AftersalesCaseDefinition): ContractDefinition {
+  return scenario.phase === "trial" ? TRIAL_CONTRACT : FULL_CONTRACT;
+}
+
+function settlementForScenario(
+  game: V04GameState,
+  scenario: AftersalesCaseDefinition,
+): ContractSettlement | null {
+  return scenario.phase === "trial" ? game.trialSettlement : game.fullSettlement;
+}
+
+function financialImpact(
+  game: V04GameState,
+  run: CaseRun,
+  scenario: AftersalesCaseDefinition,
+): string {
+  if (run.status === "owner_pending") {
+    return "甲方支出 0 元，这笔没有计入按时结案和满意客户，合同验收各少计 1 笔。";
+  }
+
+  const contract = contractForScenario(scenario);
+  const settlement = settlementForScenario(game, scenario);
+  const efficientRoute = scenario.routes.find(({ action }) => action === scenario.efficientAction);
+  const selectedRoute = scenario.routes.find(({ action }) => action === run.action);
+  const parts: string[] = [];
+  if (efficientRoute && selectedRoute && efficientRoute.action !== selectedRoute.action) {
+    const difference = selectedRoute.cost - efficientRoute.cost;
+    if (difference > 0) {
+      parts.push(`比${ACTION_LABELS[efficientRoute.action].replace(/^安排/, "")}方案 ${money(efficientRoute.cost)} 多使用 ${money(difference)}`);
+    }
+  }
+  if (run.majorIncident) {
+    parts.push(`这次品牌重大事故计入 ${money(contract.incidentPenalty)} 事故罚款`);
+    if (settlement?.terminated) {
+      parts.push(`合同终止使服务费从 ${money(contract.serviceFee)} 降为 ${money(settlement.recognizedServiceFee)}`);
+    }
+  }
+  if (run.repeatCase) parts.push("产生 1 笔二次售后并进入合同验收");
+  if (!run.onTime) parts.push("未计入按时结案");
+  if (!run.satisfied) parts.push("未计入满意客户");
+  if (scenario.phase !== "trial") {
+    const spend = metricsForRuns([...game.fullOneRuns, ...game.fullTwoRuns]).dispositionSpend;
+    parts.push(spend <= contract.efficiencyLine
+      ? `全量处置支出 ${money(spend)} 仍在效率线 ${money(contract.efficiencyLine)} 内`
+      : `全量处置支出 ${money(spend)} 已超过效率线 ${money(contract.efficiencyLine)}`);
+  }
+  return parts.length ? `${parts.join("；")}。` : "这笔按时解决且客户满意，没有形成额外合同扣减。";
+}
+
+function causalRuns(game: V04GameState): readonly CaseRun[] {
+  const allRuns = [...game.trialRuns, ...game.fullOneRuns, ...game.fullTwoRuns];
+  return allRuns.filter((run) => {
+    const scenario = scenarioForRun(run);
+    if (!scenario) return false;
+    const keyEvidencePending = run.status === "owner_pending" &&
+      scenario.flags.includes("existing_evidence") &&
+      scenario.flags.includes("pre_delivery_damage");
+    const inefficient = run.status === "completed" && run.action !== scenario.efficientAction;
+    const manual = run.authorizationUses.some(({ mode }) => mode === "owner");
+    return keyEvidencePending || inefficient || run.repeatCase || run.majorIncident || manual;
+  });
+}
+
 function FinalReport({ game }: { readonly game: V04GameState }) {
   if (!game.ending) throw new Error("经营结论尚未生成");
   const allRuns = [...game.trialRuns, ...game.fullOneRuns, ...game.fullTwoRuns];
@@ -219,9 +315,7 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
   const finance = financialSummary(game);
   const trialMetrics = metricsForRuns(game.trialRuns);
   const fullMetrics = metricsForRuns([...game.fullOneRuns, ...game.fullTwoRuns]);
-  const f04 = game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04");
-  const f16 = game.fullTwoRuns.find(({ scenarioId }) => scenarioId === "f16");
-  const f04Scenario = f04 ? scenarioForRun(f04) : undefined;
+  const keyCausalRuns = causalRuns(game);
 
   return (
     <section className="v04-final-report" aria-labelledby="v04-final-title">
@@ -259,16 +353,20 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
         <p>老板亲自完成 {manual.length} 笔；仍有 {pending.length} 笔等待判断。待处理订单没有被默认为已解决。</p>
       </section>
       <section>
-        <h2>哪些经验和权限改变了结果？</h2>
-        {game.notebook.activePageIds.length ? (
-          <ul className="v04-report-lines">{game.notebook.activePageIds.map((id) => {
-            const page = game.notebook.pagesById[id];
-            return page ? <li key={id}>{page.sentence}</li> : null;
-          })}</ul>
-        ) : <p>本局没有形成可复用经验，不能把未完成交付描述成成长。</p>}
-        {f04 && f04Scenario ? <p>{f04Scenario.customer} · {f04Scenario.title}：{f04.status === "owner_pending" ? "仍在等待老板判断，重复举证问题尚未解决。" : `${ACTION_LABELS[f04.action]}，${f04.majorIncident ? "并触发品牌事故。" : "完成处置。"}`}</p> : null}
-        {f16 ? <p>{runLine(f16)}</p> : null}
-        {incidents.map((run) => <p key={`incident-${run.scenarioId}`}>{runLine(run)}，这次错误处置触发了品牌重大事故。</p>)}
+        <h2>哪条经验和哪项权限造成了关键结果？</h2>
+        {keyCausalRuns.length ? <div className="v04-causal-entries">{keyCausalRuns.map((run) => {
+          const scenario = scenarioForRun(run);
+          if (!scenario) return null;
+          return (
+            <article key={run.scenarioId}>
+              <h3>{scenario.customer} · {scenario.title}</h3>
+              <p><strong>当时采用的经验</strong>{experienceUsed(game, run)}</p>
+              <p><strong>执行时的工具与权限</strong>{authorizationUsed(run)}</p>
+              <p><strong>客户结果</strong>{run.summary}</p>
+              <p><strong>合同与资金影响</strong>{financialImpact(game, run, scenario)}</p>
+            </article>
+          );
+        })}</div> : <p>本局没有形成可复用经验，也没有完成足够交付，不能描述成成长。</p>}
       </section>
     </section>
   );

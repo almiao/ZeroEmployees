@@ -1103,3 +1103,8 @@ export const V04_CASES: readonly AftersalesCaseDefinition[] = deepFreeze([
   ...FULL_ONE_CASES,
   ...FULL_TWO_CASES,
 ]);
+
+export function naturalCaseSource(caseId: string): string {
+  const scenario = V04_CASES.find(({ id }) => id === caseId);
+  return scenario ? `${scenario.customer} · ${scenario.title}` : "来源订单已归档";
+}

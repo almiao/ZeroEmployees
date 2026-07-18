@@ -9,7 +9,7 @@ import {
   takeoverAvailability,
   type V04GameState,
 } from "./game";
-import { INITIAL_TRIAL_AUTHORITY } from "./notebook";
+import { INITIAL_TRIAL_AUTHORITY, REQUIRED_TOOL_BY_ACTION } from "./notebook";
 import { FULL_ONE_CASES, FULL_TWO_CASES, TRIAL_CASES } from "./scenarios";
 import { metricsForRuns } from "./simulation";
 import type { AftersalesAction, CaseRun, ContractSettlement } from "./types";
@@ -47,9 +47,19 @@ function routeRun(
   );
   const route = scenario?.routes.find((candidate) => candidate.action === action);
   if (!scenario || !route) throw new Error(`测试售后路线不存在：${caseId}/${action}`);
+  const status = overrides.status ?? "completed";
+  const authorizationUses = overrides.authorizationUses ?? (status === "owner_pending"
+    ? []
+    : route.steps.map((step) => Object.freeze({
+      action: step.action,
+      cost: step.cost,
+      tool: REQUIRED_TOOL_BY_ACTION[step.action] ?? null,
+      authorityCap: FULL_AUTHORITY.actionCaps[step.action] ?? step.cost,
+      mode: "autonomous" as const,
+    })));
   return Object.freeze({
     scenarioId: scenario.id,
-    status: "completed" as const,
+    status,
     action: route.action,
     dispositionSpend: route.cost,
     onTime: route.onTime,
@@ -58,6 +68,7 @@ function routeRun(
     majorIncident: route.majorIncident,
     restoresUse: route.restoresUse,
     recalledPageId: null,
+    authorizationUses: Object.freeze(authorizationUses),
     rationale: "测试中的具名人工处置。",
     summary: route.summary,
     ...overrides,
@@ -640,6 +651,28 @@ describe("V0.4 contract game", () => {
     );
 
     game = gameReducer(game, { type: "take_over", caseId: "f04", action: "verify" });
+    const manualF04 = game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04");
+    expect(manualF04?.authorizationUses).toEqual([
+      {
+        action: "verify",
+        cost: 30,
+        tool: null,
+        authorityCap: null,
+        mode: "owner",
+      },
+    ]);
+    expect(Object.isFrozen(manualF04?.authorizationUses)).toBe(true);
+    const changedAuthority = gameReducer(game, {
+      type: "change_authority",
+      authority: {
+        enabledTools: [...game.authority.enabledTools],
+        actionCaps: { ...game.authority.actionCaps },
+      },
+    });
+    expect(changedAuthority.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04"))
+      .toBe(manualF04);
+    expect(changedAuthority.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")?.authorizationUses)
+      .toEqual(manualF04?.authorizationUses);
     game = gameReducer(game, { type: "take_over", caseId: "f08", action: "remote_guide" });
     expect(game.company.ownerEnergy).toBe(0);
     expect(game.frozenActions).toEqual(["verify", "remote_guide"]);

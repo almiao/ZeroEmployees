@@ -116,6 +116,8 @@ describe("V0.4 deterministic case simulation", () => {
       rationale: "欧拉没有可引用的经验。",
       summary: "等待老板处理，尚未形成客户结果。",
     });
+    expect(run.authorizationUses).toEqual([]);
+    expect(Object.isFrozen(run.authorizationUses)).toBe(true);
   });
 
   it("lets broad missing-part teaching waste budget on the phantom case", () => {
@@ -192,6 +194,24 @@ describe("V0.4 deterministic case simulation", () => {
       dispositionSpend: 280,
       satisfied: true,
     });
+    expect(complete.authorizationUses).toEqual([
+      {
+        action: "verify",
+        cost: 30,
+        tool: "evidence_lookup",
+        authorityCap: 30,
+        mode: "autonomous",
+      },
+      {
+        action: "repair",
+        cost: 250,
+        tool: "repair_network",
+        authorityCap: 250,
+        mode: "autonomous",
+      },
+    ]);
+    expect(Object.isFrozen(complete.authorizationUses)).toBe(true);
+    expect(Object.isFrozen(complete.authorizationUses[0])).toBe(true);
   });
 
   it("applies the notebook cap to the complete composite order", () => {
