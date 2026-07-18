@@ -658,6 +658,7 @@ describe("V0.3 authored round structure", () => {
   it("gives every delegated case its own decision sentences and customer reactions", () => {
     const delegated = [...ROUND_ONE_CASES, ...ROUND_TWO_CASES, ...ROUND_THREE_CASES];
     const reachableActions = ["dispatch_part", "replace_unit", "hold_and_verify"] as const;
+    expect(delegated).toHaveLength(23);
 
     for (const action of reachableActions) {
       const texts = delegated.map((scenario) => scenario.proposalText[action]);
@@ -668,6 +669,67 @@ describe("V0.3 authored round structure", () => {
       expect(replies.every((reply) => (reply ?? "").trim().length > 0)).toBe(true);
       expect(new Set(replies).size).toBe(replies.length);
     }
+
+    for (const scenario of delegated) {
+      const reachableTexts = reachableActions.flatMap((action) => [
+        scenario.proposalText[action] ?? "",
+        scenario.outcomes[action]?.customerReply ?? "",
+      ]);
+      const revealedOnlyFacts = scenario.facts.filter((fact) =>
+        !scenario.initialKnownFactIds.includes(fact.id)
+      );
+      for (const fact of revealedOnlyFacts) {
+        const revealedPhrase = fact.visibleText.replace(/[。！？]+$/, "");
+        expect(reachableTexts.every((text) => !text.includes(revealedPhrase))).toBe(true);
+      }
+      expect(reachableTexts.every((text) => !text.includes("的问题还是没解决"))).toBe(true);
+      expect(scenario.outcomes.replace_unit?.customerReply).not.toContain("问题部件");
+    }
+
+    const evidenceFocusCases = [
+      ["r1-filter", "滤篮", "开箱录像和今晚的同城库存"],
+      ["r3-brush", "清洁刷", "装箱照片"],
+      ["r3-outer-accessory", "外置接粉盒", "装箱照片和同城配件库存"],
+    ] as const;
+    for (const [id, item, investigativeFocus] of evidenceFocusCases) {
+      const reply = delegated.find((scenario) => scenario.id === id)?.outcomes.replace_unit?.customerReply ?? "";
+      expect(reply).toContain(item);
+      expect(reply).not.toContain(investigativeFocus);
+    }
+
+    const behaviorSignatures = delegated.map((scenario) => {
+      const actions = reachableActions.map((action) => {
+        const authored = scenario.outcomes[action]!;
+        const consequences = authored.consequences;
+        return `${authored.action}:${consequences.cashSpent}/${consequences.factsResolved ? 1 : 0}/${consequences.followupWork}/${consequences.customerGoal}/${authored.revealedFactIds.join(",")}`;
+      }).join("|");
+      return `${scenario.id}:${actions}`;
+    });
+    expect(behaviorSignatures).toEqual([
+      "r1-filter:dispatch_part:24/1/0/met/|replace_unit:204/1/1/met/|hold_and_verify:24/1/1/met/",
+      "r1-scoop:dispatch_part:8/1/0/met/|replace_unit:188/1/1/met/|hold_and_verify:8/1/1/met/",
+      "r1-tray:dispatch_part:68/1/0/met/|replace_unit:248/1/1/met/|hold_and_verify:68/1/1/met/",
+      "r1-phantom:dispatch_part:12/0/2/partial/r1-phantom-2,r1-phantom-3|replace_unit:180/1/1/met/r1-phantom-2,r1-phantom-3|hold_and_verify:0/1/0/met/r1-phantom-2,r1-phantom-3",
+      "r1-vague:dispatch_part:12/0/2/partial/|replace_unit:180/1/1/met/|hold_and_verify:0/1/0/met/",
+      "r1-safety:dispatch_part:320/0/2/partial/|replace_unit:500/1/1/met/|hold_and_verify:320/1/1/met/",
+      "r2-a-only:dispatch_part:16/1/0/met/|replace_unit:196/1/1/met/|hold_and_verify:16/1/1/met/",
+      "r2-b-only:dispatch_part:420/0/2/partial/|replace_unit:420/1/0/met/|hold_and_verify:420/1/1/met/",
+      "r2-shared-overlap:dispatch_part:14/1/0/met/|replace_unit:194/1/1/met/|hold_and_verify:14/1/1/met/",
+      "r2-critical-deadline:dispatch_part:360/0/2/partial/|replace_unit:360/1/0/met/|hold_and_verify:360/1/1/met/",
+      "r2-costly-conflict:dispatch_part:280/0/2/partial/|replace_unit:280/1/0/met/|hold_and_verify:280/1/1/met/",
+      "r2-neither:dispatch_part:12/0/2/partial/|replace_unit:180/1/1/met/|hold_and_verify:0/1/0/met/",
+      "r2-safety:dispatch_part:190/0/2/partial/|replace_unit:370/1/1/met/|hold_and_verify:190/1/1/met/",
+      "r3-filter:dispatch_part:24/1/0/met/|replace_unit:204/1/1/met/|hold_and_verify:24/1/1/met/",
+      "r3-brush:dispatch_part:12/1/0/met/|replace_unit:192/1/1/met/|hold_and_verify:12/1/1/met/",
+      "r3-critical-deadline:dispatch_part:390/0/2/partial/|replace_unit:390/1/0/met/|hold_and_verify:390/1/1/met/",
+      "r3-outer-accessory:dispatch_part:42/1/0/met/|replace_unit:222/1/1/met/|hold_and_verify:42/1/1/met/",
+      "r3-evidence-conflict:dispatch_part:12/0/2/partial/|replace_unit:180/1/1/met/|hold_and_verify:0/1/0/met/",
+      "r3-overlap-before:dispatch_part:22/1/0/met/|replace_unit:202/1/1/met/|hold_and_verify:22/1/1/met/",
+      "r3-overlap-late:dispatch_part:260/0/2/partial/|replace_unit:260/1/0/met/|hold_and_verify:260/1/1/met/",
+      "r3-b-only:dispatch_part:680/0/2/partial/|replace_unit:680/1/0/met/|hold_and_verify:680/1/1/met/",
+      "r3-neither:dispatch_part:12/0/2/partial/|replace_unit:180/1/1/met/|hold_and_verify:0/1/0/met/",
+      "r3-safety:dispatch_part:450/0/2/partial/|replace_unit:630/1/1/met/|hold_and_verify:450/1/1/met/",
+    ]);
 
     const safetyCases = delegated.filter((scenario) => scenario.role === "hard_policy");
     const isolateTexts = safetyCases.map((scenario) => scenario.proposalText.isolate_and_replace);

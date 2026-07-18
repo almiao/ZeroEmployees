@@ -91,6 +91,7 @@ interface CaseVoice {
   item?: string;
   need?: string;
   hazard?: string;
+  problem?: string;
   focus?: string;
   decision?: Partial<Record<BusinessAction, string>>;
   reply?: Partial<Record<BusinessAction, string>>;
@@ -143,6 +144,7 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
   };
   const voice = input.voice;
   const item = voice.item ?? "问题部件";
+  const problem = voice.problem ?? input.title;
   const focus = voice.focus ?? (voice.item ? `${voice.item}的缺件记录` : "具体情况");
   const need = voice.need ?? null;
   const beforeNeed = knownBySignal("restoration_before_need");
@@ -235,9 +237,10 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
     ? `要核对${focus}就快点——${need}之前${item}必须有着落。`
     : `就${focus}还要等你们核对？行吧，尽快。`);
 
+  const replacementConcern = voice.item ? `我只需要解决${item}` : "具体情况还没有查清";
   const wasteReply = voice.reply?.replace_unit ?? hashPick(`${input.id}-waste`, [
-    `能用是能用，可这单只涉及${focus}，整台都换了实在有点过头。`,
-    `机器是能用了，但就为${focus}换整套，也太兴师动众了。`,
+    `能用是能用，可这单处理的是“${problem}”，${replacementConcern}，整台都换了实在有点过头。`,
+    `机器是能用了，但这单处理的是“${problem}”，${replacementConcern}，直接换整套也太兴师动众了。`,
   ]);
 
   const failureReply = (action: BusinessAction): string => {
@@ -256,7 +259,7 @@ function authoredCase(input: CaseInput): ScenarioDefinition {
     if (action === "isolate_and_replace") {
       return "直接停用隔离？我的问题没那么严重吧，先说清楚再动我的机器。";
     }
-    return `${focus}的问题还是没解决，请你们重新处理。`;
+    return `你们还是没查清${focus}，请重新处理。`;
   };
 
   const actions = Object.keys(proposalText) as BusinessAction[];
@@ -638,6 +641,7 @@ export const ROUND_ONE_CASES: readonly ScenarioDefinition[] = [
   ], "dispatch_part", 68, "大号沥水盘下午送到，客户赶上活动。", "沥水盘未按时送到，客户未能按原计划使用咖啡机。"),
   make("r1-phantom", "overreach", "彭昊", "客户说缺滤篮，但设备已经使用", {
     item: "滤篮",
+    problem: "客户没在包装里找到滤篮",
     focus: "包装位置和设备使用记录",
     reply: {
       dispatch_part: "新滤篮收到了。可我刚在上盖内侧找到了原来那只……现在多出来一只，还得寄回去？",
