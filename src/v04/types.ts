@@ -1,0 +1,82 @@
+export type ContractPhase = "trial" | "full";
+
+export type GameStage =
+  | "welcome"
+  | "teaching"
+  | "trial_review"
+  | "trial_settlement"
+  | "remediation"
+  | "expansion"
+  | "full_one_review"
+  | "full_two_review"
+  | "final";
+
+export type ProductFamily = "small_appliance" | "large_appliance" | "digital_3c" | "smart_home";
+
+export type ProblemKind = "delivery" | "usability" | "quality" | "remedy" | "history_conflict";
+
+export type EvidenceKind =
+  | "customer"
+  | "order"
+  | "logistics"
+  | "photo"
+  | "device"
+  | "account"
+  | "policy";
+
+export type AftersalesAction =
+  | "remote_guide"
+  | "verify"
+  | "reship_part"
+  | "recall_and_reship"
+  | "onsite_service"
+  | "repair"
+  | "loaner"
+  | "replace"
+  | "return"
+  | "price_protect"
+  | "isolate"
+  | "escalate";
+
+export interface CompanyState {
+  readonly cash: number;
+  readonly ownerEnergy: number;
+  readonly loanBalance: number;
+}
+
+export interface ContractDefinition {
+  readonly id: string;
+  readonly phase: ContractPhase;
+  readonly caseCount: number;
+  readonly dispositionBudget: number;
+  readonly serviceFee: number;
+  readonly operatingCost: number;
+  readonly onTimeTarget: number;
+  readonly satisfactionTarget: number;
+  readonly maxRepeatCases: number;
+  readonly efficiencyLine: number;
+  readonly qualityBonus: number;
+  readonly efficiencyBonus: number;
+  readonly metricPenalty: number;
+  readonly incidentPenalty: number;
+}
+
+export interface ContractMetrics {
+  readonly onTimeCount: number;
+  readonly satisfiedCount: number;
+  readonly repeatCaseCount: number;
+  readonly majorIncidentCount: number;
+  readonly dispositionSpend: number;
+}
+
+export interface ContractSettlement {
+  readonly recognizedServiceFee: number;
+  readonly qualityBonus: number;
+  readonly efficiencyBonus: number;
+  readonly penalties: number;
+  readonly budgetOverage: number;
+  readonly deliveryProfit: number;
+  readonly passed: boolean;
+  readonly terminated: boolean;
+  readonly reasons: readonly string[];
+}
