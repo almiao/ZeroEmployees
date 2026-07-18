@@ -32,6 +32,20 @@ function preferredPath(): V04GameState {
   return gameReducer(game, { type: "finish" });
 }
 
+function remediationPath(sessionId = "remediation-roundtrip"): V04GameState {
+  let game = gameReducer(createGame(sessionId), { type: "start" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
+  return gameReducer(game, { type: "submit_trial" });
+}
+
+function ownerCompositePath(sessionId = "owner-composite"): V04GameState {
+  let game = gameReducer(createGame(sessionId), { type: "start" });
+  game = gameReducer(game, { type: "skip_guided_teaching", caseId: "t01" });
+  game = gameReducer(game, { type: "skip_guided_teaching", caseId: "t05" });
+  return gameReducer(game, { type: "take_over", caseId: "t07", action: "isolate" });
+}
+
 function terminatedPath(): V04GameState {
   let game = gameReducer(createGame("terminated-roundtrip"), { type: "start" });
   game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
@@ -100,6 +114,7 @@ describe("V0.4 persistence", () => {
       type: "save_experience", caseId: "t05", scope: "broad",
     });
     const trialSettlement = passTrial("trial-settlement");
+    const remediation = remediationPath();
     const fullOneReview = gameReducer(trialSettlement, { type: "expand_with_cash" });
     const fullTwoReview = gameReducer(fullOneReview, { type: "submit_full_one" });
 
@@ -109,6 +124,7 @@ describe("V0.4 persistence", () => {
       teachingSaved,
       teachingSkipped,
       trialReview,
+      remediation,
       trialSettlement,
       fullOneReview,
       fullTwoReview,
@@ -118,6 +134,108 @@ describe("V0.4 persistence", () => {
     for (const snapshot of snapshots) {
       expect(loadGame(serializeGame(snapshot, SAVED_AT)), snapshot.stage).toEqual(snapshot);
     }
+  });
+
+  it("rejects positive company and energy values that cannot be reconstructed from play", () => {
+    const teaching = gameReducer(
+      gameReducer(createGame("causal-teaching"), { type: "start" }),
+      { type: "save_experience", caseId: "t01", scope: "bounded" },
+    );
+    const full = gameReducer(passTrial("causal-full"), { type: "expand_with_cash" });
+    const snapshots = [createGame("causal-welcome"), teaching, full, preferredPath()];
+
+    for (const snapshot of snapshots) {
+      for (const field of ["cash", "loanBalance", "ownerEnergy"] as const) {
+        expect(loadMutation(snapshot, (state) => {
+          state.company[field] += 1;
+        }), `${snapshot.stage}/${field}`).toBeNull();
+      }
+    }
+  });
+
+  it("accepts a real remediation preview without booking its settlement cash early", () => {
+    const remediation = remediationPath("real-remediation");
+
+    expect(remediation.stage).toBe("remediation");
+    expect(remediation.trialSettlement).not.toBeNull();
+    expect(remediation.company.cash).toBe(800);
+    expect(remediation.company.ownerEnergy).toBe(6);
+    expect(loadGame(serializeGame(remediation, SAVED_AT))).toEqual(remediation);
+  });
+
+  it.each([
+    ["oversized autonomous cap", passTrial("auth-cap"), (state: Record<string, any>) => {
+      const run = state.trialRuns.find((candidate: any) =>
+        candidate.authorizationUses.some((use: any) => use.mode === "autonomous"));
+      run.authorizationUses[0].authorityCap = 99_999;
+    }],
+    ["unrelated recalled page", passTrial("auth-page"), (state: Record<string, any>) => {
+      const run = state.trialRuns.find((candidate: any) => candidate.scenarioId === "t05");
+      run.recalledPageId = "page-guided-t01-broad";
+    }],
+    ["forged autonomous tool", passTrial("auth-tool"), (state: Record<string, any>) => {
+      const run = state.trialRuns.find((candidate: any) => candidate.scenarioId === "t05");
+      run.authorizationUses[0].tool = "replacement_channel";
+    }],
+    ["mixed owner and autonomous modes", ownerCompositePath(), (state: Record<string, any>) => {
+      const run = state.trialRuns.find((candidate: any) => candidate.scenarioId === "t07");
+      run.authorizationUses[1] = {
+        ...run.authorizationUses[1],
+        tool: "replacement_channel",
+        authorityCap: 1_200,
+        mode: "autonomous",
+      };
+    }],
+    ["reordered owner authorization", ownerCompositePath("owner-order"), (state: Record<string, any>) => {
+      const run = state.trialRuns.find((candidate: any) => candidate.scenarioId === "t07");
+      run.authorizationUses.reverse();
+    }],
+    ["owner run with autonomous residue", ownerCompositePath("owner-residue"), (state: Record<string, any>) => {
+      const run = state.trialRuns.find((candidate: any) => candidate.scenarioId === "t07");
+      run.recalledPageId = "page-review-t07";
+      run.authorizationUses[0].tool = "replacement_channel";
+      run.authorizationUses[0].authorityCap = 1_200;
+    }],
+  ] as const)("rejects forged run authorization: %s", (_label, snapshot, mutate) => {
+    expect(loadMutation(snapshot, mutate)).toBeNull();
+  });
+
+  it.each([
+    ["self parent", (state: Record<string, any>) => {
+      const pageId = state.notebook.activePageIds[0];
+      state.notebook.pagesById[pageId].parentPageIds = [pageId];
+    }],
+    ["fabricated page parent", (state: Record<string, any>) => {
+      const pageId = state.notebook.activePageIds[0];
+      state.notebook.pagesById[pageId].parentPageIds = ["page-fabricated"];
+    }],
+    ["modified page id", (state: Record<string, any>) => {
+      const pageId = state.notebook.activePageIds[0];
+      state.notebook.pagesById[pageId].id = "page-forged";
+    }],
+    ["modified catalog option", (state: Record<string, any>) => {
+      const pageId = state.notebook.activePageIds[0];
+      state.notebook.pagesById[pageId].option.autonomousSpendCap += 1;
+    }],
+    ["wrong valid source", (state: Record<string, any>) => {
+      state.notebook.pagesById["page-guided-t01-broad"].sourceCaseIds = ["t02"];
+    }],
+    ["swapped teaching windows", (state: Record<string, any>) => {
+      const windows = state.notebook.usedTeachingWindows;
+      [windows[0], windows[1]] = [windows[1], windows[0]];
+    }],
+    ["fabricated book id", (state: Record<string, any>) => {
+      state.notebook.id = "book-999";
+    }],
+    ["fabricated book parent", (state: Record<string, any>) => {
+      state.notebook.parentId = "book-777";
+    }],
+    ["extra page field", (state: Record<string, any>) => {
+      const pageId = state.notebook.activePageIds[0];
+      state.notebook.pagesById[pageId].internal = true;
+    }],
+  ] as const)("rejects forged notebook provenance: %s", (_label, mutate) => {
+    expect(loadMutation(passTrial("notebook-provenance"), mutate)).toBeNull();
   });
 
   it.each([
@@ -222,5 +340,21 @@ describe("V0.4 verified export", () => {
 
     expect(() => downloadGameExport(createGame("failed"), SAVED_AT)).toThrow("download blocked");
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:failed");
+  });
+
+  it("revokes the object URL when attaching the download link fails", () => {
+    const revokeObjectURL = vi.fn();
+    Object.defineProperties(URL, {
+      createObjectURL: { configurable: true, value: vi.fn(() => "blob:append-failed") },
+      revokeObjectURL: { configurable: true, value: revokeObjectURL },
+    });
+    const appendChild = vi.spyOn(document.body, "appendChild").mockImplementation(() => {
+      throw new Error("append blocked");
+    });
+
+    expect(() => downloadGameExport(createGame("append-failed"), SAVED_AT))
+      .toThrow("append blocked");
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:append-failed");
+    expect(appendChild).toHaveBeenCalledTimes(1);
   });
 });

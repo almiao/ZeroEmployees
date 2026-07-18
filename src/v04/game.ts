@@ -293,7 +293,7 @@ function assertValidStateNumbers(state: V04GameState): void {
   }
 }
 
-function bookSettlement(
+export function applySettlementCashFlow(
   company: CompanyState,
   deliveryProfit: number,
   repayDebt: boolean,
@@ -645,7 +645,7 @@ function submitTrial(state: V04GameState): V04GameState {
     return deepFreeze({
       ...prepared,
       stage: "final",
-      company: bookSettlement(prepared.company, settlement.deliveryProfit, false),
+      company: applySettlementCashFlow(prepared.company, settlement.deliveryProfit, false),
       trialSettlement: settlement,
       ending: "terminated",
     });
@@ -654,7 +654,7 @@ function submitTrial(state: V04GameState): V04GameState {
     return deepFreeze({
       ...prepared,
       stage: "trial_settlement",
-      company: bookSettlement(prepared.company, settlement.deliveryProfit, false),
+      company: applySettlementCashFlow(prepared.company, settlement.deliveryProfit, false),
       trialSettlement: settlement,
     });
   }
@@ -669,7 +669,7 @@ function finishRemediation(state: V04GameState): V04GameState {
   ensureStage(state, ["remediation"], "当前阶段不能完成整改");
   assertValidStateNumbers(state);
   const settlement = settleContract(TRIAL_CONTRACT, metricsForRuns(state.trialRuns));
-  const company = bookSettlement(state.company, settlement.deliveryProfit, false);
+  const company = applySettlementCashFlow(state.company, settlement.deliveryProfit, false);
   if (settlement.passed) {
     return deepFreeze({
       ...state,
@@ -745,7 +745,7 @@ function submitFullTwo(state: V04GameState): V04GameState {
   return deepFreeze({
     ...state,
     stage: "final",
-    company: bookSettlement(state.company, settlement.deliveryProfit, true),
+    company: applySettlementCashFlow(state.company, settlement.deliveryProfit, true),
     fullSettlement: settlement,
     ending: null,
   });

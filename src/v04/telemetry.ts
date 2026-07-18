@@ -1,7 +1,27 @@
-import { FULL_CONTRACT, settleContract, TRIAL_CONTRACT } from "./contracts";
-import { FULL_AUTHORITY, type GameEnding, type V04GameState } from "./game";
+import {
+  applyCashExpansion,
+  applyLoanExpansion,
+  FULL_CONTRACT,
+  INITIAL_COMPANY,
+  settleContract,
+  TRIAL_CONTRACT,
+} from "./contracts";
+import {
+  applySettlementCashFlow,
+  FULL_AUTHORITY,
+  REVIEW_EXPERIENCE_OPTIONS,
+  type GameEnding,
+  type V04GameState,
+} from "./game";
 import { INITIAL_TRIAL_AUTHORITY, REQUIRED_TOOL_BY_ACTION } from "./notebook";
-import { FULL_ONE_CASES, FULL_TWO_CASES, TRIAL_CASES, V04_CASES } from "./scenarios";
+import {
+  FULL_ONE_CASES,
+  FULL_TWO_CASES,
+  INSTALLATION_OPTIONS,
+  MISSING_PART_OPTIONS,
+  TRIAL_CASES,
+  V04_CASES,
+} from "./scenarios";
 import { metricsForRuns } from "./simulation";
 import type {
   AftersalesAction,
@@ -9,10 +29,9 @@ import type {
   AuthorityState,
   CaseRun,
   ContractSettlement,
-  EvidenceKind,
-  ExperienceOption,
   GameStage,
-  ProblemKind,
+  ExperiencePage,
+  NotebookVersion,
 } from "./types";
 
 export const V04_STORAGE_KEY = "zero-employees:v04:game";
@@ -32,22 +51,53 @@ const ACTIONS = new Set<AftersalesAction>([
   "remote_guide", "verify", "reship_part", "recall_and_reship", "onsite_service",
   "repair", "loaner", "replace", "return", "price_protect", "isolate", "escalate",
 ]);
-const PROBLEM_KINDS = new Set<ProblemKind>([
-  "delivery", "usability", "quality", "remedy", "history_conflict",
-]);
-const EVIDENCE_KINDS = new Set<EvidenceKind>([
-  "customer", "order", "logistics", "photo", "device", "account", "policy",
-]);
-const SCOPES = new Set(["exact", "bounded", "broad"]);
 const STATUSES = new Set(["completed", "owner_pending"]);
 const ENDINGS = new Set<GameEnding>([
   "terminated", "overextended", "small_stable", "scaling", "preferred_provider",
 ]);
 const ALL_CASE_IDS = new Set(V04_CASES.map(({ id }) => id));
 const ALL_TOOLS = new Set(FULL_AUTHORITY.enabledTools);
-const ALLOWED_WINDOWS = new Set([
-  "guided-t01", "guided-t05", "review-t03", "review-t04", "review-t07", "review-f04",
+
+interface NotebookPageSpec {
+  readonly windowId: string;
+  readonly page: ExperiencePage;
+}
+
+function pageSpec(
+  id: string,
+  windowId: string,
+  sourceCaseId: string,
+  option: ExperiencePage["option"],
+): NotebookPageSpec {
+  return {
+    windowId,
+    page: {
+      id,
+      parentPageIds: [],
+      sourceCaseIds: [sourceCaseId],
+      sentence: option.sentence,
+      option,
+    },
+  };
+}
+
+const NOTEBOOK_PAGE_SPECS: ReadonlyMap<string, NotebookPageSpec> = new Map([
+  ...MISSING_PART_OPTIONS.map((option) => {
+    const id = `page-guided-t01-${option.scope}`;
+    return [id, pageSpec(id, "guided-t01", "t01", option)] as const;
+  }),
+  ...INSTALLATION_OPTIONS.map((option) => {
+    const id = `page-guided-t05-${option.scope}`;
+    return [id, pageSpec(id, "guided-t05", "t05", option)] as const;
+  }),
+  ...Object.entries(REVIEW_EXPERIENCE_OPTIONS).map(([caseId, option]) => {
+    const id = `page-review-${caseId}`;
+    return [id, pageSpec(id, `review-${caseId}`, caseId, option)] as const;
+  }),
 ]);
+const ALLOWED_WINDOWS = new Set(
+  [...NOTEBOOK_PAGE_SPECS.values()].map(({ windowId }) => windowId),
+);
 
 interface PersistenceEnvelope {
   readonly version: 4;
@@ -115,26 +165,22 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-function isStringArrayFrom(value: unknown, allowed: ReadonlySet<string>): value is string[] {
-  return Array.isArray(value) && value.every((entry) => typeof entry === "string" && allowed.has(entry));
+function structurallyEqual(actual: unknown, expected: unknown): boolean {
+  if (Object.is(actual, expected)) return true;
+  if (Array.isArray(actual) || Array.isArray(expected)) {
+    return Array.isArray(actual) && Array.isArray(expected) &&
+      actual.length === expected.length &&
+      actual.every((entry, index) => structurallyEqual(entry, expected[index]));
+  }
+  if (!isRecord(actual) || !isRecord(expected)) return false;
+  const actualKeys = Object.keys(actual);
+  const expectedKeys = Object.keys(expected);
+  return actualKeys.length === expectedKeys.length &&
+    expectedKeys.every((key) => Object.hasOwn(actual, key) &&
+      structurallyEqual(actual[key], expected[key]));
 }
 
-function isExperienceOption(value: unknown): value is ExperienceOption {
-  if (!isRecord(value) || !hasExactKeys(value, [
-    "scope", "sentence", "problemKinds", "requiredEvidence", "requiredFlags",
-    "actionLadder", "autonomousSpendCap", "escalationFlags",
-  ])) return false;
-  return typeof value.scope === "string" && SCOPES.has(value.scope) &&
-    isNaturalString(value.sentence) &&
-    isStringArrayFrom(value.problemKinds, PROBLEM_KINDS) && value.problemKinds.length > 0 &&
-    isStringArrayFrom(value.requiredEvidence, EVIDENCE_KINDS) &&
-    uniqueStrings(value.requiredFlags) &&
-    isStringArrayFrom(value.actionLadder, ACTIONS) && value.actionLadder.length > 0 &&
-    isNonnegativeFinite(value.autonomousSpendCap) &&
-    uniqueStrings(value.escalationFlags);
-}
-
-function isNotebook(value: unknown): boolean {
+function isNotebook(value: unknown): value is NotebookVersion {
   if (!isRecord(value) || !hasExactKeys(value, [
     "id", "parentId", "activePageIds", "pagesById", "usedTeachingWindows",
   ])) return false;
@@ -144,21 +190,16 @@ function isNotebook(value: unknown): boolean {
 
   const pageIds = Object.keys(value.pagesById);
   if (!sameStringSet(value.activePageIds, pageIds)) return false;
-  for (const [pageId, pageValue] of Object.entries(value.pagesById)) {
-    if (!isRecord(pageValue) || !hasExactKeys(pageValue, [
-      "id", "parentPageIds", "sourceCaseIds", "sentence", "option",
-    ])) return false;
-    if (pageValue.id !== pageId || !uniqueStrings(pageValue.parentPageIds) ||
-        !pageValue.parentPageIds.every((parentId) => pageIds.includes(parentId)) ||
-        !uniqueStrings(pageValue.sourceCaseIds, ALL_CASE_IDS) || pageValue.sourceCaseIds.length === 0 ||
-        !isNaturalString(pageValue.sentence) || !isExperienceOption(pageValue.option) ||
-        pageValue.sentence !== pageValue.option.sentence) return false;
+  const pageCount = value.activePageIds.length;
+  if (value.id !== `book-${pageCount}` ||
+      value.parentId !== (pageCount === 0 ? null : `book-${pageCount - 1}`) ||
+      value.usedTeachingWindows.length !== pageCount) {
+    return false;
   }
-
-  for (const windowId of value.usedTeachingWindows) {
-    const sourceId = windowId.split("-").at(-1);
-    if (!sourceId || !Object.values(value.pagesById).some((page) =>
-      isRecord(page) && Array.isArray(page.sourceCaseIds) && page.sourceCaseIds.includes(sourceId))) {
+  for (const [index, pageId] of value.activePageIds.entries()) {
+    const expected = NOTEBOOK_PAGE_SPECS.get(pageId);
+    if (!expected || value.usedTeachingWindows[index] !== expected.windowId ||
+        !structurallyEqual(value.pagesById[pageId], expected.page)) {
       return false;
     }
   }
@@ -189,6 +230,8 @@ function isAuthorizationUse(
   value: unknown,
   step: { readonly action: AftersalesAction; readonly cost: number },
   mode: "autonomous" | "owner",
+  ceiling: AuthorityState,
+  recalledPage: ExperiencePage | null,
 ): boolean {
   if (!isRecord(value) || !hasExactKeys(value, [
     "action", "cost", "tool", "authorityCap", "mode",
@@ -196,8 +239,11 @@ function isAuthorizationUse(
   if (value.action !== step.action || value.cost !== step.cost || value.mode !== mode) return false;
   if (mode === "owner") return value.tool === null && value.authorityCap === null;
   const requiredTool = REQUIRED_TOOL_BY_ACTION[step.action] ?? null;
+  const maximum = ceiling.actionCaps[step.action];
   return value.tool === requiredTool && isNonnegativeFinite(value.authorityCap) &&
-    value.authorityCap >= step.cost;
+    maximum !== undefined && value.authorityCap >= step.cost && value.authorityCap <= maximum &&
+    (requiredTool === null || ceiling.enabledTools.includes(requiredTool)) &&
+    recalledPage !== null && step.cost <= recalledPage.option.autonomousSpendCap;
 }
 
 function isRun(
@@ -240,10 +286,31 @@ function isRun(
   }
   const mode = modes[0] as "owner" | "autonomous";
   if (mode === "owner" && value.recalledPageId !== null) return false;
-  if (mode === "autonomous" &&
-      (!isNaturalString(value.recalledPageId) || !pagesById[value.recalledPageId])) return false;
+  const recalledPage = mode === "autonomous" && isNaturalString(value.recalledPageId)
+    ? pagesById[value.recalledPageId]
+    : null;
+  const typedRecalledPage = isRecord(recalledPage)
+    ? recalledPage as unknown as ExperiencePage
+    : null;
+  if (mode === "autonomous" && (typedRecalledPage === null ||
+      !typedRecalledPage.option.problemKinds.some((kind) => scenario.problemKinds.includes(kind)) ||
+      !typedRecalledPage.option.requiredEvidence.every((kind) => scenario.evidence.includes(kind)) ||
+      !typedRecalledPage.option.requiredFlags.every((flag) => scenario.flags.includes(flag)) ||
+      typedRecalledPage.option.escalationFlags.some((flag) => scenario.flags.includes(flag)) ||
+      !typedRecalledPage.option.actionLadder.includes(route.action) ||
+      route.cost > typedRecalledPage.option.autonomousSpendCap)) {
+    return false;
+  }
+  const ceiling = scenario.phase === "trial" ? INITIAL_TRIAL_AUTHORITY : FULL_AUTHORITY;
+  if (route.steps.reduce((total, step) => total + step.cost, 0) !== route.cost) return false;
   return route.steps.every((step, index) =>
-    isAuthorizationUse(authorizationUses[index], step, mode));
+    isAuthorizationUse(
+      authorizationUses[index],
+      step,
+      mode,
+      ceiling,
+      typedRecalledPage,
+    ));
 }
 
 function isRunBatch(
@@ -296,6 +363,31 @@ function validBudget(
 ): boolean {
   const spend = metricsForRuns(runs).dispositionSpend;
   return isNonnegativeFinite(remaining) && remaining === Math.max(0, contractBudget - spend);
+}
+
+function validCompanyCausality(state: V04GameState, allRuns: readonly CaseRun[]): boolean {
+  let expected = { ...INITIAL_COMPANY };
+  try {
+    if (state.trialSettlement !== null && state.stage !== "remediation") {
+      expected = applySettlementCashFlow(expected, state.trialSettlement.deliveryProfit, false);
+    }
+    if (state.expansionMode === "cash") expected = applyCashExpansion(expected);
+    if (state.expansionMode === "loan") expected = applyLoanExpansion(expected);
+    if (state.fullSettlement !== null) {
+      expected = applySettlementCashFlow(expected, state.fullSettlement.deliveryProfit, true);
+    }
+  } catch {
+    return false;
+  }
+
+  const ownerCompletedCount = allRuns.filter((run) =>
+    run.status === "completed" && run.authorizationUses.length > 0 &&
+    run.authorizationUses.every(({ mode }) => mode === "owner")).length;
+  const expectedEnergy = INITIAL_COMPANY.ownerEnergy - state.notebook.activePageIds.length -
+    state.auditedCaseIds.length - ownerCompletedCount * 2;
+  return expectedEnergy >= 0 && state.company.cash === expected.cash &&
+    state.company.loanBalance === expected.loanBalance &&
+    state.company.ownerEnergy === expectedEnergy;
 }
 
 function stageAllowsAudit(stage: GameStage, caseId: string): boolean {
@@ -416,6 +508,9 @@ function isValidGameState(value: unknown): value is V04GameState {
     settleContract(FULL_CONTRACT, metricsForRuns([...fullOneRuns, ...fullTwoRuns])),
   )) return false;
 
+  const state = value as unknown as V04GameState;
+  if (!validCompanyCausality(state, allRuns)) return false;
+
   const stage = value.stage as GameStage;
   if (value.auditedCaseIds.some((caseId) => !stageAllowsAudit(stage, caseId))) return false;
   if (value.openedCaseId !== null) {
@@ -428,7 +523,7 @@ function isValidGameState(value: unknown): value is V04GameState {
           : [];
     if (!currentIds.includes(value.openedCaseId)) return false;
   }
-  return validStageShape(value as unknown as V04GameState);
+  return validStageShape(state);
 }
 
 function isPersistenceEnvelope(value: unknown): value is PersistenceEnvelope {
@@ -496,15 +591,16 @@ export function downloadGameExport(state: V04GameState, exportedAt = new Date())
   const filename = exportFilename(state.sessionId, exportedAt);
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = objectUrl;
-  link.download = filename;
-  link.hidden = true;
-  document.body.appendChild(link);
+  let link: HTMLAnchorElement | null = null;
   try {
+    link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    link.hidden = true;
+    document.body.appendChild(link);
     link.click();
   } finally {
-    link.remove();
+    link?.remove();
     URL.revokeObjectURL(objectUrl);
   }
   return { filename, exportedAt: payload.exportedAt };
