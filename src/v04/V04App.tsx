@@ -10,6 +10,10 @@ function money(value: number): string {
   return `¥${value.toLocaleString("zh-CN")}`;
 }
 
+function createSessionId(): string {
+  return crypto.randomUUID();
+}
+
 function Welcome({ onStart }: { readonly onStart: () => void }) {
   return (
     <section className="v04-welcome" aria-labelledby="v04-welcome-title">
@@ -131,7 +135,11 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
 }
 
 export function V04App() {
-  const [game, dispatch] = useReducer(gameReducer, createGame(crypto.randomUUID()));
+  const [game, dispatch] = useReducer(
+    gameReducer,
+    undefined,
+    () => createGame(createSessionId()),
+  );
   const [notebookOpen, setNotebookOpen] = useState(false);
 
   return (

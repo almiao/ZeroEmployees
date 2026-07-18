@@ -1,26 +1,11 @@
-:root {
-  color-scheme: light;
-  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-}
-
-body {
-  min-width: 320px;
-  min-height: 100dvh;
-  margin: 0;
-  background: #f4f5f2;
-  color: #171a18;
-}
-
-button {
-  font: inherit;
-}
-
 .v04-shell,
 .v04-shell * {
   box-sizing: border-box;
   letter-spacing: 0;
+}
+
+.v04-shell button {
+  font: inherit;
 }
 
 .v04-shell {
@@ -38,9 +23,14 @@ button {
   --v04-cobalt-dark: #193f80;
   --v04-teal: #16726f;
   --v04-risk: #b43a37;
+  min-width: 320px;
   min-height: 100dvh;
   background: var(--v04-bg);
   color: var(--v04-ink);
+  color-scheme: light;
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
 }
 
 .v04-header {
@@ -542,18 +532,27 @@ button {
   margin-top: 8px;
 }
 
-.v04-drawer-scrim {
+.v04-modal-layer {
   position: fixed;
   z-index: 20;
   inset: 0;
+}
+
+.v04-drawer-scrim {
+  width: 100%;
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
   background: rgba(23, 26, 24, 0.28);
+  cursor: default;
 }
 
 .v04-notebook-drawer {
   width: min(430px, 92vw);
   height: 100dvh;
-  position: fixed;
-  z-index: 21;
+  position: absolute;
+  z-index: 1;
   top: 0;
   right: 0;
   display: grid;

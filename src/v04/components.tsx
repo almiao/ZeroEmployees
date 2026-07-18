@@ -8,7 +8,9 @@ import {
 } from "@phosphor-icons/react";
 import {
   useEffect,
+  useRef,
   type ButtonHTMLAttributes,
+  type RefObject,
   type ReactNode,
 } from "react";
 import { V04_CASES } from "./scenarios";
@@ -180,19 +182,66 @@ export function NotebookDrawer({
   open,
   book,
   onClose,
+  triggerRef,
 }: {
   readonly open: boolean;
   readonly book: NotebookVersion;
   readonly onClose: () => void;
+  readonly triggerRef: RefObject<HTMLButtonElement | null>;
 }) {
+  const drawerRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+    const trigger = triggerRef.current;
+    const drawer = drawerRef.current;
+    closeRef.current?.focus();
+
+    const focusableElements = () => {
+      if (!drawer) return [];
+      return [...drawer.querySelectorAll<HTMLElement>(
+        "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
+      )].filter((element) => !element.hasAttribute("hidden"));
     };
-    window.addEventListener("keydown", dismiss);
-    return () => window.removeEventListener("keydown", dismiss);
-  }, [onClose, open]);
+
+    const containFocus = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = focusableElements();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        drawer?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (focusable.length === 1 || !drawer?.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", containFocus);
+    return () => {
+      document.removeEventListener("keydown", containFocus);
+      if (trigger?.isConnected) trigger.focus();
+    };
+  }, [open, triggerRef]);
 
   if (!open) return null;
   const pages = book.activePageIds
@@ -200,14 +249,22 @@ export function NotebookDrawer({
     .filter((page) => page !== undefined);
 
   return (
-    <>
-      <div className="v04-drawer-scrim" aria-hidden="true" onClick={onClose} />
+    <div className="v04-modal-layer">
+      <button
+        className="v04-drawer-scrim"
+        type="button"
+        tabIndex={-1}
+        aria-label="关闭小本本遮罩"
+        onClick={onClose}
+      />
       <aside
         id="v04-notebook-drawer"
         className="v04-notebook-drawer"
+        ref={drawerRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="v04-notebook-title"
+        tabIndex={-1}
       >
         <header>
           <div>
@@ -219,6 +276,7 @@ export function NotebookDrawer({
           </div>
           <button
             className="v04-icon-button"
+            ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label="关闭欧拉的小本本"
@@ -246,7 +304,7 @@ export function NotebookDrawer({
           )}
         </div>
       </aside>
-    </>
+    </div>
   );
 }
 
@@ -261,6 +319,8 @@ export function AppFrame({
   readonly onToggleNotebook: () => void;
   readonly children: ReactNode;
 }) {
+  const notebookTriggerRef = useRef<HTMLButtonElement>(null);
+
   return (
     <div className="v04-shell">
       <header className="v04-header">
@@ -271,6 +331,7 @@ export function AppFrame({
         <ContractDashboard game={game} />
         <button
           className="v04-notebook-toggle"
+          ref={notebookTriggerRef}
           type="button"
           onClick={onToggleNotebook}
           aria-expanded={notebookOpen}
@@ -282,7 +343,12 @@ export function AppFrame({
       </header>
       <Progress game={game} />
       <main className="v04-main">{children}</main>
-      <NotebookDrawer open={notebookOpen} book={game.notebook} onClose={onToggleNotebook} />
+      <NotebookDrawer
+        open={notebookOpen}
+        book={game.notebook}
+        onClose={onToggleNotebook}
+        triggerRef={notebookTriggerRef}
+      />
     </div>
   );
 }
