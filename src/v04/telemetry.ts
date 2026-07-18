@@ -340,18 +340,19 @@ function isRemediationBaseline(
   value: unknown,
   notebook: NotebookVersion,
 ): boolean {
-  if (!isRecord(value) || !hasExactKeys(value, ["trialRuns", "activePageIds"]) ||
-      !uniqueStrings(value.activePageIds)) return false;
-  if (value.activePageIds.length > notebook.activePageIds.length ||
-      !value.activePageIds.every((pageId, index) => notebook.activePageIds[index] === pageId)) {
+  if (!isRecord(value) || !hasExactKeys(value, ["trialRuns", "activePageIds"])) return false;
+  const activePageIds = value.activePageIds;
+  if (!uniqueStrings(activePageIds)) return false;
+  if (activePageIds.length > notebook.activePageIds.length ||
+      !activePageIds.every((pageId, index) => notebook.activePageIds[index] === pageId)) {
     return false;
   }
   if (notebook.activePageIds.some((pageId) =>
-    pageId.startsWith("page-guided-") && !value.activePageIds.includes(pageId))) {
+    pageId.startsWith("page-guided-") && !activePageIds.includes(pageId))) {
     return false;
   }
   const baselinePages = Object.fromEntries(
-    value.activePageIds.map((pageId) => [pageId, notebook.pagesById[pageId]]),
+    activePageIds.map((pageId) => [pageId, notebook.pagesById[pageId]]),
   );
   return isRunBatch(value.trialRuns, TRIAL_CASES, baselinePages);
 }
