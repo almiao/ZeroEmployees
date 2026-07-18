@@ -57,11 +57,6 @@ const ENDINGS = new Set<GameEnding>([
 ]);
 const ALL_CASE_IDS = new Set(V04_CASES.map(({ id }) => id));
 const ALL_TOOLS = new Set(FULL_AUTHORITY.enabledTools);
-const TRIAL_REVIEW_PAGE_IDS = new Set([
-  "page-review-t03",
-  "page-review-t04",
-  "page-review-t07",
-]);
 
 interface NotebookPageSpec {
   readonly windowId: string;
@@ -376,24 +371,22 @@ function validBudget(
 
 function validTrialSettlement(state: V04GameState, runs: readonly CaseRun[]): boolean {
   if (state.trialSettlement === null) return true;
-  const current = settleContract(TRIAL_CONTRACT, metricsForRuns(runs));
-  if (sameSettlement(state.trialSettlement, current)) return true;
-  if (state.stage !== "remediation") return false;
+  const settlementRuns = state.stage === "remediation"
+    ? state.remediationBaseline?.trialRuns
+    : runs;
+  return settlementRuns !== undefined && sameSettlement(
+    state.trialSettlement,
+    settleContract(TRIAL_CONTRACT, metricsForRuns(settlementRuns)),
+  );
+}
 
-  const firstReviewIndex = state.notebook.activePageIds.findIndex((pageId) =>
-    TRIAL_REVIEW_PAGE_IDS.has(pageId));
-  if (firstReviewIndex < 0) return false;
-
-  for (let split = firstReviewIndex; split < state.notebook.activePageIds.length; split += 1) {
-    const remediationPageIds = new Set(state.notebook.activePageIds.slice(split));
-    if ([...remediationPageIds].some((pageId) => !TRIAL_REVIEW_PAGE_IDS.has(pageId))) continue;
-    const submittedRuns = runs.filter((run) =>
-      !(run.status === "completed" && run.recalledPageId !== null &&
-        remediationPageIds.has(run.recalledPageId)));
-    const submitted = settleContract(TRIAL_CONTRACT, metricsForRuns(submittedRuns));
-    if (sameSettlement(state.trialSettlement, submitted)) return true;
-  }
-  return false;
+function validRemediationCausality(state: V04GameState): boolean {
+  if (state.stage !== "remediation") return state.remediationBaseline === null;
+  if (state.remediationBaseline === null) return false;
+  const currentById = new Map(state.trialRuns.map((run) => [run.scenarioId, run]));
+  return state.remediationBaseline.trialRuns.every((submitted) =>
+    submitted.status === "owner_pending" ||
+    structurallyEqual(submitted, currentById.get(submitted.scenarioId)));
 }
 
 function validCompanyCausality(state: V04GameState, allRuns: readonly CaseRun[]): boolean {
@@ -537,6 +530,7 @@ function isValidGameState(value: unknown): value is V04GameState {
   if (!isRecord(value) || !hasExactKeys(value, [
     "version", "sessionId", "stage", "company", "notebook", "authority", "trialRuns",
     "fullOneRuns", "fullTwoRuns", "trialSettlement", "fullSettlement",
+    "remediationBaseline",
     "trialBudgetRemaining", "fullBudgetRemaining", "openedCaseId", "auditedCaseIds",
     "skippedTeachingCaseIds", "frozenActions", "expansionMode", "ending",
   ])) return false;
@@ -562,7 +556,11 @@ function isValidGameState(value: unknown): value is V04GameState {
     isRunBatch(value.fullOneRuns, FULL_ONE_CASES, notebook.pagesById);
   const fullTwoValid = isEmptyArray(value.fullTwoRuns) ||
     isRunBatch(value.fullTwoRuns, FULL_TWO_CASES, notebook.pagesById);
-  if (!trialRunsValid || !fullOneValid || !fullTwoValid) return false;
+  const remediationBaselineValid = value.remediationBaseline === null ||
+    (isRecord(value.remediationBaseline) &&
+      hasExactKeys(value.remediationBaseline, ["trialRuns"]) &&
+      isRunBatch(value.remediationBaseline.trialRuns, TRIAL_CASES, notebook.pagesById));
+  if (!trialRunsValid || !fullOneValid || !fullTwoValid || !remediationBaselineValid) return false;
   const trialRuns = value.trialRuns as CaseRun[];
   const fullOneRuns = value.fullOneRuns as CaseRun[];
   const fullTwoRuns = value.fullTwoRuns as CaseRun[];
@@ -580,7 +578,7 @@ function isValidGameState(value: unknown): value is V04GameState {
   if (value.skippedTeachingCaseIds.some((caseId) =>
       notebook.usedTeachingWindows.includes(`guided-${caseId}`))) return false;
 
-  if (!validTrialSettlement(state, trialRuns)) return false;
+  if (!validRemediationCausality(state) || !validTrialSettlement(state, trialRuns)) return false;
   if (value.fullSettlement !== null && !sameSettlement(
     value.fullSettlement,
     settleContract(FULL_CONTRACT, metricsForRuns([...fullOneRuns, ...fullTwoRuns])),

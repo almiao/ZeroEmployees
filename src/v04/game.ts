@@ -153,6 +153,10 @@ export type GameEnding =
   | "scaling"
   | "preferred_provider";
 
+export interface RemediationBaseline {
+  readonly trialRuns: readonly CaseRun[];
+}
+
 export interface V04GameState {
   readonly version: 4;
   readonly sessionId: string;
@@ -165,6 +169,7 @@ export interface V04GameState {
   readonly fullTwoRuns: readonly CaseRun[];
   readonly trialSettlement: ContractSettlement | null;
   readonly fullSettlement: ContractSettlement | null;
+  readonly remediationBaseline: RemediationBaseline | null;
   readonly trialBudgetRemaining: number;
   readonly fullBudgetRemaining: number;
   readonly openedCaseId: string | null;
@@ -254,6 +259,7 @@ export function createGame(sessionId: string): V04GameState {
     fullTwoRuns: EMPTY_RUNS,
     trialSettlement: null,
     fullSettlement: null,
+    remediationBaseline: null,
     trialBudgetRemaining: TRIAL_CONTRACT.dispositionBudget,
     fullBudgetRemaining: FULL_CONTRACT.dispositionBudget,
     openedCaseId: null,
@@ -665,6 +671,7 @@ function submitTrial(state: V04GameState): V04GameState {
     ...prepared,
     stage: "remediation",
     trialSettlement: settlement,
+    remediationBaseline: { trialRuns: prepared.trialRuns },
   });
 }
 
@@ -679,6 +686,7 @@ function finishRemediation(state: V04GameState): V04GameState {
       stage: "trial_settlement",
       company,
       trialSettlement: settlement,
+      remediationBaseline: null,
     });
   }
   const ending: GameEnding = settlement.terminated
@@ -686,7 +694,14 @@ function finishRemediation(state: V04GameState): V04GameState {
     : settlement.deliveryProfit > 0 && company.cash > 0 && company.loanBalance === 0
       ? "small_stable"
       : "overextended";
-  return deepFreeze({ ...state, stage: "final", company, trialSettlement: settlement, ending });
+  return deepFreeze({
+    ...state,
+    stage: "final",
+    company,
+    trialSettlement: settlement,
+    remediationBaseline: null,
+    ending,
+  });
 }
 
 function requirePassedTrial(state: V04GameState): void {

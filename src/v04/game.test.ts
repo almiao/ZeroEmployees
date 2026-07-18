@@ -155,6 +155,7 @@ describe("V0.4 contract game", () => {
       fullTwoRuns: [],
       trialSettlement: null,
       fullSettlement: null,
+      remediationBaseline: null,
       trialBudgetRemaining: 700,
       fullBudgetRemaining: 5_000,
       openedCaseId: null,
@@ -575,6 +576,9 @@ describe("V0.4 contract game", () => {
     const completedBefore = game.trialRuns.filter(({ status }) => status === "completed");
     game = gameReducer(game, { type: "submit_trial" });
     expect(game.stage).toBe("remediation");
+    const remediationBaseline = game.remediationBaseline;
+    expect(remediationBaseline).toEqual({ trialRuns: game.trialRuns });
+    expect(Object.isFrozen(remediationBaseline)).toBe(true);
     const previewCash = game.company.cash;
     game = gameReducer(game, { type: "save_review_experience", caseId: "t07" });
     game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
@@ -586,6 +590,7 @@ describe("V0.4 contract game", () => {
     game = gameReducer(game, { type: "finish_remediation" });
     expect(game.stage).toBe("trial_settlement");
     expect(game.trialSettlement?.passed).toBe(true);
+    expect(game.remediationBaseline).toBeNull();
     expect(game.company.cash).toBe(previewCash + (game.trialSettlement?.deliveryProfit ?? 0));
     expect(() => gameReducer(game, { type: "finish_remediation" })).toThrow(
       "当前阶段不能完成整改",

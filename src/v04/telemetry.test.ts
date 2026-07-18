@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi } from "vitest";
+import { settleContract, TRIAL_CONTRACT } from "./contracts";
 import { createGame, gameReducer, type V04GameState } from "./game";
+import { INITIAL_TRIAL_AUTHORITY } from "./notebook";
+import { metricsForRuns } from "./simulation";
 import {
   V04_STORAGE_KEY,
   createExportPayload,
@@ -37,11 +40,14 @@ function fullOneWithF04(sessionId = "full-f04"): V04GameState {
   return gameReducer(game, { type: "save_review_experience", caseId: "f04" });
 }
 
-function remediationPath(sessionId = "remediation-roundtrip"): V04GameState {
+function broadTrialReview(sessionId = "broad-trial-review"): V04GameState {
   let game = gameReducer(createGame(sessionId), { type: "start" });
   game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
-  game = gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
-  return gameReducer(game, { type: "submit_trial" });
+  return gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
+}
+
+function remediationPath(sessionId = "remediation-roundtrip"): V04GameState {
+  return gameReducer(broadTrialReview(sessionId), { type: "submit_trial" });
 }
 
 function ownerCompositePath(sessionId = "owner-composite"): V04GameState {
@@ -216,6 +222,92 @@ describe("V0.4 persistence", () => {
       .toBeGreaterThan(submittedCompleted);
     expect(remediation.trialSettlement).toBe(submittedPreview);
     expect(loadGame(serializeGame(remediation, SAVED_AT))).toEqual(remediation);
+  });
+
+  it("persists an immutable submitted baseline across mixed pre-submit and remediation pages", () => {
+    let trialReview = broadTrialReview("remediation-mixed-pages");
+    trialReview = gameReducer(trialReview, {
+      type: "save_review_experience", caseId: "t04",
+    });
+    trialReview = gameReducer(trialReview, {
+      type: "take_over", caseId: "t07", action: "remote_guide",
+    });
+    const submittedRuns = trialReview.trialRuns;
+
+    let remediation = gameReducer(trialReview, { type: "submit_trial" });
+    const baseline = remediation.remediationBaseline;
+    expect(baseline).toEqual({ trialRuns: submittedRuns });
+    if (baseline === null) throw new Error("整改提交基线缺失");
+    expect(Object.isFrozen(baseline)).toBe(true);
+    expect(Object.isFrozen(baseline.trialRuns)).toBe(true);
+
+    remediation = gameReducer(remediation, {
+      type: "save_review_experience", caseId: "t03",
+    });
+    expect(remediation.remediationBaseline).toBe(baseline);
+    expect(loadGame(serializeGame(remediation, SAVED_AT))).toEqual(remediation);
+  });
+
+  it("roundtrips a remediation takeover while retaining the submitted baseline", () => {
+    let remediation = remediationPath("remediation-owner-takeover");
+    const baseline = remediation.remediationBaseline;
+
+    remediation = gameReducer(remediation, {
+      type: "take_over", caseId: "t04", action: "verify",
+    });
+
+    expect(remediation.trialRuns.find(({ scenarioId }) => scenarioId === "t04"))
+      .toMatchObject({ status: "completed", recalledPageId: null });
+    expect(remediation.remediationBaseline).toBe(baseline);
+    expect(loadGame(serializeGame(remediation, SAVED_AT))).toEqual(remediation);
+  });
+
+  it("roundtrips remediation authority changes that retry pending runs via existing pages", () => {
+    let trialReview = broadTrialReview("remediation-authority-retry");
+    trialReview = gameReducer(trialReview, {
+      type: "change_authority", authority: { enabledTools: [], actionCaps: {} },
+    });
+    trialReview = gameReducer(trialReview, {
+      type: "save_review_experience", caseId: "t04",
+    });
+    let remediation = gameReducer(trialReview, { type: "submit_trial" });
+    const submittedCompleted = remediation.trialRuns
+      .filter(({ status }) => status === "completed").length;
+    const baseline = remediation.remediationBaseline;
+
+    remediation = gameReducer(remediation, {
+      type: "change_authority", authority: INITIAL_TRIAL_AUTHORITY,
+    });
+
+    expect(remediation.trialRuns.filter(({ status }) => status === "completed").length)
+      .toBeGreaterThan(submittedCompleted);
+    expect(remediation.remediationBaseline).toBe(baseline);
+    expect(loadGame(serializeGame(remediation, SAVED_AT))).toEqual(remediation);
+  });
+
+  it("rejects a different plausible prefix settlement when the submitted baseline is explicit", () => {
+    let trialReview = broadTrialReview("remediation-ambiguous-prefix");
+    trialReview = gameReducer(trialReview, {
+      type: "save_review_experience", caseId: "t04",
+    });
+    trialReview = gameReducer(trialReview, {
+      type: "take_over", caseId: "t07", action: "remote_guide",
+    });
+    let remediation = gameReducer(trialReview, { type: "submit_trial" });
+    remediation = gameReducer(remediation, {
+      type: "save_review_experience", caseId: "t03",
+    });
+
+    const earlierPrefixRuns = trialReview.trialRuns.filter((run) =>
+      run.recalledPageId !== "page-review-t04");
+    const earlierPrefixSettlement = settleContract(
+      TRIAL_CONTRACT,
+      metricsForRuns(earlierPrefixRuns),
+    );
+    expect(earlierPrefixSettlement).not.toEqual(remediation.trialSettlement);
+    expect(loadMutation(remediation, (state) => {
+      state.trialSettlement = earlierPrefixSettlement;
+    })).toBeNull();
   });
 
   it("rejects a tampered submitted preview while remediation runs are changing", () => {
