@@ -293,6 +293,22 @@ function assertValidStateNumbers(state: V04GameState): void {
   }
 }
 
+function bookSettlement(
+  company: CompanyState,
+  deliveryProfit: number,
+  repayDebt: boolean,
+): CompanyState {
+  const cashAfterDelivery = company.cash + deliveryProfit;
+  let cash = Math.max(0, cashAfterDelivery);
+  let loanBalance = company.loanBalance + Math.max(0, -cashAfterDelivery);
+  if (repayDebt) {
+    const repayment = Math.min(cash, loanBalance);
+    cash -= repayment;
+    loanBalance -= repayment;
+  }
+  return { ...company, cash, loanBalance };
+}
+
 function cloneAuthority(
   authority: AuthorityState,
   ceiling: AuthorityState,
@@ -629,10 +645,7 @@ function submitTrial(state: V04GameState): V04GameState {
     return deepFreeze({
       ...prepared,
       stage: "final",
-      company: {
-        ...prepared.company,
-        cash: prepared.company.cash + settlement.deliveryProfit,
-      },
+      company: bookSettlement(prepared.company, settlement.deliveryProfit, false),
       trialSettlement: settlement,
       ending: "terminated",
     });
@@ -641,10 +654,7 @@ function submitTrial(state: V04GameState): V04GameState {
     return deepFreeze({
       ...prepared,
       stage: "trial_settlement",
-      company: {
-        ...prepared.company,
-        cash: prepared.company.cash + settlement.deliveryProfit,
-      },
+      company: bookSettlement(prepared.company, settlement.deliveryProfit, false),
       trialSettlement: settlement,
     });
   }
@@ -659,10 +669,7 @@ function finishRemediation(state: V04GameState): V04GameState {
   ensureStage(state, ["remediation"], "当前阶段不能完成整改");
   assertValidStateNumbers(state);
   const settlement = settleContract(TRIAL_CONTRACT, metricsForRuns(state.trialRuns));
-  const company = {
-    ...state.company,
-    cash: state.company.cash + settlement.deliveryProfit,
-  };
+  const company = bookSettlement(state.company, settlement.deliveryProfit, false);
   if (settlement.passed) {
     return deepFreeze({
       ...state,
@@ -673,7 +680,7 @@ function finishRemediation(state: V04GameState): V04GameState {
   }
   const ending: GameEnding = settlement.terminated
     ? "terminated"
-    : settlement.deliveryProfit > 0 && company.cash > 0
+    : settlement.deliveryProfit > 0 && company.cash > 0 && company.loanBalance === 0
       ? "small_stable"
       : "overextended";
   return deepFreeze({ ...state, stage: "final", company, trialSettlement: settlement, ending });
@@ -735,16 +742,10 @@ function submitFullTwo(state: V04GameState): V04GameState {
     FULL_CONTRACT,
     metricsForRuns([...state.fullOneRuns, ...state.fullTwoRuns]),
   );
-  const cashAfterDelivery = state.company.cash + settlement.deliveryProfit;
-  const repayment = Math.min(Math.max(0, cashAfterDelivery), state.company.loanBalance);
   return deepFreeze({
     ...state,
     stage: "final",
-    company: {
-      ...state.company,
-      cash: cashAfterDelivery - repayment,
-      loanBalance: state.company.loanBalance - repayment,
-    },
+    company: bookSettlement(state.company, settlement.deliveryProfit, true),
     fullSettlement: settlement,
     ending: null,
   });
@@ -759,7 +760,9 @@ function finish(state: V04GameState): V04GameState {
   if (state.trialSettlement?.terminated || state.fullSettlement?.terminated) {
     ending = "terminated";
   } else if (!state.fullSettlement) {
-    ending = state.company.cash > INITIAL_COMPANY.cash ? "small_stable" : "overextended";
+    ending = state.company.cash > INITIAL_COMPANY.cash && state.company.loanBalance === 0
+      ? "small_stable"
+      : "overextended";
   } else if (
     state.company.cash <= INITIAL_COMPANY.cash ||
     state.company.loanBalance > 0 ||
@@ -841,7 +844,11 @@ export function gameReducer(state: V04GameState, action: GameAction): V04GameSta
       return expand(state, "loan");
     case "stay_small":
       requirePassedTrial(state);
-      return deepFreeze({ ...state, stage: "final", ending: "small_stable" });
+      return deepFreeze({
+        ...state,
+        stage: "final",
+        ending: state.company.loanBalance > 0 ? "overextended" : "small_stable",
+      });
     case "submit_full_one":
       return submitFullOne(state);
     case "submit_full_two":

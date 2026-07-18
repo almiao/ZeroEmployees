@@ -1608,7 +1608,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.v04-budget-ledger p {
+.v04-budget-summary > p {
   margin: 14px 0 0;
   color: var(--v04-muted);
   font-size: 0.84rem;

@@ -3,11 +3,13 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppFrame } from "./components";
+import { FULL_CONTRACT, settleContract } from "./contracts";
 import { FULL_AUTHORITY, createGame, gameReducer, type V04GameState } from "./game";
 import { INITIAL_TRIAL_AUTHORITY } from "./notebook";
 import { ReviewWorkspace } from "./ReviewWorkspace";
 import { FULL_ONE_CASES, TRIAL_CASES } from "./scenarios";
 import { SettlementWorkspace } from "./SettlementWorkspace";
+import { metricsForRuns } from "./simulation";
 import { V04App } from "./V04App";
 
 function startTrial() {
@@ -74,6 +76,37 @@ function terminatedFullState() {
   game = gameReducer(game, { type: "take_over", caseId: "f08", action: "remote_guide" });
   game = gameReducer(game, { type: "submit_full_one" });
   return gameReducer(game, { type: "submit_full_two" });
+}
+
+function satisfactionTerminatedFullState() {
+  let game = gameReducer(createGame("satisfaction-termination"), { type: "start" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t01", scope: "broad" });
+  game = gameReducer(game, { type: "save_experience", caseId: "t05", scope: "broad" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
+  game = gameReducer(game, { type: "save_review_experience", caseId: "t03" });
+  game = gameReducer(game, { type: "submit_trial" });
+  game = gameReducer(game, { type: "expand_with_cash" });
+  game = gameReducer(game, { type: "take_over", caseId: "f04", action: "verify" });
+  game = gameReducer(game, { type: "submit_full_one" });
+  return gameReducer(game, { type: "submit_full_two" });
+}
+
+function incidentOnlyTerminatedFullState() {
+  const game = terminatedFullState();
+  const repairMetrics = (run: V04GameState["fullOneRuns"][number]) => run.majorIncident
+    ? run
+    : { ...run, status: "completed" as const, onTime: true, satisfied: true, repeatCase: false };
+  const fullOneRuns = game.fullOneRuns.map(repairMetrics);
+  const fullTwoRuns = game.fullTwoRuns.map(repairMetrics);
+  return {
+    ...game,
+    fullOneRuns,
+    fullTwoRuns,
+    fullSettlement: settleContract(
+      FULL_CONTRACT,
+      metricsForRuns([...fullOneRuns, ...fullTwoRuns]),
+    ),
+  };
 }
 
 beforeEach(() => {
@@ -612,6 +645,9 @@ describe("V04App settlement and expansion", () => {
     expect(within(trialLedger).getByText("本期交付利润").parentElement?.textContent).toContain("¥1,050");
     expect(screen.getByText("甲方处置预算已用").parentElement?.textContent).toContain("¥365");
     expect(screen.getByText("甲方处置预算剩余").parentElement?.textContent).toContain("¥335");
+    const budgetLedger = screen.getByText("甲方处置预算总额").closest("dl");
+    expect(budgetLedger?.querySelector("p")).toBeNull();
+    expect(screen.getByText(/未使用部分不属于公司收入或利润/).closest("dl")).toBeNull();
 
     const cashChoice = screen.getByRole("button", { name: /自有现金扩张.*投入 ¥600/ });
     expect(cashChoice.closest("article")?.textContent).toMatch(/当前 ¥1,850.*投入后 ¥1,250/);
@@ -725,7 +761,50 @@ describe("V04App settlement and expansion", () => {
 
     expect(screen.getByRole("heading", { name: "小而稳定" })).toBeTruthy();
     expect(screen.getByText(/公司最终现金.*¥1,850/)).toBeTruthy();
+    expect(screen.getByText("公司未承接全量合同")).toBeTruthy();
+    expect(screen.getByText(/试运营按时结案 6\/8，满意客户 6\/8/)).toBeTruthy();
+    expect(screen.queryByText(/全量合同按时结案/)).toBeNull();
+    expect(screen.queryByText(/0\/16/)).toBeNull();
+    expect(within(screen.getByRole("table", { name: "全局经营利润" }))
+      .queryByText("全量合同交付利润")).toBeNull();
     expect(screen.queryByText(/借款应偿还/)).toBeNull();
+  });
+
+  it("reports a trial-only termination without inventing full delivery", () => {
+    const trial = passedTrialState("trial-only-termination");
+    const terminated: V04GameState = {
+      ...trial,
+      stage: "final",
+      ending: "terminated",
+      expansionMode: null,
+      fullSettlement: null,
+      fullOneRuns: [],
+      fullTwoRuns: [],
+      trialSettlement: trial.trialSettlement && {
+        ...trial.trialSettlement,
+        passed: false,
+        terminated: true,
+      },
+    };
+    render(<SettlementWorkspace game={terminated} dispatch={() => undefined} />);
+
+    expect(screen.getByText("公司未承接全量合同")).toBeTruthy();
+    expect(screen.queryByText(/全量合同按时结案|0\/16/)).toBeNull();
+  });
+
+  it("shows outstanding debt as a separate reason for an overextended ending", () => {
+    let game = gameReducer(passedTrialState("debt-report"), { type: "expand_with_cash" });
+    game = gameReducer(game, { type: "submit_full_one" });
+    game = gameReducer(game, { type: "submit_full_two" });
+    game = gameReducer({
+      ...game,
+      company: { cash: 3_000, ownerEnergy: 3, loanBalance: 1 },
+    }, { type: "finish" });
+    render(<SettlementWorkspace game={game} dispatch={() => undefined} />);
+
+    const ledger = screen.getByRole("table", { name: "全局经营利润" });
+    expect(within(ledger).getByRole("row", { name: "待偿债务 ¥1" })).toBeTruthy();
+    expect(screen.getByText(/仍有待偿债务 ¥1.*透支扩张/)).toBeTruthy();
   });
 
   it("renders a reducer-produced two-incident termination and names both failed orders", () => {
@@ -740,14 +819,50 @@ describe("V04App settlement and expansion", () => {
     const concluded = gameReducer(settled, { type: "finish" });
     render(<SettlementWorkspace game={concluded} dispatch={() => undefined} />);
     expect(screen.getByRole("heading", { name: "合同终止" })).toBeTruthy();
+    expect(screen.getAllByText("两次品牌重大事故与满意客户少于 10 笔，共同触发只确认 40% 服务费")).toHaveLength(1);
     for (const caseId of ["f04", "f08"]) {
       const scenario = FULL_ONE_CASES.find(({ id }) => id === caseId);
       expect(scenario).toBeTruthy();
       const incidentEntry = screen.getByRole("heading", {
         name: `${scenario?.customer} · ${scenario?.title}`,
       }).closest("article");
-      expect(incidentEntry?.textContent).toMatch(/品牌重大事故.*¥500.*服务费从 ¥2,600 降为 ¥1,040/);
+      expect(incidentEntry?.textContent).toMatch(/品牌重大事故.*¥500/);
+      expect(incidentEntry?.textContent).not.toMatch(/40%|服务费从/);
+      expect(incidentEntry?.textContent).not.toContain("全量处置支出");
     }
+  });
+
+  it("attributes a two-incident termination to their collective threshold once", () => {
+    const settled = incidentOnlyTerminatedFullState();
+    expect(metricsForRuns([...settled.fullOneRuns, ...settled.fullTwoRuns])).toMatchObject({
+      majorIncidentCount: 2,
+      satisfiedCount: 14,
+    });
+    const concluded = gameReducer(settled, { type: "finish" });
+    render(<SettlementWorkspace game={concluded} dispatch={() => undefined} />);
+
+    expect(screen.getAllByText("两次品牌重大事故共同触发只确认 40% 服务费"))
+      .toHaveLength(1);
+    expect(screen.queryByText(/满意客户少于 10 笔.*40%/)).toBeNull();
+  });
+
+  it("attributes a one-incident termination to low satisfaction, not that incident", () => {
+    const settled = satisfactionTerminatedFullState();
+    expect(settled.fullSettlement?.terminated).toBe(true);
+    expect(metricsForRuns([...settled.fullOneRuns, ...settled.fullTwoRuns])).toMatchObject({
+      majorIncidentCount: 1,
+      satisfiedCount: 8,
+    });
+    const concluded = gameReducer(settled, { type: "finish" });
+    render(<SettlementWorkspace game={concluded} dispatch={() => undefined} />);
+
+    expect(screen.getByText("满意客户少于 10 笔触发只确认 40% 服务费")).toBeTruthy();
+    expect(screen.queryByText(/品牌重大事故共同触发只确认 40% 服务费/)).toBeNull();
+    const incidentEntry = screen.getByRole("heading", {
+      name: "邵宁 · 洗衣机到货前已有撞击证据",
+    }).closest("article");
+    expect(incidentEntry?.textContent).toMatch(/品牌重大事故.*¥500/);
+    expect(incidentEntry?.textContent).not.toMatch(/40%|服务费从/);
   });
 
   it("keeps the F04 review lesson available with visible provenance", () => {

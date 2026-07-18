@@ -150,12 +150,14 @@ function BudgetUse({
 }) {
   const used = metricsForRuns(runs).dispositionSpend;
   return (
-    <dl className="v04-budget-ledger" aria-label="甲方处置预算使用情况">
-      <div><dt>甲方处置预算总额</dt><dd>{money(contract.dispositionBudget)}</dd></div>
-      <div><dt>甲方处置预算已用</dt><dd>{money(used)}</dd></div>
-      <div><dt>甲方处置预算剩余</dt><dd>{money(remaining)}</dd></div>
+    <div className="v04-budget-summary">
+      <dl className="v04-budget-ledger" aria-label="甲方处置预算使用情况">
+        <div><dt>甲方处置预算总额</dt><dd>{money(contract.dispositionBudget)}</dd></div>
+        <div><dt>甲方处置预算已用</dt><dd>{money(used)}</dd></div>
+        <div><dt>甲方处置预算剩余</dt><dd>{money(remaining)}</dd></div>
+      </dl>
       <p>这是甲方用于具体售后处置的专款，未使用部分不属于公司收入或利润。</p>
-    </dl>
+    </div>
   );
 }
 
@@ -243,13 +245,6 @@ function contractForScenario(scenario: AftersalesCaseDefinition): ContractDefini
   return scenario.phase === "trial" ? TRIAL_CONTRACT : FULL_CONTRACT;
 }
 
-function settlementForScenario(
-  game: V04GameState,
-  scenario: AftersalesCaseDefinition,
-): ContractSettlement | null {
-  return scenario.phase === "trial" ? game.trialSettlement : game.fullSettlement;
-}
-
 function financialImpact(
   game: V04GameState,
   run: CaseRun,
@@ -260,7 +255,6 @@ function financialImpact(
   }
 
   const contract = contractForScenario(scenario);
-  const settlement = settlementForScenario(game, scenario);
   const efficientRoute = scenario.routes.find(({ action }) => action === scenario.efficientAction);
   const selectedRoute = scenario.routes.find(({ action }) => action === run.action);
   const parts: string[] = [];
@@ -272,14 +266,11 @@ function financialImpact(
   }
   if (run.majorIncident) {
     parts.push(`这次品牌重大事故计入 ${money(contract.incidentPenalty)} 事故罚款`);
-    if (settlement?.terminated) {
-      parts.push(`合同终止使服务费从 ${money(contract.serviceFee)} 降为 ${money(settlement.recognizedServiceFee)}`);
-    }
   }
   if (run.repeatCase) parts.push("产生 1 笔二次售后并进入合同验收");
   if (!run.onTime) parts.push("未计入按时结案");
   if (!run.satisfied) parts.push("未计入满意客户");
-  if (scenario.phase !== "trial") {
+  if (scenario.phase !== "trial" && !run.majorIncident) {
     const spend = metricsForRuns([...game.fullOneRuns, ...game.fullTwoRuns]).dispositionSpend;
     parts.push(spend <= contract.efficiencyLine
       ? `全量处置支出 ${money(spend)} 仍在效率线 ${money(contract.efficiencyLine)} 内`
@@ -302,9 +293,29 @@ function causalRuns(game: V04GameState): readonly CaseRun[] {
   });
 }
 
+function terminationCause(game: V04GameState): string | null {
+  const fullContract = game.fullSettlement?.terminated === true;
+  const settlement = fullContract ? game.fullSettlement : game.trialSettlement;
+  if (!settlement?.terminated) return null;
+  const metrics = metricsForRuns(fullContract
+    ? [...game.fullOneRuns, ...game.fullTwoRuns]
+    : game.trialRuns);
+  const incidentTrigger = metrics.majorIncidentCount >= 2;
+  const satisfactionTrigger = fullContract && metrics.satisfiedCount < 10;
+  if (incidentTrigger && satisfactionTrigger) {
+    return "两次品牌重大事故与满意客户少于 10 笔，共同触发只确认 40% 服务费";
+  }
+  if (incidentTrigger) return "两次品牌重大事故共同触发只确认 40% 服务费";
+  if (satisfactionTrigger) return "满意客户少于 10 笔触发只确认 40% 服务费";
+  return "甲方依据本期整体交付结果终止合同";
+}
+
 function FinalReport({ game }: { readonly game: V04GameState }) {
   if (!game.ending) throw new Error("经营结论尚未生成");
-  const allRuns = [...game.trialRuns, ...game.fullOneRuns, ...game.fullTwoRuns];
+  const hasFullContract = game.expansionMode !== null;
+  const allRuns = hasFullContract
+    ? [...game.trialRuns, ...game.fullOneRuns, ...game.fullTwoRuns]
+    : [...game.trialRuns];
   const completed = allRuns.filter(({ status }) => status === "completed");
   const pending = allRuns.filter(({ status }) => status === "owner_pending");
   const manual = completed.filter(({ rationale }) => rationale.startsWith("老板依据"));
@@ -316,6 +327,7 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
   const trialMetrics = metricsForRuns(game.trialRuns);
   const fullMetrics = metricsForRuns([...game.fullOneRuns, ...game.fullTwoRuns]);
   const keyCausalRuns = causalRuns(game);
+  const collectiveTerminationCause = terminationCause(game);
 
   return (
     <section className="v04-final-report" aria-labelledby="v04-final-title">
@@ -327,10 +339,16 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
         </div>
       </header>
 
-      <section><h2>甲方要求什么？</h2><p>先恢复客户正常使用，并守住按时结案、满意客户、二次售后与零重大事故的合同要求。</p></section>
+      <section>
+        <h2>甲方要求什么？</h2>
+        <p>{hasFullContract
+          ? "先恢复客户正常使用，并守住全量合同的按时结案、满意客户、二次售后与零重大事故要求。"
+          : "先完成试运营交付，恢复客户正常使用，并守住试运营的按时结案与满意客户要求。"}</p>
+      </section>
       <section>
         <h2>欧拉完成了什么？</h2>
-        <p>试运营按时结案 {trialMetrics.onTimeCount}/8，满意客户 {trialMetrics.satisfiedCount}/8；全量合同按时结案 {fullMetrics.onTimeCount}/16，满意客户 {fullMetrics.satisfiedCount}/16。</p>
+        <p>试运营按时结案 {trialMetrics.onTimeCount}/8，满意客户 {trialMetrics.satisfiedCount}/8{hasFullContract ? `；全量合同按时结案 ${fullMetrics.onTimeCount}/16，满意客户 ${fullMetrics.satisfiedCount}/16。` : "。"}</p>
+        {!hasFullContract ? <p>公司未承接全量合同</p> : null}
         <p>最终产生 {repeats.length} 笔二次售后、{dissatisfied.length} 笔客户不满意和 {incidents.length} 次品牌重大事故。</p>
       </section>
       <section>
@@ -341,12 +359,16 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
         <h2>公司实际赚了多少钱？</h2>
         <Ledger caption="全局经营利润" rows={[
           { label: "试运营交付利润", value: money(finance.trialDeliveryProfit), tone: finance.trialDeliveryProfit >= 0 ? "healthy" : "risk" },
-          { label: "全量合同交付利润", value: money(finance.fullDeliveryProfit), tone: finance.fullDeliveryProfit >= 0 ? "healthy" : "risk" },
-          { label: "扩张投入", value: debit(finance.expansionInvestment), tone: finance.expansionInvestment ? "risk" : "default" },
-          { label: "借款利息", value: debit(finance.borrowingInterest), tone: finance.borrowingInterest ? "risk" : "default" },
+          ...(hasFullContract ? [
+            { label: "全量合同交付利润", value: money(finance.fullDeliveryProfit), tone: finance.fullDeliveryProfit >= 0 ? "healthy" as const : "risk" as const },
+            { label: "扩张投入", value: debit(finance.expansionInvestment), tone: finance.expansionInvestment ? "risk" as const : "default" as const },
+            { label: "借款利息", value: debit(finance.borrowingInterest), tone: finance.borrowingInterest ? "risk" as const : "default" as const },
+          ] : []),
+          ...(game.company.loanBalance > 0 ? [{ label: "待偿债务", value: money(game.company.loanBalance), tone: "risk" as const }] : []),
           { label: "全局经营利润", value: money(finance.wholeGameProfit), tone: finance.wholeGameProfit >= 0 ? "healthy" : "risk" },
         ]} />
         <p>公司最终现金 {money(game.company.cash)}；甲方未用预算没有计入这笔利润。</p>
+        {game.company.loanBalance > 0 ? <p>仍有待偿债务 {money(game.company.loanBalance)}{game.ending === "overextended" ? "，公司因此处于透支扩张。" : "，后续经营需优先偿还。"}</p> : null}
       </section>
       <section>
         <h2>多少工作最终仍回到老板手里？</h2>
@@ -354,6 +376,7 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
       </section>
       <section>
         <h2>哪条经验和哪项权限造成了关键结果？</h2>
+        {collectiveTerminationCause ? <p>{collectiveTerminationCause}</p> : null}
         {keyCausalRuns.length ? <div className="v04-causal-entries">{keyCausalRuns.map((run) => {
           const scenario = scenarioForRun(run);
           if (!scenario) return null;

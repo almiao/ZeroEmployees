@@ -703,6 +703,7 @@ describe("V0.4 contract game", () => {
       deliveryProfit: -1_560,
       terminated: true,
     });
+    expect(game.company).toMatchObject({ cash: 0, loanBalance: 310 });
     expect(gameReducer(game, { type: "finish" }).ending).toBe("terminated");
   });
 
@@ -722,13 +723,28 @@ describe("V0.4 contract game", () => {
     const partialLoanState: V04GameState = {
       ...loanExpanded,
       stage: "full_two_review",
-      company: { ...loanExpanded.company, cash: 100 },
+      company: { ...loanExpanded.company, cash: 100, loanBalance: 0 },
       fullOneRuns: [],
       fullTwoRuns: [],
     };
     const settled = gameReducer(partialLoanState, { type: "submit_full_two" });
-    expect(settled.company.cash).toBe(-160);
-    expect(settled.company.loanBalance).toBeGreaterThan(0);
+    expect(settled.fullSettlement?.deliveryProfit).toBe(-260);
+    expect(settled.company).toMatchObject({ cash: 0, loanBalance: 160 });
+  });
+
+  it("books a trial termination loss as liability without creating negative cash", () => {
+    const pending = blankTrial("trial-liability");
+    const incident = routeRun("t07", "remote_guide");
+    const state: V04GameState = {
+      ...pending,
+      company: { ...pending.company, cash: 100 },
+      trialRuns: [incident, { ...incident, scenarioId: "t08" }],
+    };
+
+    const settled = gameReducer(state, { type: "submit_trial" });
+    expect(settled.trialSettlement?.deliveryProfit).toBe(-910);
+    expect(settled.company).toMatchObject({ cash: 0, loanBalance: 810 });
+    expect(settled.ending).toBe("terminated");
   });
 
   it("keeps the company small when the player declines expansion", () => {
@@ -737,6 +753,12 @@ describe("V0.4 contract game", () => {
     expect(finished.stage).toBe("final");
     expect(finished.ending).toBe("small_stable");
     expect(finished.company.cash).toBe(passed.company.cash);
+
+    const indebted = gameReducer({
+      ...passed,
+      company: { ...passed.company, loanBalance: 1 },
+    }, { type: "stay_small" });
+    expect(indebted.ending).toBe("overextended");
   });
 
   it.each([
