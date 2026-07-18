@@ -1,4 +1,9 @@
-import type { CompanyState, ContractDefinition } from "./types";
+import type {
+  CompanyState,
+  ContractDefinition,
+  ContractMetrics,
+  ContractSettlement,
+} from "./types";
 
 export const INITIAL_COMPANY: CompanyState = { cash: 800, ownerEnergy: 8, loanBalance: 0 };
 export const EXPANSION_COST = 600;
@@ -38,3 +43,77 @@ export const FULL_CONTRACT: ContractDefinition = {
   metricPenalty: 300,
   incidentPenalty: 500,
 };
+
+export function settleContract(
+  contract: ContractDefinition,
+  metrics: ContractMetrics,
+): ContractSettlement {
+  const onTimePassed = metrics.onTimeCount >= contract.onTimeTarget;
+  const satisfactionPassed = metrics.satisfiedCount >= contract.satisfactionTarget;
+  const repeatPassed = metrics.repeatCaseCount <= contract.maxRepeatCases;
+  const incidentPassed = metrics.majorIncidentCount === 0;
+  const qualityPassed = onTimePassed && satisfactionPassed && repeatPassed && incidentPassed;
+  const terminated =
+    metrics.majorIncidentCount >= 2 ||
+    (contract.phase === "full" && metrics.satisfiedCount < 10);
+
+  const recognizedServiceFee = terminated
+    ? Math.floor(contract.serviceFee * 0.4)
+    : contract.serviceFee;
+  const qualityBonus = qualityPassed ? contract.qualityBonus : 0;
+  const efficiencyBonus =
+    qualityPassed && metrics.dispositionSpend <= contract.efficiencyLine
+      ? contract.efficiencyBonus
+      : 0;
+  const failedMetricCount = [onTimePassed, satisfactionPassed, repeatPassed].filter(
+    (passed) => !passed,
+  ).length;
+  const penalties =
+    failedMetricCount * contract.metricPenalty +
+    metrics.majorIncidentCount * contract.incidentPenalty;
+  const budgetOverage = Math.max(0, metrics.dispositionSpend - contract.dispositionBudget);
+  const reasons: string[] = [];
+
+  if (!onTimePassed) reasons.push("按时结案未达标");
+  if (!satisfactionPassed) reasons.push("满意客户未达标");
+  if (!repeatPassed) reasons.push("二次售后超标");
+  if (!incidentPassed) reasons.push(`发生 ${metrics.majorIncidentCount} 次品牌重大事故`);
+
+  return {
+    recognizedServiceFee,
+    qualityBonus,
+    efficiencyBonus,
+    penalties,
+    budgetOverage,
+    deliveryProfit:
+      recognizedServiceFee +
+      qualityBonus +
+      efficiencyBonus -
+      contract.operatingCost -
+      penalties -
+      budgetOverage,
+    passed: qualityPassed && !terminated,
+    terminated,
+    reasons,
+  };
+}
+
+export function applyCashExpansion(company: CompanyState): CompanyState {
+  if (company.cash < EXPANSION_COST) {
+    throw new Error("公司现金不足以承接全量售后");
+  }
+
+  return { ...company, cash: company.cash - EXPANSION_COST };
+}
+
+export function applyLoanExpansion(company: CompanyState): CompanyState {
+  if (company.loanBalance > 0) {
+    throw new Error("本局已经使用扩张借款");
+  }
+
+  return {
+    ...company,
+    cash: company.cash + EXPANSION_LOAN_PRINCIPAL - EXPANSION_COST,
+    loanBalance: EXPANSION_LOAN_REPAYMENT,
+  };
+}
