@@ -42,7 +42,7 @@ const IDS = [
 const BLUEPRINTS = [
   ["t01", "trial", "确认缺滤篮", "reship_part", 45, "replace", 260],
   ["t02", "trial", "3C 型号错发且未激活", "recall_and_reship", 120, "price_protect", 50],
-  ["t03", "trial", "冰箱轻微凹痕但功能正常", "price_protect", 80, "replace", 750],
+  ["t03", "trial", "手机边框划痕但功能正常", "price_protect", 80, "replace", 750],
   ["t04", "trial", "家人已签收的物流争议", "verify", 20, "reship_part", 180],
   ["t05", "trial", "智能门锁安装参数错误", "remote_guide", 10, "replace", 420],
   ["t06", "trial", "扫地机器人 5GHz 配网失败", "remote_guide", 0, "replace", 350],

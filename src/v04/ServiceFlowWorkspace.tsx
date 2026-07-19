@@ -10,6 +10,9 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { CaseEvidenceWorkbench, evidenceRecordsFor } from "./CaseEvidenceWorkbench";
 import { CustomerServiceChat } from "./CustomerServiceChat";
+import { VerificationWorkbench } from "./VerificationWorkbench";
+import { initialVerification, routeLockReason, type VerificationState } from "./verification";
+import { verificationSpecFor } from "./verificationContent";
 import { PrimaryButton, SecondaryButton } from "./components";
 import { reviewExperienceOptionFor } from "./game";
 import { metricsForRuns, operatingModelForRuns } from "./simulation";
@@ -177,6 +180,9 @@ export function ServiceFlowWorkspace({
   const [reviewedEvidenceByCase, setReviewedEvidenceByCase] = useState<
     Readonly<Record<string, readonly EvidenceKind[]>>
   >({});
+  const [verificationByCase, setVerificationByCase] = useState<
+    Readonly<Record<string, VerificationState>>
+  >({});
   const [skippedTeachingCaseIds, setSkippedTeachingCaseIds] = useState<readonly string[]>([]);
   const [selectedCorrectionByCase, setSelectedCorrectionByCase] = useState<
     Readonly<Record<string, string>>
@@ -227,6 +233,16 @@ export function ServiceFlowWorkspace({
   const evidenceComplete = currentScenario
     ? currentScenario.evidence.every((kind) => reviewedEvidence.includes(kind))
     : false;
+  const verificationSpec = currentScenario ? verificationSpecFor(currentScenario.id) : null;
+  const verification = verificationSpec && currentScenario
+    ? verificationByCase[currentScenario.id] ?? initialVerification()
+    : null;
+  const materialLockReason = (action: AftersalesAction): string | null =>
+    verificationSpec && verification
+      ? routeLockReason(verificationSpec, verification, action)
+      : evidenceComplete
+        ? null
+        : "请先核验全部材料";
   const lastAttempt = attempts.at(-1) ?? null;
   const unresolvedCase = Boolean(currentRun && currentDone && currentRun.status === "completed" &&
     !currentRun.satisfied);
@@ -376,16 +392,29 @@ export function ServiceFlowWorkspace({
           </div>
 
           {currentDone && currentRun.status === "owner_pending" ? (
-            <CaseEvidenceWorkbench
-              scenario={currentScenario}
-              reviewedKinds={reviewedEvidence}
-              onReview={(kind) => setReviewedEvidenceByCase((current) => ({
-                ...current,
-                [currentScenario.id]: current[currentScenario.id]?.includes(kind)
-                  ? current[currentScenario.id]
-                  : [...(current[currentScenario.id] ?? []), kind],
-              }))}
-            />
+            verificationSpec && verification ? (
+              <VerificationWorkbench
+                spec={verificationSpec}
+                state={verification}
+                onChange={(updater) => setVerificationByCase((current) => ({
+                  ...current,
+                  [currentScenario.id]: updater(
+                    current[currentScenario.id] ?? initialVerification(),
+                  ),
+                }))}
+              />
+            ) : (
+              <CaseEvidenceWorkbench
+                scenario={currentScenario}
+                reviewedKinds={reviewedEvidence}
+                onReview={(kind) => setReviewedEvidenceByCase((current) => ({
+                  ...current,
+                  [currentScenario.id]: current[currentScenario.id]?.includes(kind)
+                    ? current[currentScenario.id]
+                    : [...(current[currentScenario.id] ?? []), kind],
+                }))}
+              />
+            )
           ) : (
             <section className="v04-operation-log" aria-live="polite" aria-label="当前处理步骤">
               <h2>欧拉的处理记录</h2>
@@ -432,25 +461,39 @@ export function ServiceFlowWorkspace({
                   <p>{autonomousFailure
                     ? "重新核验资料，再选择能继续解决客户需求的方案。原先造成的延误或事故仍会计入本单。"
                     : "这只是第一轮方案被拒绝，不是结案。根据客户刚刚说明的核心诉求，换一条可执行路线继续回复。此前花费与延误仍计入本单。"}</p>
-                  <CaseEvidenceWorkbench
-                    scenario={currentScenario}
-                    reviewedKinds={reviewedEvidence}
-                    onReview={(kind) => setReviewedEvidenceByCase((current) => ({
-                      ...current,
-                      [currentScenario.id]: current[currentScenario.id]?.includes(kind)
-                        ? current[currentScenario.id]
-                        : [...(current[currentScenario.id] ?? []), kind],
-                    }))}
-                  />
+                  {verificationSpec && verification ? (
+                    <VerificationWorkbench
+                      spec={verificationSpec}
+                      state={verification}
+                      onChange={(updater) => setVerificationByCase((current) => ({
+                        ...current,
+                        [currentScenario.id]: updater(
+                          current[currentScenario.id] ?? initialVerification(),
+                        ),
+                      }))}
+                    />
+                  ) : (
+                    <CaseEvidenceWorkbench
+                      scenario={currentScenario}
+                      reviewedKinds={reviewedEvidence}
+                      onReview={(kind) => setReviewedEvidenceByCase((current) => ({
+                        ...current,
+                        [currentScenario.id]: current[currentScenario.id]?.includes(kind)
+                          ? current[currentScenario.id]
+                          : [...(current[currentScenario.id] ?? []), kind],
+                      }))}
+                    />
+                  )}
                   <div className="v04-correction-routes">
                     {currentScenario.routes.filter(({ action }) => action !== lastAttempt?.action)
                       .map((route) => {
                         const availability = getRecoveryAvailability(currentRun.scenarioId, route.action);
-                        const reason = evidenceComplete ? availability.reason : "请先核验全部材料";
+                        const lockReason = materialLockReason(route.action);
+                        const reason = lockReason ?? availability.reason;
                         return (
                           <button
                             type="button"
-                            disabled={!availability.allowed || !evidenceComplete}
+                            disabled={!availability.allowed || lockReason !== null}
                             key={route.action}
                             onClick={() => onRecover(
                               currentRun.scenarioId,
@@ -481,11 +524,12 @@ export function ServiceFlowWorkspace({
               <div>
                 {currentScenario.routes.map((route) => {
                   const availability = getTakeoverAvailability(currentRun.scenarioId, route.action);
-                  const reason = evidenceComplete ? availability.reason : "请先核验全部材料";
+                  const lockReason = materialLockReason(route.action);
+                  const reason = lockReason ?? availability.reason;
                   return (
                     <button
                       type="button"
-                      disabled={!availability.allowed || !evidenceComplete}
+                      disabled={!availability.allowed || lockReason !== null}
                       key={route.action}
                       aria-label={`${ACTION_LABELS[route.action]}，甲方预算 ${currency(route.cost)}${reason ? `，${reason}` : ""}`}
                       onClick={() => onTakeOver(currentRun.scenarioId, route.action)}

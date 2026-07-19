@@ -54,9 +54,9 @@ const AUTHORED_RECORDS: Readonly<Record<string, Partial<Record<EvidenceKind, Omi
     device: { source: "设备激活记录", detail: "当前序列号未产生激活记录，保修计时尚未开始。", finding: "设备未激活，仍具备快速召回条件。", tone: "match" },
   },
   t03: {
-    customer: { source: "当前会话", detail: "客户确认制冷正常，不愿为侧面浅凹痕搬运整机。", finding: "客户目标是保留现机并获得合理回应。", tone: "plain" },
-    photo: { source: "外观照片 4 张", detail: "凹痕位于右侧板后段，未接触门封、铰链或裸露管路。", finding: "外观受损属实，照片未显示功能部件受损。", tone: "match" },
-    device: { source: "24 小时温度记录", detail: "冷藏室 3-5℃，冷冻室 -17 至 -19℃，压缩机运行周期正常。", finding: "功能记录与客户陈述一致。", tone: "match" },
+    customer: { source: "当前会话", detail: "客户确认手机功能正常，不愿为边框划痕折腾换机。", finding: "客户目标是保留现机并获得合理回应。", tone: "plain" },
+    photo: { source: "边框照片 4 张", detail: "右侧边框中段两道划痕，拍摄时间为签收当日上午。", finding: "外观受损属实，照片未显示功能部件受损。", tone: "match" },
+    device: { source: "远程自检报告", detail: "通话、充电、屏显自检通过，设备于签收当日激活。", finding: "功能记录与客户陈述一致。", tone: "match" },
   },
   t04: {
     customer: { source: "当前会话", detail: "客户下班回家后未见包裹，但提到同姓父亲可能代收，电话暂未接通。", finding: "“未收到”尚未被证实，存在家庭代收可能。", tone: "warning" },

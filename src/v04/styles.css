@@ -3385,3 +3385,366 @@ button.v04-service-message-bubble[aria-pressed="true"] {
     grid-column: auto;
   }
 }
+
+/* ===== 深单核验桌面（阶段 A） ===== */
+
+.v04-verify-workbench {
+  display: grid;
+  gap: 10px;
+}
+
+.v04-verify-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.v04-verify-heading h2,
+.v04-verify-heading p {
+  margin: 0;
+}
+
+.v04-verify-heading p {
+  margin-top: 4px;
+  color: var(--v04-muted);
+  font-size: 0.65rem;
+  line-height: 1.45;
+}
+
+.v04-verify-heading > span {
+  flex: none;
+  color: var(--v04-muted);
+  font-size: 0.64rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.v04-verify-artifact-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.v04-verify-artifact-tabs button {
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--v04-line);
+  border-radius: 5px;
+  background: var(--v04-surface);
+  color: var(--v04-ink-soft);
+  cursor: pointer;
+  text-align: left;
+}
+
+.v04-verify-artifact-tabs button:hover,
+.v04-verify-artifact-tabs button[aria-pressed="true"] {
+  border-color: var(--v04-cobalt);
+  color: var(--v04-cobalt-dark);
+}
+
+.v04-verify-artifact-tabs button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.v04-verify-artifact-tabs button > svg:last-child {
+  color: var(--v04-green);
+}
+
+.v04-verify-artifacts {
+  display: grid;
+  gap: 8px;
+}
+
+.v04-verify-artifact {
+  padding: 9px 10px;
+  display: grid;
+  gap: 7px;
+  border: 1px solid var(--v04-line);
+  border-radius: 6px;
+  background: var(--v04-surface);
+}
+
+.v04-verify-artifact > strong {
+  font-size: 0.68rem;
+}
+
+.v04-verify-artifact > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.v04-verify-field {
+  min-width: 0;
+  padding: 5px 8px;
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--v04-line);
+  border-radius: 5px;
+  background: var(--v04-surface-soft);
+  color: var(--v04-ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+.v04-verify-field small {
+  color: var(--v04-muted);
+  font-size: 0.6rem;
+  line-height: 1.3;
+}
+
+.v04-verify-field span {
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.v04-verify-field:hover {
+  border-color: var(--v04-cobalt);
+}
+
+.v04-verify-field[aria-pressed="true"] {
+  border-color: var(--v04-cobalt);
+  background: #e8eefb;
+  color: var(--v04-cobalt-dark);
+}
+
+.v04-verify-empty {
+  margin: 0;
+  color: var(--v04-muted);
+  font-size: 0.65rem;
+  line-height: 1.45;
+}
+
+.v04-verify-mark-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.v04-verify-mark {
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid var(--v04-cobalt);
+  border-radius: 5px;
+  background: var(--v04-cobalt);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.v04-verify-mark:disabled {
+  border-color: var(--v04-line);
+  background: var(--v04-surface-soft);
+  color: var(--v04-muted);
+  cursor: not-allowed;
+}
+
+.v04-verify-mark-bar small {
+  color: var(--v04-muted);
+  font-size: 0.63rem;
+}
+
+.v04-verify-response {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--v04-line-strong);
+  background: var(--v04-surface-soft);
+  font-size: 0.67rem;
+  line-height: 1.5;
+}
+
+.v04-verify-response.hit {
+  border-left-color: var(--v04-green);
+  background: var(--v04-green-soft);
+}
+
+.v04-verify-record {
+  display: grid;
+  gap: 6px;
+}
+
+.v04-verify-record h3 {
+  margin: 0;
+  font-size: 0.68rem;
+}
+
+.v04-verify-record p {
+  margin: 0;
+  color: var(--v04-muted);
+  font-size: 0.64rem;
+  line-height: 1.45;
+}
+
+.v04-verify-record ol {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+  list-style: none;
+}
+
+.v04-verify-record li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.66rem;
+  line-height: 1.5;
+}
+
+.v04-verify-record li > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--v04-green);
+}
+
+.v04-verify-record li small {
+  display: block;
+  color: var(--v04-muted);
+  font-size: 0.62rem;
+}
+
+.v04-manual-reader {
+  border: 1px solid var(--v04-line);
+  border-radius: 6px;
+  background: var(--v04-surface);
+}
+
+.v04-manual-reader > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  color: var(--v04-cobalt-dark);
+  font-size: 0.67rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.v04-manual-reader > summary::-webkit-details-marker {
+  display: none;
+}
+
+.v04-manual-body {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 4px 12px 12px;
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--v04-line);
+}
+
+.v04-manual-body h3 {
+  margin: 6px 0 0;
+  font-size: 0.66rem;
+}
+
+.v04-manual-body h4 {
+  margin: 4px 0 0;
+  font-size: 0.64rem;
+}
+
+.v04-manual-body dl {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.v04-manual-body dt {
+  font-size: 0.63rem;
+  font-weight: 700;
+}
+
+.v04-manual-body dd {
+  margin: 1px 0 0;
+  color: var(--v04-ink-soft);
+  font-size: 0.63rem;
+  line-height: 1.5;
+}
+
+.v04-manual-body p {
+  margin: 3px 0 0;
+  color: var(--v04-ink-soft);
+  font-size: 0.63rem;
+  line-height: 1.5;
+}
+
+.v04-manual-advisory strong {
+  color: var(--v04-cobalt-dark);
+}
+
+.v04-verify-targets {
+  padding: 9px 10px;
+  display: grid;
+  gap: 6px;
+  border: 1px dashed var(--v04-line-strong);
+  border-radius: 6px;
+  background: var(--v04-surface);
+}
+
+.v04-verify-targets h3 {
+  margin: 0;
+  font-size: 0.66rem;
+}
+
+.v04-verify-targets ul {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  list-style: none;
+}
+
+.v04-verify-targets li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.66rem;
+  color: var(--v04-ink-soft);
+}
+
+.v04-verify-targets li.done {
+  color: var(--v04-green);
+  font-weight: 700;
+}
+
+.v04-verify-targets li > svg {
+  flex: none;
+  color: var(--v04-green);
+}
+
+.v04-verify-target-slot {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--v04-line-strong);
+  border-radius: 3px;
+}
+
+.v04-verify-targets p {
+  margin: 0;
+  color: var(--v04-muted);
+  font-size: 0.62rem;
+  line-height: 1.4;
+}
+
+.v04-verify-mark.corroborate {
+  border-color: var(--v04-teal);
+  background: var(--v04-teal);
+}
+
+.v04-verify-mark.corroborate:disabled {
+  border-color: var(--v04-line);
+  background: var(--v04-surface-soft);
+}

@@ -14,7 +14,7 @@ type RouteDialogue = readonly [agentReply: string, customerReply: string, closin
 const MATERIALS: Readonly<Record<string, CaseMaterials>> = {
   t01: { opening: [{ kind: "order", label: "订单 104728", detail: "澜川 C2 咖啡机，标准套装" }, { kind: "image", label: "开箱照片", detail: "配件槽位为空" }], followup: [{ kind: "image", label: "补充照片 3 张", detail: "泡沫正反面与全部配件" }] },
   t02: { opening: [{ kind: "order", label: "订单 105193", detail: "256G 深空灰平板" }, { kind: "image", label: "设备背标照片", detail: "背标显示 128G" }], followup: [{ kind: "image", label: "封膜照片", detail: "仅背标处揭开" }] },
-  t03: { opening: [{ kind: "order", label: "订单 105876", detail: "双门冰箱，已完成安装" }, { kind: "image", label: "侧板照片 4 张", detail: "右侧板后段浅凹痕" }], followup: [{ kind: "device", label: "温度截图", detail: "冷藏 4℃，冷冻 -18℃" }] },
+  t03: { opening: [{ kind: "order", label: "订单 105876", detail: "澜川 X7 256G 曜黑" }, { kind: "image", label: "边框照片 4 张", detail: "右侧边框中段两道划痕" }], followup: [{ kind: "device", label: "远程自检报告", detail: "通话、充电、屏显正常" }] },
   t04: { opening: [{ kind: "order", label: "订单 106244", detail: "空气炸锅，送至松涛苑" }, { kind: "logistics", label: "物流卡片", detail: "18:07 已签收" }], followup: [{ kind: "image", label: "签收底稿", detail: "门牌 6 栋 702，签收人陈先生" }] },
   t05: { opening: [{ kind: "order", label: "订单 106931", detail: "智能门锁标准锁体" }, { kind: "image", label: "安装报错照片", detail: "锁舌行程不足" }], followup: [{ kind: "image", label: "门体测量照片", detail: "门厚约 55 毫米" }] },
   t06: { opening: [{ kind: "order", label: "订单 107408", detail: "扫地机器人 R6" }, { kind: "image", label: "配网截图", detail: "进度停在 60%" }], followup: [{ kind: "device", label: "路由器设置截图", detail: "支持拆分 2.4GHz 与 5GHz" }] },
@@ -48,8 +48,8 @@ const ROUTE_DIALOGUES: Readonly<Record<string, Partial<Record<AftersalesAction, 
     price_protect: ["这边可以补你 50 元差价，现有 128G 设备继续保留。", "我缺的不是这 50 元。课程资料装不下，明天下午我必须拿到 256G。", "明白，你要的是明天下午前能用的 256G，不是差价。我马上重新处理。"],
   },
   t03: {
-    price_protect: ["制冷、门封和管路都正常。侧板凹痕补偿 80 元，你可以保留现机。", "可以，痕迹放进橱柜也看不到，这样省得搬来搬去。", "补偿已经原路提交，冰箱保修不受影响。"],
-    replace: ["我给你安排整机换新，需要先腾空冰箱并等待再次搬运。", "我已经说了不想搬大件，功能正常，为这个浅痕换整机太麻烦。", "明白，你不希望为外观浅痕再搬一次。我先停掉换新申请，重新给你方案。"],
+    price_protect: ["功能自检和签收当日的照片都已核对。按到货外观损伤补偿 80 元，现机保留，保修不受影响。", "可以，我本来也不想为两道划痕跑一趟换机。", "补偿已经原路提交，这两道划痕的影像记录会留在本单。"],
+    replace: ["我给你安排整机换新，需要先回收现机再发新机。", "我说过不想折腾换机，资料还得重新迁，功能又没坏。", "明白，你不希望为外观划痕重新迁移资料。我先停掉换新申请，重新给你方案。"],
   },
   t04: {
     verify: ["我先联系站点，同时请你再联系一下家人，确认储物间和门口。", "找到啦，我爸真的收进储物间了，刚才手机静音没听见。", "包裹位置已确认，我会把这次签收说明补进订单。"],
