@@ -4,6 +4,7 @@ import {
   FULL_AUTHORITY,
   REVIEW_EXPERIENCE_OPTIONS,
   createGame,
+  expansionReadiness,
   financialSummary,
   gameReducer,
   takeoverAvailability,
@@ -97,7 +98,7 @@ function finalFixture(
   return {
     ...createGame("ending-fixture"),
     stage: "final",
-    company: { cash: 3_000, ownerEnergy: 3, loanBalance: 0 },
+    company: { cash: 3_000, loanBalance: 0 },
     trialSettlement: PASSED_TRIAL_SETTLEMENT,
     fullSettlement: {
       recognizedServiceFee: FULL_CONTRACT.serviceFee,
@@ -131,7 +132,7 @@ describe("V0.4 contract game", () => {
 
     const loanPath = finalFixture({
       expansionMode: "loan",
-      company: { cash: 3_600, ownerEnergy: 3, loanBalance: 0 },
+      company: { cash: 3_600, loanBalance: 0 },
     });
     expect(financialSummary(loanPath)).toEqual({
       trialDeliveryProfit: 1_050,
@@ -196,7 +197,60 @@ describe("V0.4 contract game", () => {
     expect(game.stage).toBe("trial_review");
     expect(game.notebook).toBe(openingNotebook);
     expect(game.skippedTeachingCaseIds).toEqual(["t01", "t05"]);
-    expect(game.trialRuns.every(({ status }) => status === "owner_pending")).toBe(true);
+    expect(game.trialRuns.filter(({ status }) => status === "completed").map(({ scenarioId }) => scenarioId))
+      .toEqual(["t01", "t05"]);
+    expect(game.trialRuns.filter(({ status }) => status === "owner_pending")).toHaveLength(6);
+  });
+
+  it("passes the trial through fully manual service but cannot scale the owner-dependent process", () => {
+    let game = blankTrial("manual-small-business");
+    for (const scenario of TRIAL_CASES) {
+      const run = game.trialRuns.find(({ scenarioId }) => scenarioId === scenario.id);
+      if (run?.status === "owner_pending") {
+        game = gameReducer(game, {
+          type: "take_over",
+          caseId: scenario.id,
+          action: scenario.efficientAction,
+        });
+      }
+    }
+
+    game = gameReducer(game, { type: "submit_trial" });
+
+    expect(game.stage).toBe("trial_settlement");
+    expect(game.trialSettlement?.passed).toBe(true);
+    expect(expansionReadiness(game)).toMatchObject({
+      ready: false,
+      autonomousCount: 0,
+      ownerDependencyCount: 8,
+      projectedOwnerDependencyCount: 16,
+    });
+    expect(() => gameReducer(game, { type: "expand_with_cash" })).toThrow(
+      "当前运营方式仍然过度依赖老板",
+    );
+    expect(gameReducer(game, { type: "stay_small" }).ending).toBe("small_stable");
+  });
+
+  it("records the guided decision as owner work while Euler observes", () => {
+    let game = gameReducer(createGame("guided-decision"), { type: "start" });
+    game = gameReducer(game, {
+      type: "approve_guided_action",
+      caseId: "t01",
+      action: "reship_part",
+    });
+    game = gameReducer(game, { type: "skip_guided_teaching", caseId: "t01" });
+
+    game = gameReducer(game, {
+      type: "approve_guided_action",
+      caseId: "t05",
+      action: "replace",
+    });
+
+    const run = game.trialRuns.find(({ scenarioId }) => scenarioId === "t05");
+    expect(run?.rationale).toBe("老板直接接待客户并亲自执行“整机换新”；欧拉只在旁听。");
+    expect(run?.summary).toMatch(/第二次安装失败/);
+    expect(run?.authorizationUses.every(({ mode }) => mode === "owner")).toBe(true);
+    expect(game.trialBudgetRemaining).toBe(235);
   });
 
   it.each([
@@ -223,7 +277,6 @@ describe("V0.4 contract game", () => {
       majorIncidentCount: 0,
       dispositionSpend: 365,
     });
-    expect(game.company.ownerEnergy).toBe(3);
     expect(game.trialRuns.find(({ scenarioId }) => scenarioId === "t07")?.status).toBe(
       "owner_pending",
     );
@@ -241,7 +294,6 @@ describe("V0.4 contract game", () => {
     expect(fullMetrics.satisfiedCount).toBeGreaterThanOrEqual(14);
     expect(fullMetrics.repeatCaseCount).toBeLessThanOrEqual(1);
     expect(fullMetrics.majorIncidentCount).toBe(0);
-    expect(game.company.ownerEnergy).toBe(3);
     expect(game.company.loanBalance).toBe(0);
     expect(game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")).toMatchObject({
       status: "owner_pending",
@@ -284,7 +336,8 @@ describe("V0.4 contract game", () => {
     let game = blankTrial();
 
     expect(game.stage).toBe("trial_review");
-    expect(game.trialRuns.every(({ status }) => status === "owner_pending")).toBe(true);
+    expect(game.trialRuns.filter(({ status }) => status === "completed")).toHaveLength(2);
+    expect(game.trialRuns.filter(({ status }) => status === "owner_pending")).toHaveLength(6);
     game = gameReducer(game, { type: "submit_trial" });
     expect(game.stage).toBe("remediation");
     expect(game.trialSettlement?.passed).toBe(false);
@@ -301,7 +354,7 @@ describe("V0.4 contract game", () => {
       deliveryProfit: -310,
     });
     expect(game.ending).toBe("overextended");
-    expect(game.company).toEqual({ cash: 490, ownerEnergy: 8, loanBalance: 0 });
+    expect(game.company).toEqual({ cash: 490, loanBalance: 0 });
   });
 
   it("retries pending runs only and never rewrites t08's completed wrong outcome", () => {
@@ -328,29 +381,22 @@ describe("V0.4 contract game", () => {
     expect(Object.isFrozen(game.trialRuns)).toBe(true);
   });
 
-  it("charges exact persistent energy costs and rejects work it cannot fund", () => {
-    let game = teachBroadTrial("session-energy");
-    expect(game.company.ownerEnergy).toBe(6);
+  it("allows audits, teaching and manual work without an action-point gate", () => {
+    let game = teachBroadTrial("session-no-action-points");
+    const companyBefore = game.company;
     game = gameReducer(game, { type: "open_case", caseId: "t03" });
     game = gameReducer(game, { type: "deep_audit", caseId: "t03" });
-    expect(game.company.ownerEnergy).toBe(5);
     game = gameReducer(game, { type: "take_over", caseId: "t03", action: "price_protect" });
-    expect(game.company.ownerEnergy).toBe(3);
     game = gameReducer(game, { type: "save_review_experience", caseId: "t07" });
-    expect(game.company.ownerEnergy).toBe(2);
     game = gameReducer(game, {
       type: "change_authority",
       authority: { enabledTools: [], actionCaps: {} },
     });
-    expect(game.company.ownerEnergy).toBe(2);
     game = gameReducer(game, { type: "open_case", caseId: "t04" });
     game = gameReducer(game, { type: "deep_audit", caseId: "t04" });
     game = gameReducer(game, { type: "save_review_experience", caseId: "t04" });
-    expect(game.company.ownerEnergy).toBe(0);
-    expect(() =>
-      gameReducer(game, { type: "take_over", caseId: "t07", action: "isolate" }),
-    ).toThrow("老板精力不足");
-    expect(game.company.ownerEnergy).toBe(0);
+    game = gameReducer(game, { type: "take_over", caseId: "t07", action: "isolate" });
+    expect(game.company).toEqual(companyBefore);
   });
 
   it("opens and closes a review order without consuming resources", () => {
@@ -454,7 +500,7 @@ describe("V0.4 contract game", () => {
     expect(pendingF04?.status).toBe("owner_pending");
     const reviewed = gameReducer(game, { type: "save_review_experience", caseId: "f04" });
 
-    expect(reviewed.company.ownerEnergy).toBe(game.company.ownerEnergy - 1);
+    expect(reviewed.company).toEqual(game.company);
     expect(reviewed.fullBudgetRemaining).toBe(game.fullBudgetRemaining - 800);
     expect(reviewed.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")).toMatchObject({
       status: "completed",
@@ -525,34 +571,30 @@ describe("V0.4 contract game", () => {
 
   it("uses one affordability decision for successive owner takeovers", () => {
     let game = blankTrial("session-takeover-affordability");
+    game = { ...game, company: { ...game.company, cash: 500 } };
 
     expect(takeoverAvailability(game, "t03", "replace")).toEqual({
       allowed: true,
       reason: null,
     });
     game = gameReducer(game, { type: "take_over", caseId: "t03", action: "replace" });
-    expect(takeoverAvailability(game, "t05", "replace")).toEqual({
+    expect(takeoverAvailability(game, "t06", "replace")).toEqual({
       allowed: true,
       reason: null,
     });
-    game = gameReducer(game, { type: "take_over", caseId: "t05", action: "replace" });
+    game = gameReducer(game, { type: "take_over", caseId: "t06", action: "replace" });
 
-    expect(takeoverAvailability(game, "t06", "replace")).toEqual({
+    expect(takeoverAvailability(game, "t02", "recall_and_reship")).toEqual({
       allowed: false,
       reason: "甲方处置预算和公司现金不足",
     });
     expect(() =>
-      gameReducer(game, { type: "take_over", caseId: "t06", action: "replace" }),
+      gameReducer(game, { type: "take_over", caseId: "t02", action: "recall_and_reship" }),
     ).toThrow("甲方处置预算和公司现金不足");
     expect(takeoverAvailability(game, "t03", "replace")).toEqual({
       allowed: false,
       reason: "这笔售后已经结案",
     });
-    expect(takeoverAvailability(
-      { ...game, company: { ...game.company, ownerEnergy: 1 } },
-      "t07",
-      "isolate",
-    )).toEqual({ allowed: false, reason: "老板精力不足" });
   });
 
   it("counts first-batch overage before funding a second-batch takeover", () => {
@@ -612,8 +654,6 @@ describe("V0.4 contract game", () => {
   it.each([
     ["cash", Number.NaN],
     ["cash", -1],
-    ["energy", Number.NaN],
-    ["energy", -1],
     ["loan", Number.NaN],
     ["budget", Number.NaN],
     ["budget", -1],
@@ -623,7 +663,6 @@ describe("V0.4 contract game", () => {
       ...game,
       company: {
         cash: field === "cash" ? value : game.company.cash,
-        ownerEnergy: field === "energy" ? value : game.company.ownerEnergy,
         loanBalance: field === "loan" ? value : game.company.loanBalance,
       },
       trialBudgetRemaining: field === "budget" ? value : game.trialBudgetRemaining,
@@ -669,7 +708,6 @@ describe("V0.4 contract game", () => {
     game = gameReducer(game, { type: "save_review_experience", caseId: "t03" });
     game = gameReducer(game, { type: "submit_trial" });
     expect(game.trialSettlement?.passed).toBe(true);
-    expect(game.company.ownerEnergy).toBe(4);
     game = gameReducer(game, { type: "expand_with_cash" });
     expect(game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")?.status).toBe(
       "owner_pending",
@@ -702,7 +740,6 @@ describe("V0.4 contract game", () => {
     expect(changedAuthority.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")?.authorizationUses)
       .toEqual(manualF04?.authorizationUses);
     game = gameReducer(game, { type: "take_over", caseId: "f08", action: "remote_guide" });
-    expect(game.company.ownerEnergy).toBe(0);
     expect(game.frozenActions).toEqual(["verify", "remote_guide"]);
     expect(game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")).toMatchObject({
       status: "completed",
@@ -789,16 +826,100 @@ describe("V0.4 contract game", () => {
     expect(indebted.ending).toBe("overextended");
   });
 
+  it("keeps Euler's failed attempt and adds the owner's recovery without erasing consequences", () => {
+    const before = teachBroadTrial("session-live-recovery");
+    const failed = before.trialRuns.find(({ scenarioId }) => scenarioId === "t08");
+    expect(failed).toMatchObject({
+      status: "completed",
+      action: "reship_part",
+      satisfied: false,
+      repeatCase: true,
+      dispositionSpend: 90,
+    });
+    expect(takeoverAvailability(before, "t08", "verify", true).allowed).toBe(true);
+
+    const after = gameReducer(before, {
+      type: "recover_case",
+      caseId: "t08",
+      action: "verify",
+      correctionAnchor: "我先按照片里的旧机序列号补一只遥控器。",
+    });
+    const recovered = after.trialRuns.find(({ scenarioId }) => scenarioId === "t08");
+
+    expect(recovered).toMatchObject({
+      action: "verify",
+      dispositionSpend: 180,
+      satisfied: true,
+      repeatCase: true,
+      onTime: false,
+      majorIncident: false,
+      attempts: [
+        { action: "reship_part", mode: "autonomous", correctionAnchor: null },
+        {
+          action: "verify",
+          mode: "owner",
+          correctionAnchor: "我先按照片里的旧机序列号补一只遥控器。",
+        },
+      ],
+    });
+    expect(recovered?.authorizationUses.map(({ mode }) => mode)).toEqual([
+      "autonomous",
+      "owner",
+      "owner",
+    ]);
+    expect(after.trialBudgetRemaining).toBe(before.trialBudgetRemaining - 90);
+  });
+
+  it("keeps an owner-handled case open after the customer rejects the first proposal", () => {
+    const before = blankTrial("session-owner-continuation");
+    const firstAttempt = gameReducer(before, {
+      type: "take_over",
+      caseId: "t02",
+      action: "price_protect",
+    });
+    expect(firstAttempt.trialRuns.find(({ scenarioId }) => scenarioId === "t02")).toMatchObject({
+      action: "price_protect",
+      satisfied: false,
+      repeatCase: true,
+      dispositionSpend: 50,
+      attempts: [{ action: "price_protect", mode: "owner", correctionAnchor: null }],
+    });
+    expect(takeoverAvailability(firstAttempt, "t02", "recall_and_reship", true).allowed)
+      .toBe(true);
+
+    const resolved = gameReducer(firstAttempt, {
+      type: "recover_case",
+      caseId: "t02",
+      action: "recall_and_reship",
+      correctionAnchor: "我缺的不是这 50 元。课程资料装不下，明天下午我必须拿到 256G。",
+    });
+    expect(resolved.trialRuns.find(({ scenarioId }) => scenarioId === "t02")).toMatchObject({
+      action: "recall_and_reship",
+      satisfied: true,
+      repeatCase: true,
+      onTime: false,
+      dispositionSpend: 170,
+      attempts: [
+        { action: "price_protect", mode: "owner", correctionAnchor: null },
+        {
+          action: "recall_and_reship",
+          mode: "owner",
+          correctionAnchor: "我缺的不是这 50 元。课程资料装不下，明天下午我必须拿到 256G。",
+        },
+      ],
+    });
+    expect(resolved.trialBudgetRemaining).toBe(before.trialBudgetRemaining - 170);
+  });
+
   it.each([
     ["terminated", finalFixture({}, { terminated: true })],
     [
       "overextended",
-      finalFixture({ company: { cash: 3_000, ownerEnergy: 3, loanBalance: 1 } }),
+      finalFixture({ company: { cash: 3_000, loanBalance: 1 } }),
     ],
-    ["overextended", finalFixture({ company: { cash: 800, ownerEnergy: 3, loanBalance: 0 } })],
-    ["overextended", finalFixture({ company: { cash: 799, ownerEnergy: 3, loanBalance: 0 } })],
-    ["overextended", finalFixture({ company: { cash: 3_000, ownerEnergy: 0, loanBalance: 0 } })],
-    ["small_stable", finalFixture({ company: { cash: 2_499, ownerEnergy: 3, loanBalance: 0 } })],
+    ["overextended", finalFixture({ company: { cash: 800, loanBalance: 0 } })],
+    ["overextended", finalFixture({ company: { cash: 799, loanBalance: 0 } })],
+    ["small_stable", finalFixture({ company: { cash: 2_499, loanBalance: 0 } })],
     [
       "scaling",
       finalFixture({

@@ -34,6 +34,26 @@ export interface BatchSimulationResult {
   readonly budgetRemaining: number;
 }
 
+export interface OperatingModelMetrics {
+  readonly autonomousCount: number;
+  readonly ownerHandledCount: number;
+  readonly ownerPendingCount: number;
+}
+
+export function operatingModelForRuns(
+  runs: readonly CaseRun[],
+): OperatingModelMetrics {
+  const completed = runs.filter(({ status }) => status === "completed");
+  return Object.freeze({
+    autonomousCount: completed.filter((run) =>
+      run.authorizationUses.length > 0 &&
+      run.authorizationUses.every(({ mode }) => mode === "autonomous")).length,
+    ownerHandledCount: completed.filter((run) =>
+      run.authorizationUses.some(({ mode }) => mode === "owner")).length,
+    ownerPendingCount: runs.filter(({ status }) => status === "owner_pending").length,
+  });
+}
+
 function assertValidBudget(budgetRemaining: number): void {
   if (!Number.isFinite(budgetRemaining) || budgetRemaining < 0) {
     throw new Error("甲方处置预算必须是非负有限数值");
@@ -89,6 +109,7 @@ function pendingRun(scenario: AftersalesCaseDefinition, rationale: string): Case
     rationale,
     summary: "等待老板处理，尚未形成客户结果。",
     authorizationUses: EMPTY_AUTHORIZATION_USES,
+    attempts: [],
   });
 }
 
@@ -138,6 +159,11 @@ export function simulateCase(input: SimulationInput): CaseRun {
       authorityCap: input.authority.actionCaps[step.action] ?? null,
       mode: "autonomous" as const,
     }))),
+    attempts: Object.freeze([{
+      action: route.action,
+      mode: "autonomous" as const,
+      correctionAnchor: null,
+    }]),
   });
 }
 
@@ -164,6 +190,38 @@ export function simulateBatch(input: BatchSimulationInput): BatchSimulationResul
     runs: Object.freeze(runs),
     budgetRemaining,
   });
+}
+
+export interface ExperienceReturns {
+  readonly autonomousCount: number;
+  readonly satisfiedCount: number;
+  readonly repeatCaseCount: number;
+  readonly majorIncidentCount: number;
+  readonly dispositionSpend: number;
+}
+
+export function experienceReturnsByPage(
+  runs: readonly CaseRun[],
+): ReadonlyMap<string, ExperienceReturns> {
+  const returns = new Map<string, ExperienceReturns>();
+  for (const run of runs) {
+    if (run.status !== "completed" || run.recalledPageId === null) continue;
+    const previous = returns.get(run.recalledPageId) ?? {
+      autonomousCount: 0,
+      satisfiedCount: 0,
+      repeatCaseCount: 0,
+      majorIncidentCount: 0,
+      dispositionSpend: 0,
+    };
+    returns.set(run.recalledPageId, {
+      autonomousCount: previous.autonomousCount + 1,
+      satisfiedCount: previous.satisfiedCount + (run.satisfied ? 1 : 0),
+      repeatCaseCount: previous.repeatCaseCount + (run.repeatCase ? 1 : 0),
+      majorIncidentCount: previous.majorIncidentCount + (run.majorIncident ? 1 : 0),
+      dispositionSpend: previous.dispositionSpend + run.dispositionSpend,
+    });
+  }
+  return returns;
 }
 
 export function metricsForRuns(runs: readonly CaseRun[]): ContractMetrics {

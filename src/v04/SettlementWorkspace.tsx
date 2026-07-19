@@ -15,6 +15,7 @@ import {
   TRIAL_CONTRACT,
 } from "./contracts";
 import {
+  expansionReadiness,
   financialSummary,
   type GameAction,
   type GameEnding,
@@ -68,6 +69,9 @@ const ENDING_LABELS: Readonly<Record<GameEnding, string>> = {
 };
 
 function endingLabel(game: V04GameState): string {
+  if (game.expansionMode === null && game.trialSettlement?.passed === false) {
+    return game.trialSettlement.deliveryProfit < 0 ? "试运营亏损" : "试运营未通过";
+  }
   if (game.ending === "overextended" && game.expansionMode === null) {
     return "试运营亏损";
   }
@@ -172,21 +176,34 @@ function ExpansionChoices({ game, dispatch }: {
   readonly game: V04GameState;
   readonly dispatch: Dispatch<GameAction>;
 }) {
+  const readiness = expansionReadiness(game);
   const cashAfter = game.company.cash - EXPANSION_COST;
-  const canPayCash = cashAfter >= 0;
+  const canPayCash = cashAfter >= 0 && readiness.ready;
   return (
     <section className="v04-expansion" aria-labelledby="v04-expansion-title">
       <div className="v04-section-heading">
         <span>下一份合同</span>
         <h2 id="v04-expansion-title">决定公司如何承接 16 笔全量售后</h2>
       </div>
+      <section className={`v04-capacity-test ${readiness.ready ? "is-ready" : "is-blocked"}`} aria-label="扩张压力测试">
+        <div>
+          <strong>{readiness.ready ? "当前流程可以支持扩张" : "当前流程仍然依赖老板"}</strong>
+          <p>{readiness.reason}</p>
+        </div>
+        <dl>
+          <div><dt>预计欧拉自主完成</dt><dd>{readiness.projectedAutonomousCount}/16</dd></div>
+          <div><dt>预计回到老板手里</dt><dd>{readiness.projectedOwnerDependencyCount}/16</dd></div>
+        </dl>
+      </section>
       <div className="v04-expansion-options">
         <article>
           <Buildings size={24} weight="duotone" aria-hidden="true" />
           <h3>自有现金扩张</h3>
           <strong>投入 {money(EXPANSION_COST)}</strong>
           <p>当前 {money(game.company.cash)} · 投入后 {money(cashAfter)}</p>
-          {!canPayCash ? <small>公司现金还不足以承担这次投入。</small> : null}
+          {!readiness.ready
+            ? <small>先证明至少一半试运营订单能由欧拉自主完成。</small>
+            : !canPayCash ? <small>公司现金还不足以承担这次投入。</small> : null}
           <PrimaryButton
             disabled={!canPayCash}
             aria-label={`自有现金扩张，投入 ${money(EXPANSION_COST)}`}
@@ -198,7 +215,9 @@ function ExpansionChoices({ game, dispatch }: {
           <h3>借款扩张</h3>
           <strong>借款 {money(EXPANSION_LOAN_PRINCIPAL)}，最终偿还 {money(EXPANSION_LOAN_REPAYMENT)}</strong>
           <p>利息压力 {money(EXPANSION_LOAN_REPAYMENT - EXPANSION_LOAN_PRINCIPAL)}，全量结算后优先偿还。</p>
+          {!readiness.ready ? <small>借款能补现金，不能替代可扩张的运营流程。</small> : null}
           <PrimaryButton
+            disabled={!readiness.ready}
             aria-label={`借款扩张，借款 ${money(EXPANSION_LOAN_PRINCIPAL)}，最终偿还 ${money(EXPANSION_LOAN_REPAYMENT)}`}
             onClick={() => dispatch({ type: "expand_with_loan" })}
           >借款承接全量合同</PrimaryButton>
@@ -317,7 +336,10 @@ function terminationCause(game: V04GameState): string | null {
   return "甲方依据本期整体交付结果终止合同";
 }
 
-function FinalReport({ game }: { readonly game: V04GameState }) {
+function FinalReport({ game, dispatch }: {
+  readonly game: V04GameState;
+  readonly dispatch: Dispatch<GameAction>;
+}) {
   if (!game.ending) throw new Error("经营结论尚未生成");
   const hasFullContract = game.expansionMode !== null;
   const allRuns = hasFullContract
@@ -325,11 +347,16 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
     : [...game.trialRuns];
   const completed = allRuns.filter(({ status }) => status === "completed");
   const pending = allRuns.filter(({ status }) => status === "owner_pending");
-  const manual = completed.filter(({ rationale }) => rationale.startsWith("老板依据"));
+  const manual = completed.filter((run) =>
+    run.authorizationUses.some(({ mode }) => mode === "owner"));
   const incidents = completed.filter(({ majorIncident }) => majorIncident);
   const dissatisfied = completed.filter(({ satisfied }) => !satisfied);
   const repeats = completed.filter(({ repeatCase }) => repeatCase);
   const budgetLines = completed.filter(({ dispositionSpend }) => dispositionSpend > 0);
+  const budgetSpendTotal = budgetLines.reduce(
+    (total, run) => total + run.dispositionSpend,
+    0,
+  );
   const finance = financialSummary(game);
   const trialMetrics = metricsForRuns(game.trialRuns);
   const fullMetrics = metricsForRuns([...game.fullOneRuns, ...game.fullTwoRuns]);
@@ -355,14 +382,30 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
           : "先完成试运营交付，恢复客户正常使用，并守住试运营的按时结案与满意客户要求。"}</p>
       </section>
       <section>
-        <h2>欧拉完成了什么？</h2>
+        <h2>这一期完成了什么？</h2>
         <p>试运营按时结案 {trialMetrics.onTimeCount}/8，满意客户 {trialMetrics.satisfiedCount}/8{hasFullContract ? `；全量合同按时结案 ${fullMetrics.onTimeCount}/16，满意客户 ${fullMetrics.satisfiedCount}/16。` : "。"}</p>
         {!hasFullContract ? <p>公司未承接全量合同</p> : null}
         <p>最终产生 {repeats.length} 笔二次售后、{dissatisfied.length} 笔客户不满意和 {incidents.length} 次品牌重大事故。</p>
       </section>
       <section>
         <h2>甲方预算花在哪里？</h2>
-        {budgetLines.length ? <ul className="v04-report-lines">{budgetLines.map((run) => <li key={run.scenarioId}>{runLine(run)}</li>)}</ul> : <p>没有售后处置形成甲方预算支出。</p>}
+        {budgetLines.length ? (
+          <>
+            <p>共 {budgetLines.length} 笔处置支出，合计 {money(budgetSpendTotal)}。</p>
+            {budgetLines.length > 6 ? (
+              <details className="v04-report-disclosure">
+                <summary>查看 {budgetLines.length} 笔支出明细</summary>
+                <ul className="v04-report-lines">
+                  {budgetLines.map((run) => <li key={run.scenarioId}>{runLine(run)}</li>)}
+                </ul>
+              </details>
+            ) : (
+              <ul className="v04-report-lines">
+                {budgetLines.map((run) => <li key={run.scenarioId}>{runLine(run)}</li>)}
+              </ul>
+            )}
+          </>
+        ) : <p>没有售后处置形成甲方预算支出。</p>}
       </section>
       <section>
         <h2>公司实际赚了多少钱？</h2>
@@ -408,6 +451,14 @@ function FinalReport({ game }: { readonly game: V04GameState }) {
           );
         })}</div> : <p>本局没有形成可复用经验，也没有完成足够交付，不能描述成成长。</p>}
       </section>
+      <div className="v04-final-restart">
+        <SecondaryButton onClick={() => dispatch({
+          type: "restart",
+          sessionId: crypto.randomUUID(),
+        })}>
+          重新开始一局
+        </SecondaryButton>
+      </div>
     </section>
   );
 }
@@ -416,7 +467,9 @@ export function SettlementWorkspace({ game, dispatch }: {
   readonly game: V04GameState;
   readonly dispatch: Dispatch<GameAction>;
 }) {
-  if (game.stage === "final" && game.ending) return <FinalReport game={game} />;
+  if (game.stage === "final" && game.ending) {
+    return <FinalReport game={game} dispatch={dispatch} />;
+  }
   const { contract, settlement, runs, remaining, caption } = contractContext(game);
   const passed = settlement.passed;
   const SettlementHeading = game.stage === "remediation" ? "h2" : "h1";

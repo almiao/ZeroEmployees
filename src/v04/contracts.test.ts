@@ -13,7 +13,7 @@ import {
 
 describe("V0.4 contract constants", () => {
   it("keeps client disposition budgets separate from company cash", () => {
-    expect(INITIAL_COMPANY).toEqual({ cash: 800, ownerEnergy: 8, loanBalance: 0 });
+    expect(INITIAL_COMPANY).toEqual({ cash: 800, loanBalance: 0 });
     expect(TRIAL_CONTRACT).toEqual({
       id: "songlan-trial",
       phase: "trial",
@@ -187,29 +187,27 @@ describe("V0.4 contract settlement", () => {
 
 describe("V0.4 expansion accounting", () => {
   it("pays the expansion cost from company cash exactly once", () => {
-    expect(applyCashExpansion({ cash: 1850, ownerEnergy: 6, loanBalance: 0 })).toEqual({
+    expect(applyCashExpansion({ cash: 1850, loanBalance: 0 })).toEqual({
       cash: 1250,
-      ownerEnergy: 6,
       loanBalance: 0,
     });
   });
 
   it("uses the expansion loan principal and records its repayment", () => {
-    expect(applyLoanExpansion({ cash: 200, ownerEnergy: 6, loanBalance: 0 })).toEqual({
+    expect(applyLoanExpansion({ cash: 200, loanBalance: 0 })).toEqual({
       cash: 100,
-      ownerEnergy: 6,
       loanBalance: 650,
     });
   });
 
   it("rejects expansion when cash is insufficient", () => {
-    expect(() => applyCashExpansion({ cash: 599, ownerEnergy: 6, loanBalance: 0 })).toThrow(
+    expect(() => applyCashExpansion({ cash: 599, loanBalance: 0 })).toThrow(
       "公司现金不足以承接全量售后",
     );
   });
 
   it("rejects borrowing more than once in the same game", () => {
-    expect(() => applyLoanExpansion({ cash: 200, ownerEnergy: 6, loanBalance: 650 })).toThrow(
+    expect(() => applyLoanExpansion({ cash: 200, loanBalance: 650 })).toThrow(
       "本局已经使用扩张借款",
     );
   });

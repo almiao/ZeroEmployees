@@ -7,21 +7,24 @@ import {
   UserFocus,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
-import { REVIEW_EXPERIENCE_OPTIONS, type TakeoverAvailability } from "./game";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { reviewExperienceOptionFor, type TakeoverAvailability } from "./game";
 import { PrimaryButton, SecondaryButton } from "./components";
+import { CustomerServiceChat } from "./CustomerServiceChat";
 import { naturalCaseSource } from "./scenarios";
+import { operatingModelForRuns } from "./simulation";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
   AuthorityState,
   CaseRoute,
   CaseRun,
+  CustomerServiceLine,
   NotebookVersion,
 } from "./types";
 
-type ReviewFilter = "all" | "owner_pending" | "dissatisfied" | "spent" | "repeat" | "brand_risk";
-type ReviewExperienceCaseId = keyof typeof REVIEW_EXPERIENCE_OPTIONS;
+type ReviewFilter = "all" | "autonomous" | "owner_handled" | "owner_pending" | "dissatisfied" | "repeat" | "brand_risk";
+type ReviewExperienceCaseId = string;
 
 const ACTION_LABELS: Readonly<Record<AftersalesAction, string>> = {
   verify: "核对订单与证据",
@@ -53,17 +56,22 @@ const TOOL_LABELS: Readonly<Record<string, string>> = {
 
 const FILTERS: readonly { readonly id: ReviewFilter; readonly label: string }[] = [
   { id: "all", label: "全部" },
+  { id: "autonomous", label: "欧拉自主" },
+  { id: "owner_handled", label: "老板处理" },
   { id: "owner_pending", label: "待老板处理" },
   { id: "dissatisfied", label: "客户不满意" },
-  { id: "spent", label: "有预算支出" },
   { id: "repeat", label: "二次售后" },
   { id: "brand_risk", label: "品牌风险" },
 ];
 
 function filterRuns(runs: readonly CaseRun[], filter: ReviewFilter): readonly CaseRun[] {
+  if (filter === "autonomous") return runs.filter((run) =>
+    run.status === "completed" && run.authorizationUses.length > 0 &&
+    run.authorizationUses.every(({ mode }) => mode === "autonomous"));
+  if (filter === "owner_handled") return runs.filter((run) =>
+    run.status === "completed" && run.authorizationUses.some(({ mode }) => mode === "owner"));
   if (filter === "owner_pending") return runs.filter(({ status }) => status === "owner_pending");
   if (filter === "dissatisfied") return runs.filter(({ satisfied }) => !satisfied);
-  if (filter === "spent") return runs.filter(({ dispositionSpend }) => dispositionSpend > 0);
   if (filter === "repeat") return runs.filter(({ repeatCase }) => repeatCase);
   if (filter === "brand_risk") return runs.filter(({ majorIncident }) => majorIncident);
   return runs;
@@ -75,9 +83,9 @@ function currency(value: number): string {
 
 function naturalStatus(run: CaseRun): string {
   if (run.status === "owner_pending") return "等待老板判断";
-  if (run.majorIncident) return "已结案 · 品牌风险";
-  if (!run.satisfied) return "已结案 · 客户不满意";
-  return "已结案 · 客户满意";
+  if (run.majorIncident) return "发生事故，等待补救";
+  if (!run.satisfied || run.repeatCase) return "方案被拒，客户继续追问";
+  return "问题已解决，客户满意";
 }
 
 function contractImpact(run: CaseRun): string {
@@ -228,15 +236,16 @@ function AuthorityEditor({
     if (!draft.enabledActions.has(action)) return true;
     if (frozenActions.includes(action)) return false;
     const maximum = ceiling.actionCaps[action];
-    const value = Number(draft.caps[action]);
-    return maximum !== undefined && draft.caps[action].trim() !== "" &&
+    const rawValue = draft.caps[action] ?? "";
+    const value = Number(rawValue);
+    return maximum !== undefined && rawValue.trim() !== "" &&
       Number.isFinite(value) && Number.isInteger(value) && value >= 0 && value <= maximum;
   });
 
   return (
     <details className="v04-authority-editor">
       <summary><GearSix size={19} weight="duotone" aria-hidden="true" />工具与权限</summary>
-      <p>甲方把判断依据、可用工具和自主处置金额分别管理；调整这里不消耗老板精力，只会让尚未结案的售后重新判断。</p>
+      <p>甲方把判断依据、可用工具和自主处置金额分别管理。保存后，尚未结案的售后会按新边界重新判断。</p>
       <div className="v04-authority-columns">
         <fieldset>
           <legend>欧拉可以调用的工具</legend>
@@ -275,7 +284,7 @@ function AuthorityEditor({
                       const caps = { ...current.caps };
                       if (event.target.checked) {
                         enabledActions.add(action);
-                        if (caps[action].trim() === "") caps[action] = String(maximum);
+                        if ((caps[action] ?? "").trim() === "") caps[action] = String(maximum);
                       } else enabledActions.delete(action);
                       return { ...current, enabledActions, caps };
                     })}
@@ -289,7 +298,7 @@ function AuthorityEditor({
                   min={0}
                   max={maximum}
                   step={1}
-                  value={draft.caps[action]}
+                  value={draft.caps[action] ?? ""}
                   disabled={!enabled || frozen}
                   aria-label={`${ACTION_LABELS[action]}自主额度${frozen ? "，事故后已冻结" : ""}`}
                   onChange={(event) => setDraft((current) => ({
@@ -325,7 +334,7 @@ function CaseTrace({
   scenario,
   notebook,
   audited,
-  ownerEnergy,
+  conversionNotice,
   onBack,
   onAudit,
   onTakeOver,
@@ -336,7 +345,7 @@ function CaseTrace({
   readonly scenario: AftersalesCaseDefinition;
   readonly notebook: NotebookVersion;
   readonly audited: boolean;
-  readonly ownerEnergy: number;
+  readonly conversionNotice: ReactNode;
   readonly onBack: () => void;
   readonly onAudit: () => void;
   readonly onTakeOver: (action: AftersalesAction) => void;
@@ -345,12 +354,26 @@ function CaseTrace({
 }) {
   const backRef = useRef<HTMLButtonElement>(null);
   const recalledPage = run.recalledPageId ? notebook.pagesById[run.recalledPageId] : null;
-  const reviewOption = REVIEW_EXPERIENCE_OPTIONS[run.scenarioId as ReviewExperienceCaseId];
+  const reviewOption = reviewExperienceOptionFor(scenario, run.action);
   const reviewWindowUsed = notebook.usedTeachingWindows.includes(`review-${run.scenarioId}`);
+  const isAutonomous = run.status === "completed" && run.authorizationUses.length > 0 &&
+    run.authorizationUses.every(({ mode }) => mode === "autonomous");
+  const isOwnerHandled = run.status === "completed" &&
+    run.authorizationUses.some(({ mode }) => mode === "owner");
+  const selectedRoute = scenario.routes.find(({ action }) => action === run.action) ?? null;
+  const routeLines: readonly CustomerServiceLine[] = run.status === "completed" && selectedRoute
+    ? selectedRoute.outcomeTranscript.map((line) => isOwnerHandled && line.speaker === "vera"
+      ? { ...line, speaker: "owner" as const }
+      : line)
+    : [];
+  const chatLines: readonly CustomerServiceLine[] = [...scenario.transcript, ...routeLines];
+  const resolved = run.status === "completed" && run.satisfied && !run.repeatCase && !run.majorIncident;
+  const [selectedEulerLine, setSelectedEulerLine] = useState<string | null>(null);
 
   useEffect(() => {
     backRef.current?.focus();
-  }, []);
+    setSelectedEulerLine(null);
+  }, [run.scenarioId]);
 
   return (
     <div className="v04-case-trace">
@@ -365,18 +388,27 @@ function CaseTrace({
         </div>
       </div>
 
+      {conversionNotice}
+
       <div className="v04-trace-layout">
         <div className="v04-causal-trace">
-          <section>
+          <section className="v04-causal-chat-section">
             <h2>她看见什么</h2>
-            <ol className="v04-trace-conversation">
-              {scenario.transcript.map((line) => (
-                <li key={`${line.speaker}-${line.text}`}>
-                  <strong>{line.speaker === "vera" ? "欧拉" : scenario.customer}</strong>
-                  <span>{line.text}</span>
-                </li>
-              ))}
-            </ol>
+            <CustomerServiceChat
+              customer={scenario.customer}
+              subject={scenario.title}
+              agentLabel="欧拉"
+              lines={chatLines}
+              status={naturalStatus(run)}
+              ariaLabel={`${scenario.customer}售后聊天记录`}
+              selectedAgentLine={selectedEulerLine}
+              onSelectAgentLine={isAutonomous && reviewOption && !reviewWindowUsed
+                ? setSelectedEulerLine
+                : undefined}
+              footerNote={isAutonomous && reviewOption && !reviewWindowUsed
+                ? "点击欧拉发出的消息，可以把这句话作为纠正起点"
+                : resolved ? "本次客户问题已解决" : "客户仍在等待可接受的解决方案"}
+            />
           </section>
           <section>
             <h2>想起哪页经验</h2>
@@ -409,13 +441,13 @@ function CaseTrace({
             <MagnifyingGlass size={20} weight="duotone" aria-hidden="true" />
             <div>
               <strong>核对深层轨迹</strong>
-              <p>阅读上方记录不消耗精力；调取完整轨迹需要 1 点。</p>
+              <p>展开完整轨迹不会消耗资源。信息透明本身不应该惩罚玩家。</p>
             </div>
             {audited ? (
               <span className="v04-audited-label">完整记录已展开</span>
             ) : (
-              <SecondaryButton disabled={ownerEnergy < 1} onClick={onAudit}>
-                深入核对完整记录 · 1 精力
+              <SecondaryButton onClick={onAudit}>
+                深入核对完整记录
               </SecondaryButton>
             )}
           </div>
@@ -432,16 +464,39 @@ function CaseTrace({
             </section>
           ) : null}
 
-          {reviewOption && !reviewWindowUsed && onSaveExperience ? (
+          {reviewOption && !reviewWindowUsed && onSaveExperience && (!isOwnerHandled || resolved) ? (
             <section className="v04-review-teaching" aria-label="这笔售后可沉淀的经验">
               <div>
                 <Notebook size={20} weight="duotone" aria-hidden="true" />
-                <h3>把这次教训留给欧拉</h3>
+                <h3>{isAutonomous
+                  ? "纠正欧拉这次的判断"
+                  : isOwnerHandled ? "欧拉想学这笔订单的规则" : "把这次教训留给欧拉"}</h3>
               </div>
-              <p>{reviewOption.sentence}</p>
-              <PrimaryButton disabled={ownerEnergy < 1} onClick={() => onSaveExperience(run.scenarioId as ReviewExperienceCaseId)}>
-                写进小本本 · 1 精力
+              {isAutonomous && !selectedEulerLine ? (
+                <p>先点左侧一条欧拉说过的话，告诉她这次应当怎样修正。</p>
+              ) : (
+                <>
+                  {isOwnerHandled ? <p>这笔由你亲自处理。我还不知道下次该依据什么判断，要把这条规则教给我吗？</p> : null}
+                  {selectedEulerLine ? <p className="v04-correction-anchor">你点了：“{selectedEulerLine}”</p> : null}
+                  <p>{reviewOption.sentence}</p>
+                </>
+              )}
+              <PrimaryButton
+                disabled={isAutonomous && !selectedEulerLine}
+                onClick={() => onSaveExperience(run.scenarioId as ReviewExperienceCaseId)}
+              >
+                写进小本本
               </PrimaryButton>
+            </section>
+          ) : null}
+
+          {isOwnerHandled && !resolved ? (
+            <section className="v04-review-teaching" aria-label="当前方案不能沉淀为经验">
+              <div>
+                <WarningCircle size={20} weight="duotone" aria-hidden="true" />
+                <h3>先补救，再沉淀</h3>
+              </div>
+              <p>客户没有接受老板给出的方案。这次结果不会写进小本本，需要先纠正处置并解决问题。</p>
             </section>
           ) : null}
 
@@ -462,10 +517,10 @@ function CaseTrace({
                       disabled={!availability.allowed}
                       key={route.action}
                       onClick={() => onTakeOver(route.action)}
-                      aria-label={`${takeoverCommand(scenario, route)}，甲方预算 ${currency(route.cost)}，消耗 2 点精力，亲自接管${reason ? `，${reason}` : ""}`}
+                      aria-label={`${takeoverCommand(scenario, route)}，甲方预算 ${currency(route.cost)}，亲自接管${reason ? `，${reason}` : ""}`}
                     >
                       <span>{takeoverCommand(scenario, route)}</span>
-                      <small>甲方预算 {currency(route.cost)} · 消耗 2 点精力</small>
+                      <small>甲方预算 {currency(route.cost)} · 本单仍依赖老板</small>
                       {reason ? <small className="v04-takeover-reason">{reason}</small> : null}
                     </button>
                   );
@@ -479,6 +534,26 @@ function CaseTrace({
   );
 }
 
+function OperatingModelSummary({ runs }: { readonly runs: readonly CaseRun[] }) {
+  const model = operatingModelForRuns(runs);
+  const ownerDependency = model.ownerHandledCount + model.ownerPendingCount;
+  return (
+    <section className="v04-operating-summary" aria-labelledby="v04-operating-summary-title">
+      <div>
+        <h2 id="v04-operating-summary-title">这批业务离开老板还能运行多少？</h2>
+        <p>{ownerDependency === 0
+          ? "本批订单已经不需要老板逐单介入。"
+          : `${ownerDependency} 笔仍由老板处理或等待老板判断。同类订单增加时，这些工作会继续回到你手里。`}</p>
+      </div>
+      <dl>
+        <div><dt>欧拉自主完成</dt><dd>{model.autonomousCount} 笔</dd></div>
+        <div><dt>老板亲自完成</dt><dd>{model.ownerHandledCount} 笔</dd></div>
+        <div><dt>等待老板判断</dt><dd>{model.ownerPendingCount} 笔</dd></div>
+      </dl>
+    </section>
+  );
+}
+
 export function ReviewWorkspace({
   title,
   description,
@@ -487,7 +562,6 @@ export function ReviewWorkspace({
   notebook,
   openedCaseId,
   auditedCaseIds,
-  ownerEnergy,
   authority,
   authorityCeiling,
   frozenActions,
@@ -508,7 +582,6 @@ export function ReviewWorkspace({
   readonly notebook: NotebookVersion;
   readonly openedCaseId: string | null;
   readonly auditedCaseIds: readonly string[];
-  readonly ownerEnergy: number;
   readonly authority: AuthorityState;
   readonly authorityCeiling: AuthorityState;
   readonly frozenActions: readonly AftersalesAction[];
@@ -527,6 +600,22 @@ export function ReviewWorkspace({
 }) {
   const [filter, setFilter] = useState<ReviewFilter>("all");
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(openedCaseId);
+  const previousRunsRef = useRef<readonly CaseRun[] | null>(null);
+  const [convertedRuns, setConvertedRuns] = useState<readonly CaseRun[] | null>(null);
+
+  useEffect(() => {
+    const previous = previousRunsRef.current;
+    previousRunsRef.current = runs;
+    if (!previous || previous === runs) return;
+    const previousById = new Map(previous.map((run) => [run.scenarioId, run]));
+    const converted = runs.filter((run) => {
+      const before = previousById.get(run.scenarioId);
+      return before?.status === "owner_pending" && run.status === "completed" &&
+        run.authorizationUses.length > 0 &&
+        run.authorizationUses.every(({ mode }) => mode === "autonomous");
+    });
+    if (converted.length > 0) setConvertedRuns(converted);
+  }, [runs]);
   const originCaseIdRef = useRef<string | null>(openedCaseId);
   const restoreFocusCaseIdRef = useRef<string | null>(null);
   const reviewHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -543,14 +632,29 @@ export function ReviewWorkspace({
     originCaseIdRef.current = null;
   }, [filter, runs, selectedCaseId]);
 
+  const conversionNotice = convertedRuns ? (
+    <div className="v04-autonomy-notice" role="status">
+      <p>
+        <strong>你刚更新的经验或权限生效了。</strong>
+        欧拉接手并完成了 {convertedRuns.length} 笔待办：
+        {convertedRuns.map((run) => {
+          const scenario = scenarios.find(({ id }) => id === run.scenarioId);
+          if (!scenario) return null;
+          return `${scenario.customer} · ${scenario.title}（${run.satisfied ? "客户满意" : "客户不满意"}）`;
+        }).filter((text) => text !== null).join("；")}。
+      </p>
+      <button type="button" onClick={() => setConvertedRuns(null)}>知道了</button>
+    </div>
+  ) : null;
+
   if (selectedRun && selectedScenario) {
     return (
       <CaseTrace
         run={selectedRun}
         scenario={selectedScenario}
+        conversionNotice={conversionNotice}
         notebook={notebook}
         audited={auditedCaseIds.includes(selectedRun.scenarioId)}
-        ownerEnergy={ownerEnergy}
         onBack={() => {
           restoreFocusCaseIdRef.current = originCaseIdRef.current ?? selectedRun.scenarioId;
           setSelectedCaseId(null);
@@ -571,7 +675,7 @@ export function ReviewWorkspace({
         <div>
           <p className="v04-kicker">
             <ClipboardText size={18} weight="duotone" aria-hidden="true" />
-            8 笔售后 · 批量交付结果
+            8 笔售后 · 试运营交付结果
           </p>
           <h1 id="v04-review-title" ref={reviewHeadingRef} tabIndex={-1}>{title}</h1>
           <p>{description}</p>
@@ -580,6 +684,8 @@ export function ReviewWorkspace({
           <span className="v04-risk-callout"><WarningCircle size={17} weight="fill" aria-hidden="true" />品牌风险待处理</span>
         ) : null}
       </div>
+      {conversionNotice}
+      <OperatingModelSummary runs={runs} />
       <AuthorityEditor
         authority={authority}
         ceiling={authorityCeiling}

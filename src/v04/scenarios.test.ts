@@ -9,6 +9,8 @@ import {
   TRIAL_CASES,
   V04_CASES,
 } from "./scenarios";
+import { hasAuthoredNarrative } from "./caseNarratives";
+import { hasAuthoredEvidence } from "./CaseEvidenceWorkbench";
 
 const IDS = [
   "t01",
@@ -249,8 +251,27 @@ describe("V0.4 authored aftersales catalog", () => {
         expect(typeof route.satisfied).toBe("boolean");
         expect(typeof route.repeatCase).toBe("boolean");
         expect(typeof route.majorIncident).toBe("boolean");
+        expect(hasAuthoredNarrative(scenario.id, route.action), `${scenario.id}:${route.action} 缺少完整叙事`).toBe(true);
+        expect(route.outcomeTranscript.some(({ speaker }) => speaker === "customer"), `${scenario.id}:${route.action} 客户没有回应`).toBe(true);
+        expect(route.outcomeTranscript.some(({ speaker }) => speaker === "vera"), `${scenario.id}:${route.action} 客服没有执行方案`).toBe(true);
+      }
+      const opening = scenario.transcript.find(({ speaker }) => speaker === "customer");
+      expect(opening?.attachments?.some(({ kind }) => kind === "order"), `${scenario.id} 首条消息没有订单材料`).toBe(true);
+      expect(hasAuthoredEvidence(scenario), `${scenario.id} 仍在使用通用后台材料`).toBe(true);
+    }
+  });
+
+  it("lets customers explicitly accept or reject the chosen remedy", () => {
+    for (const scenario of V04_CASES) {
+      for (const route of scenario.routes) {
+        const customerReply = route.outcomeTranscript.find(({ speaker }) => speaker === "customer")?.text ?? "";
+        expect(customerReply.length, `${scenario.id}:${route.action} 客户回应过短`).toBeGreaterThan(6);
       }
     }
+
+    const wrongModel = V04_CASES.find(({ id }) => id === "t02")!;
+    const compensation = wrongModel.routes.find(({ action }) => action === "price_protect")!;
+    expect(compensation.outcomeTranscript.map(({ text }) => text).join(" ")).toContain("我缺的不是这 50 元");
   });
 
   it("does not leak internal vocabulary into anything the player reads", () => {
@@ -295,6 +316,8 @@ describe("V0.4 authored aftersales catalog", () => {
       for (const route of scenario.routes) {
         expect(Object.isFrozen(route.steps)).toBe(true);
         expect(route.steps.every(Object.isFrozen)).toBe(true);
+        expect(Object.isFrozen(route.outcomeTranscript)).toBe(true);
+        expect(route.outcomeTranscript.every(Object.isFrozen)).toBe(true);
       }
       if (scenario.teachingOptions) {
         expect(Object.isFrozen(scenario.teachingOptions)).toBe(true);
@@ -345,5 +368,19 @@ describe("V0.4 teaching catalogs", () => {
       "客户说不能正常使用时，我会优先恢复。",
       "涉及安全问题时，我会先隔离并通知你。",
     ]);
+  });
+
+  it("keeps failed route dialogue customer-facing instead of emitting internal verdicts", () => {
+    const f04 = FULL_ONE_CASES.find(({ id }) => id === "f04")!;
+    const failedVerify = f04.routes.find(({ action }) => action === "verify")!;
+    expect(failedVerify.outcomeTranscript.at(-1)?.text).toBe(
+      "你说得对，现有照片已经能核对损伤。我不再让你重复拆箱拍照，马上重新处理。",
+    );
+    const internalVerdicts = /客户没有接受|方案需要纠正|本单仍未解决|这单仍需/;
+    for (const scenario of V04_CASES) {
+      for (const route of scenario.routes) {
+        expect(route.outcomeTranscript.every(({ text }) => !internalVerdicts.test(text))).toBe(true);
+      }
+    }
   });
 });

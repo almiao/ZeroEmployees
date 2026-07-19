@@ -1,25 +1,99 @@
 import { CheckCircle, ChatCenteredText, Notebook, SkipForward } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PrimaryButton, SecondaryButton } from "./components";
-import { boundaryExamplesFor } from "./scenarios";
-import type { AftersalesCaseDefinition, ExperienceScope } from "./types";
+import { CustomerServiceChat } from "./CustomerServiceChat";
+import { CaseEvidenceWorkbench } from "./CaseEvidenceWorkbench";
+import {
+  composeGuidedOption,
+  guidedBoundaryExamples,
+  guidedCritiquesFor,
+  type GuidedCritiqueView,
+} from "./teaching";
+import type {
+  AftersalesAction,
+  AftersalesCaseDefinition,
+  CaseRun,
+  EvidenceKind,
+  GuidedTeachingChoices,
+  CustomerServiceLine,
+} from "./types";
+
+const ACTION_LABELS: Readonly<Partial<Record<AftersalesAction, string>>> = {
+  remote_guide: "先远程指导安装",
+  reship_part: "只补发缺少的配件",
+  replace: "直接安排整机换新",
+};
+
+function money(value: number): string {
+  return `¥${value.toLocaleString("zh-CN")}`;
+}
+
+function completedChoices(
+  critique: GuidedCritiqueView,
+  answers: Readonly<Record<string, string>>,
+): GuidedTeachingChoices | null {
+  const picked: Record<string, string> = {};
+  for (const question of critique.questions) {
+    const answer = answers[question.id];
+    if (!answer) return null;
+    picked[question.id] = answer;
+  }
+  return { critiqueId: critique.id, answers: picked };
+}
 
 export function TeachingWorkspace({
   scenario,
+  run,
+  onApprove,
   onConfirm,
   onSkip,
 }: {
   readonly scenario: AftersalesCaseDefinition & { readonly id: "t01" | "t05" };
-  readonly onConfirm: (scope: ExperienceScope) => void;
+  readonly run: CaseRun | null;
+  readonly onApprove: (action: AftersalesAction) => void;
+  readonly onConfirm: (choices: GuidedTeachingChoices) => void;
   readonly onSkip: () => void;
 }) {
-  const [selectedLine, setSelectedLine] = useState<number | null>(null);
-  const [selectedScope, setSelectedScope] = useState<ExperienceScope | null>(null);
-  const selectedOption =
-    scenario.teachingOptions?.find(({ scope }) => scope === selectedScope) ?? null;
-  const boundaryExamples = selectedOption
-    ? boundaryExamplesFor(scenario.id, selectedOption.scope)
+  const [selectedAction, setSelectedAction] = useState<AftersalesAction | null>(null);
+  const [critiqueId, setCritiqueId] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
+  const [reviewedEvidence, setReviewedEvidence] = useState<readonly EvidenceKind[]>([]);
+
+  useEffect(() => {
+    setSelectedAction(null);
+    setCritiqueId(null);
+    setAnswers({});
+    setReviewedEvidence([]);
+  }, [scenario.id]);
+
+  const critiques = guidedCritiquesFor(scenario.id);
+  const critique = critiques.find(({ id }) => id === critiqueId) ?? null;
+  const choices = critique ? completedChoices(critique, answers) : null;
+  const preview = choices
+    ? {
+        sentence: composeGuidedOption(scenario.id, choices).sentence,
+        examples: guidedBoundaryExamples(scenario.id, choices),
+      }
     : null;
+  const evidenceComplete = scenario.evidence.every((kind) => reviewedEvidence.includes(kind));
+  const completedRoute = run
+    ? scenario.routes.find(({ action }) => action === run.action) ?? null
+    : null;
+  const outcomeLines: readonly CustomerServiceLine[] = completedRoute
+    ? completedRoute.outcomeTranscript.map((line) => line.speaker === "vera"
+      ? { ...line, speaker: "owner" as const }
+      : line)
+    : [];
+  const chatLines: readonly CustomerServiceLine[] = run
+    ? [...scenario.transcript, ...outcomeLines]
+    : evidenceComplete ? scenario.transcript : scenario.transcript.slice(0, 1);
+  const resolved = Boolean(run?.satisfied && !run.repeatCase && !run.majorIncident);
+
+  const guidance = critique === null
+    ? run?.satisfied
+      ? "客户的问题已经解决。选择一个值得教给欧拉的判断。"
+      : "这次结果没有达到客户目标。告诉欧拉下次应该怎样判断。"
+    : "继续补齐适用范围和授权边界。";
 
   return (
     <section className="v04-teaching" aria-labelledby="v04-teaching-case-title">
@@ -27,98 +101,181 @@ export function TeachingWorkspace({
         <div>
           <p className="v04-kicker">
             <ChatCenteredText size={18} weight="duotone" aria-hidden="true" />
-            引导复盘 · {scenario.id === "t01" ? "1/2" : "2/2"}
+            老板亲自处理 · {scenario.id === "t01" ? "1/2" : "2/2"}
           </p>
           <h1 id="v04-teaching-case-title">{scenario.customer} · {scenario.title}</h1>
-          <p>先指出欧拉哪句话值得修正，再决定她应该记住什么。</p>
+          <p>{run
+            ? "这笔真实订单已经结案。欧拉旁听了全过程，现在想知道你为什么这样判断。"
+            : "这次由你直接接待客户和决定处置，欧拉只在旁边观察。"}</p>
         </div>
-        <span className="v04-case-status">还未写入经验</span>
+        <span className="v04-case-status">{run ? resolved ? "订单已解决" : "客户继续追问" : "等待老板决定"}</span>
       </div>
 
       <div className="v04-teaching-grid">
-        <section className="v04-conversation" aria-label={`${scenario.customer}与欧拉的售后对话`}>
-          <ol>
-            {scenario.transcript.map((line, index) => (
-              <li className={line.speaker === "vera" ? "vera" : "customer"} key={`${line.speaker}-${line.text}`}>
-                <span>{line.speaker === "vera" ? "欧拉" : scenario.customer}</span>
-                {line.speaker === "vera" ? (
-                  <button
-                    type="button"
-                    aria-pressed={selectedLine === index}
-                    aria-label={`选择欧拉这句话：${line.text}`}
-                    onClick={() => {
-                      setSelectedLine(index);
-                      setSelectedScope(null);
-                    }}
-                  >
-                    {line.text}
-                  </button>
-                ) : (
-                  <p>{line.text}</p>
-                )}
-              </li>
-            ))}
-          </ol>
-        </section>
+        <CustomerServiceChat
+          customer={scenario.customer}
+          subject={scenario.title}
+          agentLabel="你"
+          lines={chatLines}
+          status={run ? resolved ? "已解决" : "客户仍在追问" : "接待中"}
+          ariaLabel={`${scenario.customer}与老板的售后对话`}
+          footerNote={run
+            ? resolved ? "本次客户问题已解决" : "当前方案未解决问题，客户仍在等待"
+            : evidenceComplete
+              ? "材料已核完，可以回复并处置"
+              : "先从右侧后台核验客户提交的材料"}
+        />
 
         <section className="v04-correction" aria-labelledby="v04-correction-title">
           <div className="v04-panel-heading">
             <Notebook size={20} weight="duotone" aria-hidden="true" />
             <div>
-              <h2 id="v04-correction-title">欧拉应该怎样记住这次判断？</h2>
-              <p>{selectedLine === null ? "先从左侧选中一句欧拉的话。" : "选择一句完整、自然的经验。"}</p>
+              <h2 id="v04-correction-title">{run
+                ? "欧拉想学会你刚才的判断"
+                : "你来决定怎么处理这笔真实订单"}</h2>
+              <p>{run
+                ? guidance
+                : "这是合同里的真实订单，处置结果会影响客户满意度和甲方预算。"}</p>
             </div>
           </div>
 
-          <fieldset className="v04-natural-options" disabled={selectedLine === null}>
-            <legend>可写入的经验</legend>
-            {scenario.teachingOptions?.map((option) => (
-              <label key={option.scope}>
-                <input
-                  type="radio"
-                  name={`experience-${scenario.id}`}
-                  value={option.scope}
-                  checked={selectedScope === option.scope}
-                  onChange={() => setSelectedScope(option.scope)}
-                />
-                <span>{option.sentence}</span>
-              </label>
-            ))}
-          </fieldset>
+          {!run ? (
+            <>
+              <CaseEvidenceWorkbench
+                scenario={scenario}
+                reviewedKinds={reviewedEvidence}
+                onReview={(kind) => setReviewedEvidence((current) =>
+                  current.includes(kind) ? current : [...current, kind])}
+              />
+              <div className="v04-guided-actions" role="group" aria-label="选择这笔订单的处置方案">
+                {scenario.routes.map((route) => (
+                  <button
+                    type="button"
+                    key={route.action}
+                    disabled={!evidenceComplete}
+                    aria-pressed={selectedAction === route.action}
+                    aria-label={`${ACTION_LABELS[route.action] ?? route.summary}，甲方预算 ${money(route.cost)}${evidenceComplete ? "" : "，请先核验全部材料"}`}
+                    onClick={() => setSelectedAction(route.action)}
+                  >
+                    <span>{ACTION_LABELS[route.action] ?? route.summary}</span>
+                    <small>
+                      甲方预算 {money(route.cost)}
+                    </small>
+                  </button>
+                ))}
+              </div>
+              <div className="v04-action-row">
+                <PrimaryButton
+                  disabled={!selectedAction || !evidenceComplete}
+                  onClick={() => selectedAction && onApprove(selectedAction)}
+                >
+                  <CheckCircle size={19} weight="bold" aria-hidden="true" />
+                  确认并执行
+                </PrimaryButton>
+              </div>
+            </>
+          ) : (
+            <>
+              <section className={`v04-guided-result ${run.satisfied ? "is-success" : "is-warning"}`} aria-label="订单处理结果">
+                <p>{run.satisfied ? "客户问题已解决" : "处理结果需要改进"}</p>
+                <strong>{ACTION_LABELS[run.action] ?? "已完成处置"} · {money(run.dispositionSpend)}</strong>
+                <span>{run.summary}</span>
+              </section>
 
-          {selectedOption && boundaryExamples ? (
+              <div className="v04-vera-request">
+                <span>欧拉</span>
+                <p>我刚才一直在旁听。客户结果我看到了，但还不知道下次该依据什么做决定。你愿意把这次的判断教给我吗？</p>
+              </div>
+
+              <div className="v04-critique-chips" role="group" aria-label="选择要沉淀的判断重点">
+                {critiques.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                aria-pressed={critiqueId === item.id}
+                onClick={() => {
+                  setCritiqueId(item.id);
+                  setAnswers({});
+                }}
+              >
+                {item.label}
+              </button>
+                ))}
+              </div>
+
+              {critique ? (
+            <div className="v04-teaching-dialogue">
+              <p className="v04-vera-says">
+                <span>欧拉</span>
+                {critique.reply}
+              </p>
+              {critique.questions.map((question, index) => {
+                const previousAnswered = index === 0 ||
+                  Boolean(answers[critique.questions[index - 1].id]);
+                if (!previousAnswered) return null;
+                return (
+                  <div className="v04-followup" key={question.id}>
+                    <p className="v04-vera-says">
+                      <span>欧拉</span>
+                      {question.prompt}
+                    </p>
+                    <div className="v04-answer-chips" role="group" aria-label={question.prompt}>
+                      {question.answers.map((answer) => (
+                        <button
+                          type="button"
+                          key={answer.id}
+                          aria-pressed={answers[question.id] === answer.id}
+                          onClick={() => setAnswers((current) => ({
+                            ...current,
+                            [question.id]: answer.id,
+                          }))}
+                        >
+                          {answer.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+              ) : null}
+
+              {preview ? (
             <section className="v04-experience-preview" aria-label="经验写入预览">
               <p className="v04-preview-label">
                 <CheckCircle size={18} weight="fill" aria-hidden="true" />
                 小本本将写下
               </p>
-              <blockquote>{selectedOption.sentence}</blockquote>
+              <blockquote>{preview.sentence}</blockquote>
               <dl>
                 <div>
                   <dt>欧拉会这样处理</dt>
-                  <dd>{boundaryExamples[0]}</dd>
+                  <dd>{preview.examples[0]}</dd>
                 </div>
                 <div>
                   <dt>欧拉会先来问你</dt>
-                  <dd>{boundaryExamples[1]}</dd>
+                  <dd>{preview.examples[1]}</dd>
                 </div>
               </dl>
             </section>
-          ) : null}
+              ) : null}
 
-          <div className="v04-action-row">
-            <PrimaryButton
-              disabled={!selectedOption}
-              onClick={() => selectedOption && onConfirm(selectedOption.scope)}
-            >
-              <Notebook size={19} weight="bold" aria-hidden="true" />
-              写进小本本
-            </PrimaryButton>
-            <SecondaryButton onClick={onSkip}>
-              <SkipForward size={18} weight="bold" aria-hidden="true" />
-              这次不记
-            </SecondaryButton>
-          </div>
+              <div className="v04-action-row">
+                <PrimaryButton
+                  disabled={!choices}
+                  onClick={() => choices && onConfirm(choices)}
+                >
+                  <Notebook size={19} weight="bold" aria-hidden="true" />
+                  教给欧拉
+                </PrimaryButton>
+                <SecondaryButton onClick={onSkip}>
+                  <SkipForward size={18} weight="bold" aria-hidden="true" />
+                  这次不教
+                </SecondaryButton>
+              </div>
+              <p className="v04-skip-consequence">不教学不会影响这笔订单结案，但同类问题下次仍会回到老板手里。</p>
+            </>
+          )}
         </section>
       </div>
     </section>

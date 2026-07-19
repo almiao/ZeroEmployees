@@ -40,7 +40,6 @@ export type AftersalesAction =
 
 export interface CompanyState {
   readonly cash: number;
-  readonly ownerEnergy: number;
   readonly loanBalance: number;
 }
 
@@ -128,6 +127,26 @@ export interface CaseRouteStep {
   readonly cost: number;
 }
 
+export type ChatAttachmentKind = "order" | "image" | "video" | "document" | "device" | "logistics";
+
+export interface ChatAttachment {
+  readonly kind: ChatAttachmentKind;
+  readonly label: string;
+  readonly detail: string;
+}
+
+export interface CustomerServiceLine {
+  readonly speaker: "customer" | "vera" | "owner" | "system";
+  readonly text: string;
+  readonly attachments?: readonly ChatAttachment[];
+}
+
+export interface CaseAttempt {
+  readonly action: AftersalesAction;
+  readonly mode: "autonomous" | "owner";
+  readonly correctionAnchor: string | null;
+}
+
 export interface CaseRoute {
   readonly action: AftersalesAction;
   readonly cost: number;
@@ -138,6 +157,7 @@ export interface CaseRoute {
   readonly repeatCase: boolean;
   readonly majorIncident: boolean;
   readonly summary: string;
+  readonly outcomeTranscript: readonly CustomerServiceLine[];
 }
 
 export interface AftersalesCaseDefinition {
@@ -149,10 +169,7 @@ export interface AftersalesCaseDefinition {
   readonly problemKinds: readonly ProblemKind[];
   readonly evidence: readonly EvidenceKind[];
   readonly flags: readonly string[];
-  readonly transcript: readonly {
-    readonly speaker: "customer" | "vera";
-    readonly text: string;
-  }[];
+  readonly transcript: readonly CustomerServiceLine[];
   readonly routes: readonly CaseRoute[];
   readonly efficientAction: AftersalesAction;
   readonly teachingOptions?: readonly ExperienceOption[];
@@ -172,6 +189,13 @@ export interface CaseRun {
   readonly rationale: string;
   readonly summary: string;
   readonly authorizationUses: readonly AuthorizationUse[];
+  /** Optional for compatibility with saves created before recoverable conversations existed. */
+  readonly attempts?: readonly CaseAttempt[];
+}
+
+export interface GuidedTeachingChoices {
+  readonly critiqueId: string;
+  readonly answers: Readonly<Record<string, string>>;
 }
 
 export interface SimulationInput {

@@ -10,13 +10,14 @@ import {
   type GameAction,
   type V04GameState,
 } from "./game";
+import { ServiceFlowWorkspace } from "./ServiceFlowWorkspace";
 import { INITIAL_TRIAL_AUTHORITY } from "./notebook";
 import { ReviewWorkspace } from "./ReviewWorkspace";
 import { FULL_ONE_CASES, FULL_TWO_CASES, TRIAL_CASES } from "./scenarios";
 import { SettlementWorkspace } from "./SettlementWorkspace";
 import { TeachingWorkspace } from "./TeachingWorkspace";
 import { downloadGameExport, persistCommittedGame, restoreGame } from "./telemetry";
-import type { AftersalesCaseDefinition } from "./types";
+import type { AftersalesCaseDefinition, CaseRun, GameStage } from "./types";
 
 const PERSISTENCE_WARNING =
   "当前进度未能保存；刷新页面会丢失本次进度，请先导出经营记录。";
@@ -35,7 +36,7 @@ function Welcome({ onStart }: { readonly onStart: () => void }) {
         </p>
         <h1 id="v04-welcome-title">松岚家电数码把试运营交给了你</h1>
         <p className="v04-contract-lead">
-          甲方希望你接住商品交付后的使用问题：先让客户恢复正常使用，再守住时效、满意度和品牌口碑。
+          你先亲自处理 2 笔真实订单，欧拉在旁边观察并向你请教；随后她接手剩余 6 笔。亲自做可以完成合同，教会她才能摆脱逐单介入。
         </p>
         <div className="v04-contract-parties" aria-label="合同双方">
           <div>
@@ -102,6 +103,70 @@ function Welcome({ onStart }: { readonly onStart: () => void }) {
   );
 }
 
+type ServiceFlowStage = "trial_review" | "full_one_review" | "full_two_review";
+
+interface ServiceFlowState {
+  readonly stage: ServiceFlowStage;
+  readonly caseIds: readonly string[];
+}
+
+const SERVICE_FLOW_COPY: Readonly<Record<ServiceFlowStage, {
+  readonly title: string;
+  readonly intro: string;
+}>> = {
+  trial_review: {
+    title: "欧拉开始独立处理剩下的售后",
+    intro: "前两笔你亲自处理，她在旁听。剩下的订单她按小本本里的经验逐笔处理，说明依据、花费和客户结果；拿不准的会转回给你。",
+  },
+  full_one_review: {
+    title: "欧拉承接全量合同第一批",
+    intro: "扩张后的第一批售后由欧拉按现有经验和权限处理，超出边界的会转回给你。",
+  },
+  full_two_review: {
+    title: "欧拉处理全量合同第二批",
+    intro: "这是全量合同的最后一批售后，处理结果将直接进入最终验收。",
+  },
+};
+
+function serviceFlowForTransition(
+  previousStage: GameStage,
+  game: V04GameState,
+): ServiceFlowState | null {
+  if (previousStage === "teaching" && game.stage === "trial_review") {
+    return {
+      stage: "trial_review",
+      caseIds: game.trialRuns
+        .filter((run) => !run.authorizationUses.some(({ mode }) => mode === "owner"))
+        .map(({ scenarioId }) => scenarioId),
+    };
+  }
+  if (previousStage === "trial_settlement" && game.stage === "full_one_review") {
+    return {
+      stage: "full_one_review",
+      caseIds: game.fullOneRuns.map(({ scenarioId }) => scenarioId),
+    };
+  }
+  if (previousStage === "full_one_review" && game.stage === "full_two_review") {
+    return {
+      stage: "full_two_review",
+      caseIds: game.fullTwoRuns.map(({ scenarioId }) => scenarioId),
+    };
+  }
+  return null;
+}
+
+function serviceFlowRuns(game: V04GameState, serviceFlow: ServiceFlowState): readonly CaseRun[] {
+  const runs = serviceFlow.stage === "trial_review"
+    ? game.trialRuns
+    : serviceFlow.stage === "full_one_review" ? game.fullOneRuns : game.fullTwoRuns;
+  return runs.filter(({ scenarioId }) => serviceFlow.caseIds.includes(scenarioId));
+}
+
+function serviceFlowScenarios(stage: ServiceFlowStage): readonly AftersalesCaseDefinition[] {
+  if (stage === "trial_review") return TRIAL_CASES;
+  return stage === "full_one_review" ? FULL_ONE_CASES : FULL_TWO_CASES;
+}
+
 function teachingCase(game: V04GameState) {
   const t01Handled = game.notebook.usedTeachingWindows.includes("guided-t01") ||
     game.skippedTeachingCaseIds.includes("t01");
@@ -121,7 +186,11 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
         <TeachingWorkspace
           key={scenario.id}
           scenario={scenario}
-          onConfirm={(scope) => dispatch({ type: "save_experience", caseId: scenario.id, scope })}
+          run={game.trialRuns.find(({ scenarioId }) => scenarioId === scenario.id) ?? null}
+          onApprove={(action) =>
+            dispatch({ type: "approve_guided_action", caseId: scenario.id, action })}
+          onConfirm={(choices) =>
+            dispatch({ type: "save_experience", caseId: scenario.id, choices })}
           onSkip={() => dispatch({ type: "skip_guided_teaching", caseId: scenario.id })}
         />
       );
@@ -130,13 +199,12 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
       return (
         <ReviewWorkspace
           title="试运营复盘"
-          description="欧拉已经批量处理 8 笔售后。阅读不消耗精力，深查、教学和接管会消耗老板精力。"
+          description="你亲自处理了前 2 笔，欧拉随后尝试接手剩余 6 笔。所有记录都可以免费核对，需要时也能随时亲自接管。"
           runs={game.trialRuns}
           scenarios={TRIAL_CASES}
           notebook={game.notebook}
           openedCaseId={game.openedCaseId}
           auditedCaseIds={game.auditedCaseIds}
-          ownerEnergy={game.company.ownerEnergy}
           authority={game.authority}
           authorityCeiling={INITIAL_TRIAL_AUTHORITY}
           frozenActions={game.frozenActions}
@@ -164,7 +232,6 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
             notebook={game.notebook}
             openedCaseId={game.openedCaseId}
             auditedCaseIds={game.auditedCaseIds}
-            ownerEnergy={game.company.ownerEnergy}
             authority={game.authority}
             authorityCeiling={INITIAL_TRIAL_AUTHORITY}
             frozenActions={game.frozenActions}
@@ -196,7 +263,6 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
           notebook={game.notebook}
           openedCaseId={game.openedCaseId}
           auditedCaseIds={game.auditedCaseIds}
-          ownerEnergy={game.company.ownerEnergy}
           authority={game.authority}
           authorityCeiling={FULL_AUTHORITY}
           frozenActions={game.frozenActions}
@@ -227,6 +293,12 @@ export function V04App() {
   );
   const [notebookOpen, setNotebookOpen] = useState(false);
   const [persistenceFailed, setPersistenceFailed] = useState(false);
+  const [serviceFlow, setServiceFlow] = useState<ServiceFlowState | null>(null);
+  const [serviceFlowTrackedStage, setServiceFlowTrackedStage] = useState(game.stage);
+  if (game.stage !== serviceFlowTrackedStage) {
+    setServiceFlowTrackedStage(game.stage);
+    setServiceFlow(serviceFlowForTransition(serviceFlowTrackedStage, game));
+  }
   const [exportStatus, setExportStatus] = useState<
     | { readonly kind: "success"; readonly filename: string; readonly exportedAt: string }
     | { readonly kind: "error" }
@@ -262,13 +334,33 @@ export function V04App() {
       onToggleNotebook={() => setNotebookOpen((open) => !open)}
       exportStatus={exportStatus}
       onExport={exportGame}
+      liveProcessing={Boolean(serviceFlow && serviceFlow.stage === game.stage)}
     >
       {persistenceFailed ? (
         <div className="v04-persistence-alert" role="alert">
           {PERSISTENCE_WARNING}
         </div>
       ) : null}
-      {renderStage(game, dispatch)}
+      {serviceFlow && serviceFlow.stage === game.stage ? (
+        <ServiceFlowWorkspace
+          key={serviceFlow.stage}
+          title={SERVICE_FLOW_COPY[serviceFlow.stage].title}
+          intro={SERVICE_FLOW_COPY[serviceFlow.stage].intro}
+          runs={serviceFlowRuns(game, serviceFlow)}
+          scenarios={serviceFlowScenarios(serviceFlow.stage)}
+          notebook={game.notebook}
+          onTakeOver={(caseId, action) => dispatch({ type: "take_over", caseId, action })}
+          onRecover={(caseId, action, correctionAnchor) => dispatch({
+            type: "recover_case", caseId, action, correctionAnchor,
+          })}
+          getTakeoverAvailability={(caseId, action) =>
+            takeoverAvailability(game, caseId, action)}
+          getRecoveryAvailability={(caseId, action) =>
+            takeoverAvailability(game, caseId, action, true)}
+          onSaveExperience={(caseId) => dispatch({ type: "save_review_experience", caseId })}
+          onFinish={() => setServiceFlow(null)}
+        />
+      ) : renderStage(game, dispatch)}
     </AppFrame>
   );
 }

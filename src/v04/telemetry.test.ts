@@ -98,7 +98,6 @@ function appendExactPage(
   state.notebook.usedTeachingWindows.push(windowId);
   state.notebook.parentId = previousBookId;
   state.notebook.id = `book-${state.notebook.activePageIds.length}`;
-  state.company.ownerEnergy -= 1;
 }
 
 function expectDeepFrozen(value: unknown): void {
@@ -108,6 +107,38 @@ function expectDeepFrozen(value: unknown): void {
 }
 
 describe("V0.4 persistence", () => {
+  it("round-trips a recovered customer conversation with both attempts intact", () => {
+    const before = broadTrialReview("recovered-roundtrip");
+    const recovered = gameReducer(before, {
+      type: "recover_case",
+      caseId: "t08",
+      action: "verify",
+      correctionAnchor: "我先按照片里的旧机序列号补一只遥控器。",
+    });
+    const restored = loadGame(serializeGame(recovered, SAVED_AT));
+    expect(restored).toEqual(recovered);
+    expect(restored?.trialRuns.find(({ scenarioId }) => scenarioId === "t08")?.attempts)
+      .toHaveLength(2);
+  });
+
+  it("round-trips a customer case continued by the owner after a rejected first proposal", () => {
+    let before = gameReducer(createGame("owner-continuation-roundtrip"), { type: "start" });
+    before = gameReducer(before, { type: "skip_guided_teaching", caseId: "t01" });
+    before = gameReducer(before, { type: "skip_guided_teaching", caseId: "t05" });
+    before = gameReducer(before, { type: "take_over", caseId: "t02", action: "price_protect" });
+    const resolved = gameReducer(before, {
+      type: "recover_case",
+      caseId: "t02",
+      action: "recall_and_reship",
+      correctionAnchor: "我缺的不是这 50 元。课程资料装不下，明天下午我必须拿到 256G。",
+    });
+
+    const restored = loadGame(serializeGame(resolved, SAVED_AT));
+    expect(restored).toEqual(resolved);
+    expect(restored?.trialRuns.find(({ scenarioId }) => scenarioId === "t02"))
+      .toMatchObject({ satisfied: true, repeatCase: true, dispositionSpend: 170 });
+  });
+
   it("uses an isolated versioned key and rejects malformed or old envelopes", () => {
     expect(V04_STORAGE_KEY).toBe("zero-employees:v04:game");
     expect(loadGame("not-json")).toBeNull();
@@ -172,7 +203,7 @@ describe("V0.4 persistence", () => {
     }
   });
 
-  it("rejects positive company and energy values that cannot be reconstructed from play", () => {
+  it("rejects company values that cannot be reconstructed from play", () => {
     const teaching = gameReducer(
       gameReducer(createGame("causal-teaching"), { type: "start" }),
       { type: "save_experience", caseId: "t01", scope: "bounded" },
@@ -181,7 +212,7 @@ describe("V0.4 persistence", () => {
     const snapshots = [createGame("causal-welcome"), teaching, full, preferredPath()];
 
     for (const snapshot of snapshots) {
-      for (const field of ["cash", "loanBalance", "ownerEnergy"] as const) {
+      for (const field of ["cash", "loanBalance"] as const) {
         expect(loadMutation(snapshot, (state) => {
           state.company[field] += 1;
         }), `${snapshot.stage}/${field}`).toBeNull();
@@ -195,7 +226,6 @@ describe("V0.4 persistence", () => {
     expect(remediation.stage).toBe("remediation");
     expect(remediation.trialSettlement).not.toBeNull();
     expect(remediation.company.cash).toBe(800);
-    expect(remediation.company.ownerEnergy).toBe(6);
     expect(loadGame(serializeGame(remediation, SAVED_AT))).toEqual(remediation);
   });
 
@@ -291,7 +321,8 @@ describe("V0.4 persistence", () => {
     let skipped = gameReducer(createGame("all-pending-baseline"), { type: "start" });
     skipped = gameReducer(skipped, { type: "skip_guided_teaching", caseId: "t01" });
     skipped = gameReducer(skipped, { type: "skip_guided_teaching", caseId: "t05" });
-    expect(skipped.trialRuns.every(({ status }) => status === "owner_pending")).toBe(true);
+    expect(skipped.trialRuns.filter(({ status }) => status === "completed")).toHaveLength(2);
+    expect(skipped.trialRuns.filter(({ status }) => status === "owner_pending")).toHaveLength(6);
     const pendingSettlement = settleContract(TRIAL_CONTRACT, metricsForRuns(skipped.trialRuns));
 
     expect(loadMutation(remediation, (state) => {
@@ -505,7 +536,7 @@ describe("V0.4 persistence", () => {
   it.each([
     ["negative cash", (state: Record<string, any>) => { state.company.cash = -1; }],
     ["null money", (state: Record<string, any>) => { state.fullBudgetRemaining = null; }],
-    ["nonfinite energy", (state: Record<string, any>) => { state.company.ownerEnergy = Infinity; }],
+    ["nonfinite cash", (state: Record<string, any>) => { state.company.cash = Infinity; }],
     ["bad version", (state: Record<string, any>) => { state.version = 3; }],
     ["bad stage", (state: Record<string, any>) => { state.stage = "running"; }],
     ["duplicate run", (state: Record<string, any>) => { state.trialRuns[1].scenarioId = state.trialRuns[0].scenarioId; }],

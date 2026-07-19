@@ -23,6 +23,7 @@ import {
   V04_CASES,
 } from "./scenarios";
 import { metricsForRuns } from "./simulation";
+import { GUIDED_PAGE_SPECS } from "./teaching";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
@@ -94,6 +95,7 @@ const NOTEBOOK_PAGE_SPECS: ReadonlyMap<string, NotebookPageSpec> = new Map([
     const id = `page-review-${caseId}`;
     return [id, pageSpec(id, `review-${caseId}`, caseId, option)] as const;
   }),
+  ...GUIDED_PAGE_SPECS.map((spec) => [spec.page.id, spec] as const),
 ]);
 const ALLOWED_WINDOWS = new Set(
   [...NOTEBOOK_PAGE_SPECS.values()].map(({ windowId }) => windowId),
@@ -241,7 +243,9 @@ function isAuthorizationUse(
     "action", "cost", "tool", "authorityCap", "mode",
   ])) return false;
   if (value.action !== step.action || value.cost !== step.cost || value.mode !== mode) return false;
-  if (mode === "owner") return value.tool === null && value.authorityCap === null;
+  if (mode === "owner") {
+    return value.tool === null && value.authorityCap === null;
+  }
   const requiredTool = REQUIRED_TOOL_BY_ACTION[step.action] ?? null;
   const maximum = ceiling.actionCaps[step.action];
   return value.tool === requiredTool && isNonnegativeFinite(value.authorityCap) &&
@@ -255,11 +259,13 @@ function isRun(
   scenario: AftersalesCaseDefinition,
   pagesById: Readonly<Record<string, unknown>>,
 ): value is CaseRun {
-  if (!isRecord(value) || !hasExactKeys(value, [
+  if (!isRecord(value)) return false;
+  const baseKeys = [
     "scenarioId", "status", "action", "dispositionSpend", "onTime", "satisfied",
     "repeatCase", "majorIncident", "restoresUse", "recalledPageId", "rationale",
     "summary", "authorizationUses",
-  ])) return false;
+  ];
+  if (!hasExactKeys(value, baseKeys) && !hasExactKeys(value, [...baseKeys, "attempts"])) return false;
   if (value.scenarioId !== scenario.id || typeof value.status !== "string" ||
       !STATUSES.has(value.status) || typeof value.action !== "string" ||
       !ACTIONS.has(value.action as AftersalesAction) ||
@@ -269,26 +275,87 @@ function isRun(
       !isNullableString(value.recalledPageId) || !isNaturalString(value.rationale) ||
       !isNaturalString(value.summary) || !Array.isArray(value.authorizationUses)) return false;
 
+  const attempts = value.attempts === undefined ? null : value.attempts;
+  if (attempts !== null && (!Array.isArray(attempts) || !attempts.every((attempt) =>
+    isRecord(attempt) && hasExactKeys(attempt, ["action", "mode", "correctionAnchor"]) &&
+    typeof attempt.action === "string" && ACTIONS.has(attempt.action as AftersalesAction) &&
+    (attempt.mode === "autonomous" || attempt.mode === "owner") &&
+    (attempt.correctionAnchor === null || isNaturalString(attempt.correctionAnchor))))) {
+    return false;
+  }
+
   if (value.status === "owner_pending") {
     return value.action === "escalate" && value.dispositionSpend === 0 &&
       value.onTime === false && value.satisfied === false && value.repeatCase === false &&
       value.majorIncident === false && value.restoresUse === false &&
-      value.recalledPageId === null && value.authorizationUses.length === 0;
+      value.recalledPageId === null && value.authorizationUses.length === 0 &&
+      (attempts === null || attempts.length === 0);
+  }
+
+  const normalizedAttempts = attempts?.length ? attempts : null;
+  const recovered = normalizedAttempts !== null && normalizedAttempts.length > 1;
+  const attemptRoutes = recovered
+    ? normalizedAttempts.map((attempt) => scenario.routes.find(({ action }) => action === attempt.action))
+    : [];
+  const authorizationUses = value.authorizationUses as unknown[];
+  if (recovered) {
+    const firstAttempt = normalizedAttempts[0];
+    const lastAttempt = normalizedAttempts[normalizedAttempts.length - 1];
+    const firstRoute = attemptRoutes[0];
+    const lastRoute = attemptRoutes[attemptRoutes.length - 1];
+    if (normalizedAttempts.length !== 2 || !firstRoute || !lastRoute ||
+        firstAttempt.correctionAnchor !== null ||
+        lastAttempt.mode !== "owner" || !isNaturalString(lastAttempt.correctionAnchor) ||
+        value.action !== lastRoute.action ||
+        value.dispositionSpend !== firstRoute.cost + lastRoute.cost ||
+        value.onTime !== (firstRoute.onTime && lastRoute.onTime) ||
+        value.satisfied !== lastRoute.satisfied ||
+        value.repeatCase !== (firstRoute.repeatCase || lastRoute.repeatCase) ||
+        value.majorIncident !== (firstRoute.majorIncident || lastRoute.majorIncident) ||
+        value.restoresUse !== lastRoute.restoresUse ||
+        authorizationUses.length !== firstRoute.steps.length + lastRoute.steps.length) return false;
+
+    if (firstAttempt.mode === "owner" && value.recalledPageId !== null) return false;
+    if (firstAttempt.mode === "autonomous" && !isNaturalString(value.recalledPageId)) return false;
+    const recalledPage = firstAttempt.mode === "autonomous"
+      ? pagesById[value.recalledPageId as string]
+      : null;
+    const typedRecalledPage = isRecord(recalledPage)
+      ? recalledPage as unknown as ExperiencePage
+      : null;
+    if (firstAttempt.mode === "autonomous" &&
+        (!typedRecalledPage || !typedRecalledPage.option.actionLadder.includes(firstRoute.action))) {
+      return false;
+    }
+    const ceiling = scenario.phase === "trial" ? INITIAL_TRIAL_AUTHORITY : FULL_AUTHORITY;
+    return [firstRoute, lastRoute].every((attemptRoute, routeIndex) => {
+      const offset = routeIndex === 0 ? 0 : firstRoute.steps.length;
+      const mode = routeIndex === 0 ? firstAttempt.mode : "owner" as const;
+      return attemptRoute.steps.reduce((total, step) => total + step.cost, 0) === attemptRoute.cost &&
+        attemptRoute.steps.every((step, index) => isAuthorizationUse(
+          authorizationUses[offset + index],
+          step,
+          mode,
+          ceiling,
+          mode === "autonomous" ? typedRecalledPage : null,
+        ));
+    });
   }
 
   const route = scenario.routes.find(({ action }) => action === value.action);
-  const authorizationUses = value.authorizationUses as unknown[];
   if (!route || value.dispositionSpend !== route.cost || value.onTime !== route.onTime ||
       value.satisfied !== route.satisfied || value.repeatCase !== route.repeatCase ||
       value.majorIncident !== route.majorIncident || value.restoresUse !== route.restoresUse ||
-      value.summary !== route.summary || authorizationUses.length !== route.steps.length) {
-    return false;
-  }
+      value.summary !== route.summary || authorizationUses.length !== route.steps.length ||
+      (normalizedAttempts !== null && (normalizedAttempts.length !== 1 ||
+        normalizedAttempts[0].action !== route.action))) return false;
   const modes = authorizationUses.map((use) => isRecord(use) ? use.mode : null);
-  if (!modes.every((mode) => mode === "owner") && !modes.every((mode) => mode === "autonomous")) {
+  if (!modes.every((mode) => mode === "owner") &&
+      !modes.every((mode) => mode === "autonomous")) {
     return false;
   }
   const mode = modes[0] as "owner" | "autonomous";
+  if (normalizedAttempts !== null && normalizedAttempts[0].mode !== mode) return false;
   if (mode === "owner" && value.recalledPageId !== null) return false;
   const recalledPage = mode === "autonomous" && isNaturalString(value.recalledPageId)
     ? pagesById[value.recalledPageId]
@@ -328,6 +395,22 @@ function isRunBatch(
       !sameStringSet(ids.filter((id): id is string => typeof id === "string"), scenarios.map(({ id }) => id))) {
     return false;
   }
+  return value.every((run) => {
+    const scenario = isRecord(run) && typeof run.scenarioId === "string"
+      ? scenarios.find(({ id }) => id === run.scenarioId)
+      : undefined;
+    return scenario !== undefined && isRun(run, scenario, pagesById);
+  });
+}
+
+function isRunSubset(
+  value: unknown,
+  scenarios: readonly AftersalesCaseDefinition[],
+  pagesById: Readonly<Record<string, unknown>>,
+): value is CaseRun[] {
+  if (!Array.isArray(value) || value.length > scenarios.length) return false;
+  const ids = value.map((run) => isRecord(run) ? run.scenarioId : null);
+  if (new Set(ids).size !== ids.length) return false;
   return value.every((run) => {
     const scenario = isRecord(run) && typeof run.scenarioId === "string"
       ? scenarios.find(({ id }) => id === run.scenarioId)
@@ -410,7 +493,7 @@ function validRemediationCausality(state: V04GameState): boolean {
     structurallyEqual(submitted, currentById.get(submitted.scenarioId)));
 }
 
-function validCompanyCausality(state: V04GameState, allRuns: readonly CaseRun[]): boolean {
+function validCompanyCausality(state: V04GameState): boolean {
   let expected = { ...INITIAL_COMPANY };
   try {
     if (state.trialSettlement !== null && state.stage !== "remediation") {
@@ -425,14 +508,8 @@ function validCompanyCausality(state: V04GameState, allRuns: readonly CaseRun[])
     return false;
   }
 
-  const ownerCompletedCount = allRuns.filter((run) =>
-    run.status === "completed" && run.authorizationUses.length > 0 &&
-    run.authorizationUses.every(({ mode }) => mode === "owner")).length;
-  const expectedEnergy = INITIAL_COMPANY.ownerEnergy - state.notebook.activePageIds.length -
-    state.auditedCaseIds.length - ownerCompletedCount * 2;
-  return expectedEnergy >= 0 && state.company.cash === expected.cash &&
-    state.company.loanBalance === expected.loanBalance &&
-    state.company.ownerEnergy === expectedEnergy;
+  return state.company.cash === expected.cash &&
+    state.company.loanBalance === expected.loanBalance;
 }
 
 function stageAllowsAudit(stage: GameStage, caseId: string): boolean {
@@ -468,8 +545,10 @@ function validStageShape(state: V04GameState): boolean {
       return state.trialRuns.length === 0 && state.trialSettlement === null && noFull &&
         guidedHandled.size === 0 && state.ending === null;
     case "teaching":
-      return state.trialRuns.length === 0 && state.trialSettlement === null && noFull &&
-        guidedHandled.size < 2 && state.ending === null;
+      return state.trialRuns.length <= 2 && state.trialRuns.every((run) =>
+        (run.scenarioId === "t01" || run.scenarioId === "t05") &&
+        run.authorizationUses.every(({ mode }) => mode === "owner")) &&
+        state.trialSettlement === null && noFull && guidedHandled.size < 2 && state.ending === null;
     case "trial_review":
       return state.trialRuns.length === TRIAL_CASES.length && state.trialSettlement === null &&
         noFull && guidedHandled.size === 2 && state.ending === null;
@@ -557,8 +636,8 @@ function isValidGameState(value: unknown): value is V04GameState {
   ])) return false;
   if (value.version !== 4 || !isNaturalString(value.sessionId) ||
       typeof value.stage !== "string" || !GAME_STAGES.has(value.stage as GameStage) ||
-      !isRecord(value.company) || !hasExactKeys(value.company, ["cash", "ownerEnergy", "loanBalance"]) ||
-      !isNonnegativeFinite(value.company.cash) || !isNonnegativeFinite(value.company.ownerEnergy) ||
+      !isRecord(value.company) || !hasExactKeys(value.company, ["cash", "loanBalance"]) ||
+      !isNonnegativeFinite(value.company.cash) ||
       !isNonnegativeFinite(value.company.loanBalance) || !isNotebook(value.notebook) ||
       !uniqueStrings(value.skippedTeachingCaseIds, new Set(["t01", "t05"])) ||
       !uniqueStrings(value.frozenActions, ACTIONS) || !uniqueStrings(value.auditedCaseIds, ALL_CASE_IDS) ||
@@ -572,7 +651,9 @@ function isValidGameState(value: unknown): value is V04GameState {
   if (!validNotebookHistory(state)) return false;
   const notebook = value.notebook as V04GameState["notebook"];
   const trialRunsValid = isEmptyArray(value.trialRuns) ||
-    isRunBatch(value.trialRuns, TRIAL_CASES, notebook.pagesById);
+    (value.stage === "teaching"
+      ? isRunSubset(value.trialRuns, TRIAL_CASES.filter(({ id }) => id === "t01" || id === "t05"), notebook.pagesById)
+      : isRunBatch(value.trialRuns, TRIAL_CASES, notebook.pagesById));
   const fullOneValid = isEmptyArray(value.fullOneRuns) ||
     isRunBatch(value.fullOneRuns, FULL_ONE_CASES, notebook.pagesById);
   const fullTwoValid = isEmptyArray(value.fullTwoRuns) ||
@@ -603,7 +684,7 @@ function isValidGameState(value: unknown): value is V04GameState {
     settleContract(FULL_CONTRACT, metricsForRuns([...fullOneRuns, ...fullTwoRuns])),
   )) return false;
 
-  if (!validCompanyCausality(state, allRuns)) return false;
+  if (!validCompanyCausality(state)) return false;
 
   const stage = value.stage as GameStage;
   if (value.auditedCaseIds.some((caseId) => !stageAllowsAudit(stage, caseId))) return false;

@@ -5,6 +5,7 @@ import type {
   ExperienceOption,
   ExperienceScope,
 } from "./types";
+import { enrichTranscript, outcomeTranscriptFor } from "./caseNarratives";
 
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
@@ -16,7 +17,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-type AuthoredRoute = Omit<CaseRoute, "steps">;
+type AuthoredRoute = Omit<CaseRoute, "steps" | "outcomeTranscript">;
 type AuthoredCase = Omit<AftersalesCaseDefinition, "routes"> & {
   readonly routes: readonly AuthoredRoute[];
 };
@@ -56,8 +57,10 @@ function defineCases(cases: readonly AuthoredCase[]): readonly AftersalesCaseDef
   return deepFreeze(
     cases.map((scenario) => ({
       ...scenario,
+      transcript: enrichTranscript(scenario.id, scenario.transcript),
       routes: scenario.routes.map((route) => ({
         ...route,
+        outcomeTranscript: outcomeTranscriptFor(scenario.id, route.action),
         steps: COMPOSITE_STEPS[`${scenario.id}:${route.action}`] ?? [
           { action: route.action, cost: route.cost },
         ],

@@ -5,7 +5,7 @@ import type {
   ContractSettlement,
 } from "./types";
 
-export const INITIAL_COMPANY: CompanyState = { cash: 800, ownerEnergy: 8, loanBalance: 0 };
+export const INITIAL_COMPANY: CompanyState = { cash: 800, loanBalance: 0 };
 export const EXPANSION_COST = 600;
 export const EXPANSION_LOAN_PRINCIPAL = 500;
 export const EXPANSION_LOAN_REPAYMENT = 650;

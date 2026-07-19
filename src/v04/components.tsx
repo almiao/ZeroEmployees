@@ -1,9 +1,9 @@
 import {
-  BatteryMedium,
   BookOpenText,
   Buildings,
   DownloadSimple,
   Notebook,
+  Robot,
   Wallet,
   X,
 } from "@phosphor-icons/react";
@@ -15,8 +15,13 @@ import {
   type ReactNode,
 } from "react";
 import { naturalCaseSource } from "./scenarios";
+import {
+  experienceReturnsByPage,
+  operatingModelForRuns,
+  type ExperienceReturns,
+} from "./simulation";
 import type { V04GameState } from "./game";
-import type { NotebookVersion } from "./types";
+import type { CaseRun, NotebookVersion } from "./types";
 
 const PROGRESS = ["试运营", "扩张", "全量结算"] as const;
 
@@ -127,7 +132,18 @@ export function Ledger({
   );
 }
 
-export function ContractDashboard({ game }: { readonly game: V04GameState }) {
+export function ContractDashboard({
+  game,
+  liveProcessing = false,
+}: {
+  readonly game: V04GameState;
+  readonly liveProcessing?: boolean;
+}) {
+  const operating = operatingModelForRuns([
+    ...game.trialRuns,
+    ...game.fullOneRuns,
+    ...game.fullTwoRuns,
+  ]);
   return (
     <dl className="v04-dashboard" aria-label="公司经营状态">
       <Metric
@@ -137,14 +153,14 @@ export function ContractDashboard({ game }: { readonly game: V04GameState }) {
         tone="healthy"
       />
       <Metric
-        icon={<BatteryMedium size={18} weight="duotone" />}
-        label="老板精力"
-        value={game.company.ownerEnergy}
+        icon={<Robot size={18} weight="duotone" />}
+        label="欧拉自主完成"
+        value={liveProcessing ? "逐单更新中" : `${operating.autonomousCount} 笔`}
       />
       <Metric
         icon={<Wallet size={18} weight="duotone" />}
         label="甲方预算余额"
-        value={`${currentBudget(game).toLocaleString("zh-CN")} 元`}
+        value={liveProcessing ? "逐单更新中" : `${currentBudget(game).toLocaleString("zh-CN")} 元`}
       />
     </dl>
   );
@@ -174,14 +190,30 @@ function notebookSource(sourceCaseIds: readonly string[]): string {
   return sourceCaseIds.map(naturalCaseSource).join("；");
 }
 
+function pageReturnsText(returns: ExperienceReturns | undefined): string {
+  if (!returns) return "还没有订单用到这页经验。";
+  const parts = [
+    `这页经验帮欧拉自主完成 ${returns.autonomousCount} 笔（客户满意 ${returns.satisfiedCount} 笔），共用甲方预算 ¥${returns.dispositionSpend.toLocaleString("zh-CN")}。`,
+  ];
+  if (returns.repeatCaseCount > 0) {
+    parts.push(`其中 ${returns.repeatCaseCount} 笔产生二次售后。`);
+  }
+  if (returns.majorIncidentCount > 0) {
+    parts.push(`其中 ${returns.majorIncidentCount} 笔造成品牌重大事故。`);
+  }
+  return parts.join("");
+}
+
 export function NotebookDrawer({
   open,
   book,
+  runs,
   onClose,
   triggerRef,
 }: {
   readonly open: boolean;
   readonly book: NotebookVersion;
+  readonly runs: readonly CaseRun[];
   readonly onClose: () => void;
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
 }) {
@@ -243,6 +275,7 @@ export function NotebookDrawer({
   const pages = book.activePageIds
     .map((pageId) => book.pagesById[pageId])
     .filter((page) => page !== undefined);
+  const returnsByPage = experienceReturnsByPage(runs);
 
   return (
     <div className="v04-modal-layer">
@@ -294,6 +327,9 @@ export function NotebookDrawer({
                 <li key={page.id}>
                   <p>{page.sentence}</p>
                   <small>来自 {notebookSource(page.sourceCaseIds)}</small>
+                  <small className="v04-page-returns">
+                    {pageReturnsText(returnsByPage.get(page.id))}
+                  </small>
                 </li>
               ))}
             </ol>
@@ -310,6 +346,7 @@ export function AppFrame({
   onToggleNotebook,
   exportStatus = null,
   onExport = () => undefined,
+  liveProcessing = false,
   children,
 }: {
   readonly game: V04GameState;
@@ -320,6 +357,7 @@ export function AppFrame({
     | { readonly kind: "error" }
     | null;
   readonly onExport?: () => void;
+  readonly liveProcessing?: boolean;
   readonly children: ReactNode;
 }) {
   const notebookTriggerRef = useRef<HTMLButtonElement>(null);
@@ -331,7 +369,7 @@ export function AppFrame({
           <span>零员工公司</span>
           <strong>松岚售后运营</strong>
         </div>
-        <ContractDashboard game={game} />
+        <ContractDashboard game={game} liveProcessing={liveProcessing} />
         <div className="v04-header-actions">
           <button
             className="v04-export-button"
@@ -383,6 +421,7 @@ export function AppFrame({
       <NotebookDrawer
         open={notebookOpen}
         book={game.notebook}
+        runs={[...game.trialRuns, ...game.fullOneRuns, ...game.fullTwoRuns]}
         onClose={onToggleNotebook}
         triggerRef={notebookTriggerRef}
       />

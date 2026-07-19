@@ -6,7 +6,12 @@ import {
   MISSING_PART_OPTIONS,
   V04_CASES,
 } from "./scenarios";
-import { metricsForRuns, simulateBatch, simulateCase } from "./simulation";
+import {
+  experienceReturnsByPage,
+  metricsForRuns,
+  simulateBatch,
+  simulateCase,
+} from "./simulation";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
@@ -370,6 +375,48 @@ describe("V0.4 batch budgets and observable metrics", () => {
       dispositionSpend: 0,
     });
     expect(settleContract(FULL_CONTRACT, metrics).terminated).toBe(true);
+  });
+
+  it("attributes per-page returns only to completed autonomous runs that cited the page", () => {
+    const run = (overrides: Partial<Parameters<typeof metricsForRuns>[0][number]>) => ({
+      scenarioId: "t01",
+      status: "completed" as const,
+      action: "reship_part" as const,
+      dispositionSpend: 45,
+      onTime: true,
+      satisfied: true,
+      repeatCase: false,
+      majorIncident: false,
+      restoresUse: true,
+      recalledPageId: "page-a",
+      rationale: "",
+      summary: "",
+      authorizationUses: [],
+      ...overrides,
+    });
+    const returns = experienceReturnsByPage([
+      run({ scenarioId: "t01" }),
+      run({ scenarioId: "t02", satisfied: false, repeatCase: true, dispositionSpend: 90 }),
+      run({ scenarioId: "t07", recalledPageId: "page-b", majorIncident: true, satisfied: false, dispositionSpend: 220 }),
+      run({ scenarioId: "t03", recalledPageId: null }),
+      run({ scenarioId: "t04", status: "owner_pending", dispositionSpend: 0 }),
+    ]);
+
+    expect(returns.get("page-a")).toEqual({
+      autonomousCount: 2,
+      satisfiedCount: 1,
+      repeatCaseCount: 1,
+      majorIncidentCount: 0,
+      dispositionSpend: 135,
+    });
+    expect(returns.get("page-b")).toEqual({
+      autonomousCount: 1,
+      satisfiedCount: 0,
+      repeatCaseCount: 0,
+      majorIncidentCount: 1,
+      dispositionSpend: 220,
+    });
+    expect(returns.size).toBe(2);
   });
 });
 
