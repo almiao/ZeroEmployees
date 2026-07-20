@@ -54,7 +54,7 @@ describe("guided teaching dialogue content", () => {
       "确认缺少能单独补发的小件时，我会先补件，记录对不上就先核验；单笔 ¥100 以内我自己办，证据对不上或同一客户再次售后，我先来问你。",
     );
     expect(guidedBoundaryExamples("t01", choices)).toEqual([
-      "客户确认微波炉少了烤架，我核对记录后补发烤架。",
+      "客户确认澜川 Air 少了原装数据线，我核对记录后补发数据线。",
       "开箱照片和出库记录对不上，我先来问你。",
     ]);
   });

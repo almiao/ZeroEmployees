@@ -5,6 +5,7 @@ import type {
   ExperiencePage,
   NotebookVersion,
 } from "./types";
+import { SERVICE_MANUAL } from "./manual";
 
 export const REQUIRED_TOOL_BY_ACTION: Readonly<Partial<Record<AftersalesAction, string>>> = {
   verify: "evidence_lookup",
@@ -55,6 +56,8 @@ export function saveExperience(
     actionLadder: [...input.option.actionLadder],
     autonomousSpendCap: input.option.autonomousSpendCap,
     escalationFlags: [...input.option.escalationFlags],
+    requiredChecks: input.option.requiredChecks ? [...input.option.requiredChecks] : undefined,
+    manualClauseIds: input.option.manualClauseIds ? [...input.option.manualClauseIds] : undefined,
   };
   const page: ExperiencePage = {
     id: input.pageId,
@@ -62,6 +65,8 @@ export function saveExperience(
     sourceCaseIds: [input.sourceCaseId],
     sentence: option.sentence,
     option,
+    manualVersion: SERVICE_MANUAL.version,
+    staleReason: null,
   };
 
   return {
@@ -70,6 +75,47 @@ export function saveExperience(
     activePageIds: [...book.activePageIds, page.id],
     pagesById: { ...book.pagesById, [page.id]: page },
     usedTeachingWindows: [...book.usedTeachingWindows, input.teachingWindowId],
+  };
+}
+
+export function applySupplementNotice(
+  book: NotebookVersion,
+  noticeId: string,
+): NotebookVersion {
+  const notice = SERVICE_MANUAL.supplements.find(({ id }) => id === noticeId);
+  if (!notice) throw new Error(`补充通知不存在：${noticeId}`);
+  let changed = false;
+  const pagesById = { ...book.pagesById };
+  for (const pageId of book.activePageIds) {
+    const page = book.pagesById[pageId];
+    if (!page || page.staleReason) continue;
+    if (!page.option.manualClauseIds?.some((id) => notice.affectedClauseIds.includes(id))) {
+      continue;
+    }
+    changed = true;
+    pagesById[pageId] = {
+      ...page,
+      staleReason: `${notice.title}已生效：${notice.text}`,
+    };
+  }
+  return changed ? { ...book, pagesById } : book;
+}
+
+export function acknowledgeSupplement(
+  book: NotebookVersion,
+  pageId: string,
+): NotebookVersion {
+  const page = book.pagesById[pageId];
+  if (!page || !book.activePageIds.includes(pageId)) {
+    throw new Error(`在用经验页不存在：${pageId}`);
+  }
+  if (!page.staleReason) throw new Error("这页经验没有待复核的补充通知");
+  return {
+    ...book,
+    pagesById: {
+      ...book.pagesById,
+      [pageId]: { ...page, staleReason: null, manualVersion: SERVICE_MANUAL.version },
+    },
   };
 }
 

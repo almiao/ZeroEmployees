@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CaseEvidenceWorkbench, evidenceRecordsFor } from "./CaseEvidenceWorkbench";
 import { CustomerServiceChat } from "./CustomerServiceChat";
 import { VerificationWorkbench } from "./VerificationWorkbench";
-import { initialVerification, routeLockReason, type VerificationState } from "./verification";
+import { createVerificationItem, initialVerification, routeLockReason, type VerificationState } from "./verification";
 import { verificationSpecFor } from "./verificationContent";
 import { PrimaryButton, SecondaryButton } from "./components";
 import { reviewExperienceOptionFor } from "./game";
@@ -124,17 +124,31 @@ function operationalSteps(
   run: CaseRun,
   notebook: NotebookVersion,
 ): readonly string[] {
-  const evidenceSteps = evidenceRecordsFor(scenario).map((record) =>
-    `核对${EVIDENCE_LABELS[record.kind] ?? record.label}：${record.finding}`);
+  const verificationSpec = verificationSpecFor(scenario.id);
+  const evidenceSteps = verificationSpec
+    ? verificationSpec.artifacts
+      .filter(({ revealedByFollowUpId }) => !revealedByFollowUpId)
+      .map(({ kind, source }) => `读取${EVIDENCE_LABELS[kind] ?? "原始件"}：${source}`)
+    : evidenceRecordsFor(scenario).map((record) =>
+      `核对${EVIDENCE_LABELS[record.kind] ?? record.label}：${record.finding}`);
   const recalled = run.recalledPageId ? notebook.pagesById[run.recalledPageId] : null;
+  const learnedCheckSteps = recalled?.option.requiredChecks?.map((check, index, checks) =>
+    `执行小本本核对 ${index + 1}/${checks.length}：${check}`) ?? [];
+  const auditStep = run.qualityAuditPassed === undefined
+    ? []
+    : [run.qualityAuditPassed
+        ? `甲方质检通过：核验记录与手册 ${run.citedClauseIds?.join("、") || "依据"} 完整`
+        : `甲方质检击穿：${run.rationale}`];
   return [
     ...evidenceSteps,
     recalled ? `匹配到经验：“${recalled.sentence}”` : "没有找到能直接套用的经验",
+    ...learnedCheckSteps,
     run.status === "owner_pending"
       ? "检查后发现超出经验或权限，暂停操作并请老板判断"
       : ownerHandled(run)
         ? "老板已接管，本单改由老板回复和处置"
         : "权限与处置预算均在边界内，可以自主执行",
+    ...auditStep,
   ];
 }
 
@@ -156,11 +170,18 @@ export function ServiceFlowWorkspace({
   readonly runs: readonly CaseRun[];
   readonly scenarios: readonly AftersalesCaseDefinition[];
   readonly notebook: NotebookVersion;
-  readonly onTakeOver: (caseId: string, action: AftersalesAction) => void;
+  readonly onTakeOver: (
+    caseId: string,
+    action: AftersalesAction,
+    ownerReply?: string,
+    verificationState?: VerificationState,
+  ) => void;
   readonly onRecover: (
     caseId: string,
     action: AftersalesAction,
     correctionAnchor: string,
+    ownerReply?: string,
+    verificationState?: VerificationState,
   ) => void;
   readonly getTakeoverAvailability: (
     caseId: string,
@@ -170,7 +191,7 @@ export function ServiceFlowWorkspace({
     caseId: string,
     action: AftersalesAction,
   ) => TakeoverAvailability;
-  readonly onSaveExperience: (caseId: string) => void;
+  readonly onSaveExperience: (caseId: string, requiredChecks?: readonly string[]) => void;
   readonly onFinish: () => void;
 }) {
   const reduceMotion = useMemo(prefersReducedMotion, []);
@@ -184,9 +205,14 @@ export function ServiceFlowWorkspace({
     Readonly<Record<string, VerificationState>>
   >({});
   const [skippedTeachingCaseIds, setSkippedTeachingCaseIds] = useState<readonly string[]>([]);
+  const [selectedReviewChecksByCase, setSelectedReviewChecksByCase] = useState<
+    Readonly<Record<string, readonly string[]>>
+  >({});
   const [selectedCorrectionByCase, setSelectedCorrectionByCase] = useState<
     Readonly<Record<string, string>>
   >({});
+  const [replyDraftByCase, setReplyDraftByCase] = useState<Readonly<Record<string, string>>>({});
+  const [sentReplyByCase, setSentReplyByCase] = useState<Readonly<Record<string, string>>>({});
   const currentRun = runs[caseIndex] ?? null;
   const currentScenario = currentRun
     ? scenarios.find(({ id }) => id === currentRun.scenarioId) ?? null
@@ -206,10 +232,15 @@ export function ServiceFlowWorkspace({
             : "老板已接管此会话，后续处置由你完成",
         }]
         : [];
-      return [...handoff, ...route.outcomeTranscript.map((line) =>
-        attempt.mode === "owner" && line.speaker === "vera"
-          ? { ...line, speaker: "owner" as const }
-          : line)];
+      let ownerReplyInserted = false;
+      return [...handoff, ...route.outcomeTranscript.map((line) => {
+        if (attempt.mode !== "owner" || line.speaker !== "vera") return line;
+        if (!ownerReplyInserted && attempt.ownerReply) {
+          ownerReplyInserted = true;
+          return { ...line, speaker: "owner" as const, text: attempt.ownerReply };
+        }
+        return { ...line, speaker: "owner" as const };
+      })];
     })
     : [];
   const conversationLines = currentScenario
@@ -251,6 +282,8 @@ export function ServiceFlowWorkspace({
   const selectedCorrection = currentScenario
     ? selectedCorrectionByCase[currentScenario.id] ?? null
     : null;
+  const replyDraft = currentScenario ? replyDraftByCase[currentScenario.id] ?? "" : "";
+  const sentReply = currentScenario ? sentReplyByCase[currentScenario.id] ?? null : null;
   const failedAttemptLines = autonomousFailure && currentScenario && lastAttempt
     ? currentScenario.routes.find(({ action }) => action === lastAttempt.action)
       ?.outcomeTranscript.filter(({ speaker }) => speaker === "vera").map(({ text }) => text) ?? []
@@ -260,6 +293,12 @@ export function ServiceFlowWorkspace({
       ?.outcomeTranscript.filter(({ speaker }) => speaker === "customer").at(-1)?.text ?? null
     : null;
   const continuationAnchor = ownerContinuation ? customerRejection : selectedCorrection;
+  const ownerInputNeeded = Boolean(currentDone && (
+    currentRun?.status === "owner_pending" || (unresolvedCase && continuationAnchor)
+  ));
+  const visibleConversationLines: readonly CustomerServiceLine[] = sentReply && ownerInputNeeded
+    ? [...conversationLines.slice(0, visibleLineCount), { speaker: "owner", text: sentReply }]
+    : conversationLines.slice(0, visibleLineCount);
   const ownerTeachingPending = Boolean(currentRun && currentScenario && currentDone && ownerHandled(currentRun) &&
     currentRun.satisfied && (wasRecovered(currentRun) ||
       (!currentRun.repeatCase && !currentRun.majorIncident)) &&
@@ -268,6 +307,9 @@ export function ServiceFlowWorkspace({
   const reviewOption = ownerTeachingPending && currentRun && currentScenario
     ? reviewExperienceOptionFor(currentScenario, currentRun.action)
     : null;
+  const selectedReviewChecks = reviewOption
+    ? selectedReviewChecksByCase[currentRun.scenarioId] ?? reviewOption.requiredChecks ?? []
+    : [];
 
   useEffect(() => {
     if (!currentScenario || currentDone || reduceMotion) return;
@@ -362,14 +404,18 @@ export function ServiceFlowWorkspace({
           customer={currentScenario.customer}
           subject={currentScenario.title}
           agentLabel="欧拉"
-          composerLabel={agentLabel}
-          lines={conversationLines.slice(0, visibleLineCount)}
+          composerLabel={ownerInputNeeded ? "你" : agentLabel}
+          lines={visibleConversationLines}
           status={currentDone ? resultLabel(currentRun) : `${agentLabel}处理中`}
           ariaLabel={`${currentScenario.customer}实时售后会话`}
           footerNote={currentDone
             ? currentRun.satisfied
               ? "本单会话已解决"
-              : "客户仍在等待可接受的解决方案"
+              : ownerInputNeeded
+                ? sentReply
+                  ? "回复已进入会话；现在从右侧选择售后动作"
+                  : "用自己的话回复客户。Enter 发送，Shift+Enter 换行"
+                : "客户仍在等待可接受的解决方案"
             : agentLabel === "欧拉" ? "欧拉正在核对信息，回复会逐句出现" : "本单已由你接管"}
           pendingLabel={!currentDone && flowStep > evidenceStepCount ? `${agentLabel}正在输入` : undefined}
           selectedAgentLine={selectedCorrection}
@@ -380,6 +426,35 @@ export function ServiceFlowWorkspace({
               [currentScenario.id]: line,
             }));
           } : undefined}
+          composer={ownerInputNeeded && !sentReply ? {
+            value: replyDraft,
+            placeholder: autonomousFailure
+              ? "说明这次判断哪里有问题，以及你准备怎样回应客户…"
+              : "回应客户刚刚的诉求，并说明下一步…",
+            maxLength: 500,
+            onChange: (value) => setReplyDraftByCase((current) => ({
+              ...current,
+              [currentScenario.id]: value,
+            })),
+            onSubmit: (value) => {
+              setSentReplyByCase((current) => ({
+                ...current,
+                [currentScenario.id]: value.trim(),
+              }));
+              setReplyDraftByCase((current) => ({ ...current, [currentScenario.id]: "" }));
+            },
+          } : undefined}
+          verifiableMessages={ownerInputNeeded ? verificationSpec?.statements : undefined}
+          activeVerificationIds={verification?.flaggedStatements.map(({ statementId }) => statementId)}
+          onCreateVerification={ownerInputNeeded && verificationSpec ? (statementId) =>
+            setVerificationByCase((current) => ({
+              ...current,
+              [currentScenario.id]: createVerificationItem(
+                verificationSpec,
+                current[currentScenario.id] ?? initialVerification(),
+                statementId,
+              ),
+            })) : undefined}
         />
 
         <aside className="v04-service-console" aria-label="公司处理后台">
@@ -439,6 +514,13 @@ export function ServiceFlowWorkspace({
                   <strong>{ACTION_LABELS[currentRun.action]}</strong>
                   <p>{currentRun.summary}</p>
                   <small>甲方处置预算 {currency(currentRun.dispositionSpend)}</small>
+                  {currentRun.verificationRecord?.length ? (
+                    <small>
+                      核验记录 {currentRun.verificationRecord.length} 条 · 引用手册{
+                        currentRun.citedClauseIds?.join("、") || "缺失"
+                      } · {currentRun.qualityAuditPassed ? "质检资料完整" : "质检将扣分"}
+                    </small>
+                  ) : null}
                 </>
               ) : (
                 <p>欧拉没有擅自处理。请选择一条核定路线，由老板接手当前会话。</p>
@@ -489,17 +571,28 @@ export function ServiceFlowWorkspace({
                       .map((route) => {
                         const availability = getRecoveryAvailability(currentRun.scenarioId, route.action);
                         const lockReason = materialLockReason(route.action);
-                        const reason = lockReason ?? availability.reason;
+                        const reason = lockReason ?? availability.reason ??
+                          (!sentReply ? "请先在左侧会话回复客户" : null);
                         return (
                           <button
                             type="button"
-                            disabled={!availability.allowed || lockReason !== null}
+                            disabled={!availability.allowed || reason !== null}
                             key={route.action}
-                            onClick={() => onRecover(
-                              currentRun.scenarioId,
-                              route.action,
-                              continuationAnchor,
-                            )}
+                            onClick={() => {
+                              if (!sentReply) return;
+                              onRecover(
+                                currentRun.scenarioId,
+                                route.action,
+                                continuationAnchor,
+                                sentReply,
+                                verification ?? undefined,
+                              );
+                              setSentReplyByCase((current) => {
+                                const next = { ...current };
+                                delete next[currentScenario.id];
+                                return next;
+                              });
+                            }}
                           >
                             <span>{ACTION_LABELS[route.action]}</span>
                             <small>{currency(route.cost)}{reason ? `，${reason}` : ""}</small>
@@ -520,19 +613,33 @@ export function ServiceFlowWorkspace({
                 <UserFocus size={18} weight="duotone" aria-hidden="true" />
                 <h2>老板接管</h2>
               </div>
-              <p>选定处置后，本单会留在当前工作台完成，不必先去复盘。</p>
+              <p>先在左侧用自己的话回复客户，再选择退款、换货、维修等售后动作。</p>
               <div>
                 {currentScenario.routes.map((route) => {
                   const availability = getTakeoverAvailability(currentRun.scenarioId, route.action);
                   const lockReason = materialLockReason(route.action);
-                  const reason = lockReason ?? availability.reason;
+                  const reason = lockReason ?? availability.reason ??
+                    (!sentReply ? "请先在左侧会话回复客户" : null);
                   return (
                     <button
                       type="button"
-                      disabled={!availability.allowed || lockReason !== null}
+                      disabled={!availability.allowed || reason !== null}
                       key={route.action}
                       aria-label={`${ACTION_LABELS[route.action]}，甲方预算 ${currency(route.cost)}${reason ? `，${reason}` : ""}`}
-                      onClick={() => onTakeOver(currentRun.scenarioId, route.action)}
+                      onClick={() => {
+                        if (!sentReply) return;
+                        onTakeOver(
+                          currentRun.scenarioId,
+                          route.action,
+                          sentReply,
+                          verification ?? undefined,
+                        );
+                        setSentReplyByCase((current) => {
+                          const next = { ...current };
+                          delete next[currentScenario.id];
+                          return next;
+                        });
+                      }}
                     >
                       <span>{ACTION_LABELS[route.action]}</span>
                       <small>{currency(route.cost)}{reason ? `，${reason}` : ""}</small>
@@ -551,8 +658,35 @@ export function ServiceFlowWorkspace({
               </div>
               <p>这单由你核验并结案。把判断留给我，下次符合条件时我会先自己处理。</p>
               <blockquote>{reviewOption.sentence}</blockquote>
+              {reviewOption.requiredChecks?.length ? (
+                <fieldset className="v04-teaching-checks">
+                  <legend>下次我需要核对哪几项？</legend>
+                  <p>只会执行你写进小本本的项目；漏教的边界可能在回声单里击穿。</p>
+                  {reviewOption.requiredChecks.map((check) => (
+                    <label key={check}>
+                      <input
+                        type="checkbox"
+                        checked={selectedReviewChecks.includes(check)}
+                        onChange={(event) => setSelectedReviewChecksByCase((current) => {
+                          const previous = current[currentRun.scenarioId] ?? reviewOption.requiredChecks ?? [];
+                          return {
+                            ...current,
+                            [currentRun.scenarioId]: event.currentTarget.checked
+                              ? [...new Set([...previous, check])]
+                              : previous.filter((candidate) => candidate !== check),
+                          };
+                        })}
+                      />
+                      <span>{check}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              ) : null}
               <div>
-                <PrimaryButton onClick={() => onSaveExperience(currentRun.scenarioId)}>
+                <PrimaryButton onClick={() => onSaveExperience(
+                  currentRun.scenarioId,
+                  reviewOption.requiredChecks ? selectedReviewChecks : undefined,
+                )}>
                   <Notebook size={17} weight="bold" aria-hidden="true" />
                   写进小本本
                 </PrimaryButton>

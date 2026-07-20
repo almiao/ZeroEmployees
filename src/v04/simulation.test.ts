@@ -98,6 +98,29 @@ const ALL_AUTHORITY = authorityWith({
   escalate: 2_000,
 });
 
+const T03_CHECKS = [
+  "序列号命中已知问题批次",
+  "主板没有腐蚀",
+  "故障成因与浸液无关",
+] as const;
+
+function echoNotebook(requiredChecks: readonly string[]): NotebookVersion {
+  return saveExperience(createNotebook("echo-book-0"), {
+    pageId: "page-review-t03",
+    bookId: "echo-book-1",
+    teachingWindowId: "review-t03",
+    sourceCaseId: "t03",
+    option: option("浸液标争议要核对批次、腐蚀与故障成因。", {
+      problemKinds: ["remedy", "history_conflict"],
+      requiredEvidence: ["customer"],
+      actionLadder: ["price_protect", "replace"],
+      autonomousSpendCap: 1_200,
+      requiredChecks,
+      manualClauseIds: ["2.2"],
+    }),
+  });
+}
+
 describe("V0.4 deterministic case simulation", () => {
   it("makes blank history escalate instead of silently resolving a case", () => {
     const run = simulateCase({
@@ -143,16 +166,9 @@ describe("V0.4 deterministic case simulation", () => {
   });
 
   it("blocks a correct expensive action when authority is narrower than the notebook", () => {
-    const replacement = option("同一故障维修两次后，我会直接换新。", {
-      problemKinds: ["quality", "history_conflict"],
-      requiredEvidence: ["account", "device"],
-      requiredFlags: ["repeat_aftersales", "same_fault_twice"],
-      actionLadder: ["replace"],
-      autonomousSpendCap: 1_000,
-    });
     const run = simulateCase({
       scenario: scenario("f09"),
-      notebook: saveOptions("repeat-replacement", [replacement]),
+      notebook: echoNotebook(T03_CHECKS),
       authority: authorityWith({ replace: 500 }),
       budgetRemaining: 5_000,
     });
@@ -165,11 +181,59 @@ describe("V0.4 deterministic case simulation", () => {
     });
   });
 
+  it("migrates all three taught LCI checks into the f09 echo audit", () => {
+    const run = simulateCase({
+      scenario: scenario("f09"),
+      notebook: echoNotebook(T03_CHECKS),
+      authority: authorityWith({ replace: 1_200 }),
+      budgetRemaining: 5_000,
+    });
+
+    expect(run).toMatchObject({
+      status: "completed",
+      action: "replace",
+      dispositionSpend: 900,
+      satisfied: true,
+      majorIncident: false,
+      qualityAuditPassed: true,
+      citedClauseIds: ["2.2"],
+    });
+    expect(run.verificationRecord?.map(({ findingId }) => findingId)).toEqual([
+      "f09-outside-batch",
+      "f09-corrosion-present",
+      "f09-liquid-caused-failure",
+    ]);
+    expect(run.rationale).toMatch(/逐项执行/);
+  });
+
+  it("attributes an f09 audit incident to the exact check omitted from the notebook", () => {
+    const run = simulateCase({
+      scenario: scenario("f09"),
+      notebook: echoNotebook(T03_CHECKS.filter((check) => check !== "主板没有腐蚀")),
+      authority: authorityWith({ repair: 500 }),
+      budgetRemaining: 5_000,
+    });
+
+    expect(run).toMatchObject({
+      status: "completed",
+      action: "repair",
+      dispositionSpend: 300,
+      satisfied: false,
+      majorIncident: true,
+      qualityAuditPassed: false,
+    });
+    expect(run.rationale).toContain("小本本漏了“主板没有腐蚀”");
+    expect(run.verificationRecord?.map(({ findingId }) => findingId)).toEqual([
+      "f09-outside-batch",
+      "f09-liquid-caused-failure",
+    ]);
+  });
+
   it("requires authority for every component and charges a composite route once", () => {
     const composite = option("多台设备对不上时，我会先核对，再维修真正故障的设备。", {
       problemKinds: ["quality", "history_conflict"],
       requiredEvidence: ["order", "device", "account"],
-      requiredFlags: ["multiple_orders", "serial_mismatch", "repair_required"],
+      requiredFlags: ["returned_serial_mismatch", "outbound_serial_confirmed", "returned_model_mismatch"],
       actionLadder: ["verify"],
       autonomousSpendCap: 280,
     });
@@ -222,7 +286,7 @@ describe("V0.4 deterministic case simulation", () => {
   it("applies the notebook cap to the complete composite order", () => {
     const underCapped = option("核对序列号后维修故障设备。", {
       problemKinds: ["quality", "history_conflict"],
-      requiredFlags: ["multiple_orders", "serial_mismatch", "repair_required"],
+      requiredFlags: ["returned_serial_mismatch", "outbound_serial_confirmed", "returned_model_mismatch"],
       actionLadder: ["verify"],
       autonomousSpendCap: 279,
     });
@@ -246,7 +310,7 @@ describe("V0.4 deterministic case simulation", () => {
     const evidenceBoundary = option("破屏材料有冲突时，我会先核验；证据矛盾必须请老板确认。", {
       problemKinds: ["delivery", "quality", "history_conflict"],
       requiredEvidence: ["logistics", "photo"],
-      requiredFlags: ["screen_damage"],
+      requiredFlags: ["reported_within_72h"],
       actionLadder: ["verify"],
       autonomousSpendCap: 100,
       escalationFlags: ["evidence_conflict"],

@@ -3,10 +3,13 @@
  * 手册是作者化世界内容——条款编号、价目与公告全部确定，供核验桌面并排引用。
  */
 
+import type { AftersalesAction } from "./types";
+
 export interface ManualClause {
   readonly id: string;
   readonly title: string;
   readonly text: string;
+  readonly version?: string;
 }
 
 export interface ManualChapter {
@@ -45,6 +48,39 @@ export interface ServiceManual {
   readonly effectiveDate: string;
   readonly chapters: readonly ManualChapter[];
   readonly models: readonly ModelProfile[];
+  readonly dispositions: readonly ManualDispositionRule[];
+  readonly supplements: readonly ManualSupplement[];
+}
+
+export interface ManualAmountTier {
+  readonly id: string;
+  readonly label: string;
+  readonly amount: number;
+  readonly requiresClientApproval: boolean;
+}
+
+export interface ManualDispositionRule {
+  readonly action: AftersalesAction;
+  readonly label: string;
+  readonly clauseId: string;
+  readonly sla: string;
+  readonly requiredEvidence: readonly string[];
+  readonly amountTiers: readonly ManualAmountTier[];
+}
+
+export interface ManualSupplement {
+  readonly id: string;
+  readonly title: string;
+  readonly effectiveDate: string;
+  readonly affectedClauseIds: readonly string[];
+  readonly text: string;
+}
+
+export interface ManualSearchResult {
+  readonly id: string;
+  readonly kind: "clause" | "model" | "advisory" | "supplement";
+  readonly title: string;
+  readonly text: string;
 }
 
 function deepFreeze<T>(value: T): T {
@@ -153,6 +189,21 @@ export const SERVICE_MANUAL: ServiceManual = deepFreeze({
           title: "价格保护",
           text: "保价期内官方降价可补差价；限量券与会员专享价不计入保价基准。",
         },
+        {
+          id: "3.7",
+          title: "屏幕维修",
+          text: "保内屏幕故障须有检测报告；人为外屏损伤按换屏档位报价。亮点数量先按型号档案判定。",
+        },
+        {
+          id: "3.8",
+          title: "电池服务",
+          text: "疑似鼓包必须立即停机隔离；普通衰减需设备诊断达到更换阈值后安排换电池。",
+        },
+        {
+          id: "3.9",
+          title: "退货受理",
+          text: "退货须核对订单序列号、激活状态与回收检测。退回设备与出库设备不符时暂停退款并上报风控。",
+        },
       ],
     },
     {
@@ -222,6 +273,92 @@ export const SERVICE_MANUAL: ServiceManual = deepFreeze({
       advisories: [],
     },
   ],
+  dispositions: [
+    {
+      action: "reship_part",
+      label: "配件补发",
+      clauseId: "3.1",
+      sla: "2 小时内答复，次日寄出",
+      requiredEvidence: ["订单套装版本", "签收后的全箱照片", "型号标配清单"],
+      amountTiers: [
+        { id: "cable", label: "补发数据线", amount: 39, requiresClientApproval: false },
+        { id: "charger", label: "补发 65W 充电器", amount: 129, requiresClientApproval: false },
+      ],
+    },
+    {
+      action: "repair",
+      label: "寄修/维修",
+      clauseId: "3.3",
+      sla: "2 小时内受理，5 个工作日内完修",
+      requiredEvidence: ["序列号与保修状态", "检测报告", "责任判定记录"],
+      amountTiers: [
+        { id: "port", label: "尾插维修", amount: 380, requiresClientApproval: false },
+        { id: "screen", label: "屏幕总成", amount: 880, requiresClientApproval: false },
+        { id: "board", label: "主板维修", amount: 1480, requiresClientApproval: true },
+      ],
+    },
+    {
+      action: "replace",
+      label: "整机换新",
+      clauseId: "3.2",
+      sla: "4 小时内核定，24 小时内发出",
+      requiredEvidence: ["未激活记录或回收检测", "订单与序列号", "责任条款"],
+      amountTiers: [
+        { id: "air", label: "澜川 Air 换新", amount: 2699, requiresClientApproval: true },
+        { id: "x7", label: "澜川 X7 换新", amount: 4999, requiresClientApproval: true },
+      ],
+    },
+    {
+      action: "return",
+      label: "退货退款",
+      clauseId: "3.9",
+      sla: "4 小时内核定",
+      requiredEvidence: ["订单与退回序列号", "激活状态", "回收检测"],
+      amountTiers: [
+        { id: "accessory", label: "生态配件退款", amount: 399, requiresClientApproval: false },
+        { id: "phone", label: "手机整机退款", amount: 4999, requiresClientApproval: true },
+      ],
+    },
+    {
+      action: "price_protect",
+      label: "价保/补偿",
+      clauseId: "3.6",
+      sla: "2 小时内核定",
+      requiredEvidence: ["成交价", "当前官方价", "优惠类型"],
+      amountTiers: [
+        { id: "low", label: "¥80 档", amount: 80, requiresClientApproval: false },
+        { id: "standard", label: "¥120 档", amount: 120, requiresClientApproval: false },
+        { id: "exception", label: "¥300 档", amount: 300, requiresClientApproval: true },
+      ],
+    },
+    {
+      action: "loaner",
+      label: "备用机",
+      clauseId: "3.5",
+      sla: "同城 4 小时内送达",
+      requiredEvidence: ["保内维修单", "客户使用时限"],
+      amountTiers: [
+        { id: "air", label: "Air 备用机", amount: 140, requiresClientApproval: false },
+        { id: "x7", label: "X7 备用机", amount: 260, requiresClientApproval: false },
+      ],
+    },
+  ],
+  supplements: [
+    {
+      id: "notice-2026-07-lci",
+      title: "补充通知 2026-07：浸液争议复核",
+      effectiveDate: "2026-07-18",
+      affectedClauseIds: ["2.2", "4.1"],
+      text: "涉及 X7 浸液标争议时，必须同时记录批次段、主板腐蚀和故障成因；不得只凭指示标颜色判保外，也不得书面使用“批次缺陷”表述。",
+    },
+    {
+      id: "notice-2026-07-return",
+      title: "补充通知 2026-07：退货序列号风控",
+      effectiveDate: "2026-07-20",
+      affectedClauseIds: ["1.4", "3.9"],
+      text: "X7 大促订单退货须补充仓库出库扫码记录；退回序列号不符时暂停退款并提交风控，不得直接拒绝客户后结束会话。",
+    },
+  ],
 } satisfies ServiceManual);
 
 const CLAUSES_BY_ID: ReadonlyMap<string, ManualClause> = new Map(
@@ -230,6 +367,52 @@ const CLAUSES_BY_ID: ReadonlyMap<string, ManualClause> = new Map(
 
 export function clauseById(id: string): ManualClause | null {
   return CLAUSES_BY_ID.get(id) ?? null;
+}
+
+export function dispositionFor(action: AftersalesAction): ManualDispositionRule | null {
+  return SERVICE_MANUAL.dispositions.find((rule) => rule.action === action) ?? null;
+}
+
+export function supplementsForClause(clauseId: string): readonly ManualSupplement[] {
+  return SERVICE_MANUAL.supplements.filter(({ affectedClauseIds }) =>
+    affectedClauseIds.includes(clauseId));
+}
+
+function normalizedSearch(value: string): string {
+  return value.normalize("NFKC").trim().toLocaleLowerCase("zh-CN");
+}
+
+export function searchManual(query: string): readonly ManualSearchResult[] {
+  const normalized = normalizedSearch(query);
+  if (!normalized) return [];
+  const candidates: ManualSearchResult[] = [
+    ...SERVICE_MANUAL.chapters.flatMap(({ clauses }) => clauses.map((clause) => ({
+      id: clause.id,
+      kind: "clause" as const,
+      title: `${clause.id} ${clause.title}`,
+      text: clause.text,
+    }))),
+    ...SERVICE_MANUAL.models.map((model) => ({
+      id: `model-${model.modelId}`,
+      kind: "model" as const,
+      title: model.name,
+      text: `${model.standardItems.map(({ name }) => name).join("、")}；${model.deadPixelStandard}`,
+    })),
+    ...SERVICE_MANUAL.models.flatMap((model) => model.advisories.map((advisory) => ({
+      id: advisory.id,
+      kind: "advisory" as const,
+      title: `${model.name} · ${advisory.title}`,
+      text: advisory.text,
+    }))),
+    ...SERVICE_MANUAL.supplements.map((notice) => ({
+      id: notice.id,
+      kind: "supplement" as const,
+      title: notice.title,
+      text: notice.text,
+    })),
+  ];
+  return candidates.filter(({ id, title, text }) =>
+    normalizedSearch(`${id} ${title} ${text}`).includes(normalized));
 }
 
 export function modelById(modelId: string): ModelProfile | null {

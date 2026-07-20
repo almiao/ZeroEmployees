@@ -6,14 +6,14 @@ import {
   Package,
   Scroll,
   Truck,
-  Warning,
 } from "@phosphor-icons/react";
 import { useState, type ComponentType } from "react";
+import { CASE_MATERIAL_SECTIONS } from "./caseMaterials";
 import type { AftersalesCaseDefinition, EvidenceKind } from "./types";
 
 type EvidenceTone = "plain" | "match" | "warning";
 
-interface EvidenceRecord {
+export interface EvidenceRecord {
   readonly kind: EvidenceKind;
   readonly label: string;
   readonly source: string;
@@ -197,41 +197,47 @@ export function CaseEvidenceWorkbench({
     <section className="v04-evidence-workbench" aria-labelledby={`evidence-${scenario.id}`}>
       <div className="v04-evidence-heading">
         <div>
-          <h2 id={`evidence-${scenario.id}`}>核验订单材料</h2>
-          <p>客户说法只是线索。打开记录交叉核对，再决定怎么处理。</p>
+          <h2 id={`evidence-${scenario.id}`}>后台资料</h2>
+          <p>资料目录在所有客诉单中保持一致；没有记录的栏目会明确显示为空。</p>
         </div>
         <span>{reviewed.size}/{records.length}</span>
       </div>
-      <div className="v04-evidence-tabs" role="group" aria-label="订单核验材料">
-        {records.map((record) => {
-          const Icon = ICONS[record.kind];
-          const hasReviewed = reviewed.has(record.kind);
+      <div className="v04-case-material-directory" role="group" aria-label="订单核验材料">
+        {CASE_MATERIAL_SECTIONS.map((section) => {
+          const sectionRecords = records.filter(({ kind }) => section.kinds.includes(kind));
           return (
-            <button
-              type="button"
-              key={record.kind}
-              className={selectedKind === record.kind ? "active" : ""}
-              aria-pressed={selectedKind === record.kind}
-              onClick={() => {
-                setSelectedKind(record.kind);
-                onReview(record.kind);
-              }}
-            >
-              <Icon size={16} weight="duotone" aria-hidden="true" />
-              <span>{record.label}</span>
-              {hasReviewed ? <Check size={13} weight="bold" aria-label="已核验" /> : null}
-            </button>
+            <section key={section.id}>
+              <h3>{section.label}</h3>
+              {sectionRecords.length ? sectionRecords.map((record) => {
+                const Icon = ICONS[record.kind];
+                const hasReviewed = reviewed.has(record.kind);
+                return (
+                  <button
+                    type="button"
+                    key={record.kind}
+                    className={selectedKind === record.kind ? "active" : ""}
+                    aria-pressed={selectedKind === record.kind}
+                    onClick={() => {
+                      setSelectedKind(record.kind);
+                      onReview(record.kind);
+                    }}
+                  >
+                    <Icon size={16} weight="duotone" aria-hidden="true" />
+                    <span><strong>{record.label}</strong><small>{record.source}</small></span>
+                    {hasReviewed ? <Check size={13} weight="bold" aria-label="已核验" /> : null}
+                  </button>
+                );
+              }) : <p>暂无记录</p>}
+            </section>
           );
         })}
       </div>
       {selected ? (
-        <article className={`v04-evidence-record ${selected.tone}`} aria-live="polite">
+        <article className="v04-evidence-record" aria-live="polite">
           <div>
             <strong>{selected.source}</strong>
-            {selected.tone === "warning" ? <Warning size={17} weight="duotone" aria-label="需要留意" /> : null}
           </div>
           <p>{selected.detail}</p>
-          <small>{selected.finding}</small>
         </article>
       ) : (
         <p className="v04-evidence-empty">先打开一份材料。处置按钮会在全部核验后解锁。</p>

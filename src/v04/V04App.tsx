@@ -34,14 +34,14 @@ function Welcome({ onStart }: { readonly onStart: () => void }) {
           <ClipboardText size={18} weight="duotone" aria-hidden="true" />
           8 笔售后 · 试运营委托
         </p>
-        <h1 id="v04-welcome-title">松岚家电数码把试运营交给了你</h1>
+        <h1 id="v04-welcome-title">澜川科技把旗舰手机售后交给了你</h1>
         <p className="v04-contract-lead">
-          你先亲自处理 2 笔真实订单，欧拉在旁边观察并向你请教；随后她接手剩余 6 笔。亲自做可以完成合同，教会她才能摆脱逐单介入。
+          X7 发售期叠加大促，浸液、错发与退货争议正在涌入。你先亲手核验 2 笔深单并教欧拉怎样用手册，随后让她接手剩余订单。
         </p>
         <div className="v04-contract-parties" aria-label="合同双方">
           <div>
             <span>委托方</span>
-            <strong>松岚家电数码</strong>
+            <strong>澜川科技</strong>
           </div>
           <div>
             <span>承接方</span>
@@ -187,8 +187,14 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
           key={scenario.id}
           scenario={scenario}
           run={game.trialRuns.find(({ scenarioId }) => scenarioId === scenario.id) ?? null}
-          onApprove={(action) =>
-            dispatch({ type: "approve_guided_action", caseId: scenario.id, action })}
+          onApprove={(action, ownerReply, verificationState) =>
+            dispatch({
+              type: "approve_guided_action",
+              caseId: scenario.id,
+              action,
+              ownerReply,
+              verificationState,
+            })}
           onConfirm={(choices) =>
             dispatch({ type: "save_experience", caseId: scenario.id, choices })}
           onSkip={() => dispatch({ type: "skip_guided_teaching", caseId: scenario.id })}
@@ -212,7 +218,9 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
           onOpen={(caseId) => dispatch({ type: "open_case", caseId })}
           onClose={() => dispatch({ type: "close_case" })}
           onAudit={(caseId) => dispatch({ type: "deep_audit", caseId })}
-          onTakeOver={(caseId, action) => dispatch({ type: "take_over", caseId, action })}
+          onTakeOver={(caseId, action, ownerReply, verificationState) => dispatch({
+            type: "take_over", caseId, action, ownerReply, verificationState,
+          })}
           getTakeoverAvailability={(caseId, action) =>
             takeoverAvailability(game, caseId, action)}
           onSaveExperience={(caseId) => dispatch({ type: "save_review_experience", caseId })}
@@ -239,7 +247,9 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
             onOpen={(caseId) => dispatch({ type: "open_case", caseId })}
             onClose={() => dispatch({ type: "close_case" })}
             onAudit={(caseId) => dispatch({ type: "deep_audit", caseId })}
-            onTakeOver={(caseId, action) => dispatch({ type: "take_over", caseId, action })}
+            onTakeOver={(caseId, action, ownerReply, verificationState) => dispatch({
+              type: "take_over", caseId, action, ownerReply, verificationState,
+            })}
             getTakeoverAvailability={(caseId, action) => takeoverAvailability(game, caseId, action)}
             onSaveExperience={(caseId) => dispatch({ type: "save_review_experience", caseId })}
             onChangeAuthority={(authority) => dispatch({ type: "change_authority", authority })}
@@ -270,7 +280,9 @@ function renderStage(game: V04GameState, dispatch: Dispatch<GameAction>) {
           onOpen={(caseId) => dispatch({ type: "open_case", caseId })}
           onClose={() => dispatch({ type: "close_case" })}
           onAudit={(caseId) => dispatch({ type: "deep_audit", caseId })}
-          onTakeOver={(caseId, action) => dispatch({ type: "take_over", caseId, action })}
+          onTakeOver={(caseId, action, ownerReply, verificationState) => dispatch({
+            type: "take_over", caseId, action, ownerReply, verificationState,
+          })}
           getTakeoverAvailability={(caseId, action) => takeoverAvailability(game, caseId, action)}
           onSaveExperience={(caseId) => dispatch({ type: "save_review_experience", caseId })}
           onChangeAuthority={(authority) => dispatch({ type: "change_authority", authority })}
@@ -334,6 +346,8 @@ export function V04App() {
       onToggleNotebook={() => setNotebookOpen((open) => !open)}
       exportStatus={exportStatus}
       onExport={exportGame}
+      onAcknowledgeSupplement={(pageId) =>
+        dispatch({ type: "acknowledge_supplement", pageId })}
       liveProcessing={Boolean(serviceFlow && serviceFlow.stage === game.stage)}
     >
       {persistenceFailed ? (
@@ -349,15 +363,19 @@ export function V04App() {
           runs={serviceFlowRuns(game, serviceFlow)}
           scenarios={serviceFlowScenarios(serviceFlow.stage)}
           notebook={game.notebook}
-          onTakeOver={(caseId, action) => dispatch({ type: "take_over", caseId, action })}
-          onRecover={(caseId, action, correctionAnchor) => dispatch({
-            type: "recover_case", caseId, action, correctionAnchor,
+          onTakeOver={(caseId, action, ownerReply, verificationState) => dispatch({
+            type: "take_over", caseId, action, ownerReply, verificationState,
+          })}
+          onRecover={(caseId, action, correctionAnchor, ownerReply, verificationState) => dispatch({
+            type: "recover_case", caseId, action, correctionAnchor, ownerReply, verificationState,
           })}
           getTakeoverAvailability={(caseId, action) =>
             takeoverAvailability(game, caseId, action)}
           getRecoveryAvailability={(caseId, action) =>
             takeoverAvailability(game, caseId, action, true)}
-          onSaveExperience={(caseId) => dispatch({ type: "save_review_experience", caseId })}
+          onSaveExperience={(caseId, requiredChecks) => dispatch({
+            type: "save_review_experience", caseId, requiredChecks,
+          })}
           onFinish={() => setServiceFlow(null)}
         />
       ) : renderStage(game, dispatch)}

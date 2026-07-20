@@ -11,8 +11,16 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { reviewExperienceOptionFor, type TakeoverAvailability } from "./game";
 import { PrimaryButton, SecondaryButton } from "./components";
 import { CustomerServiceChat } from "./CustomerServiceChat";
+import { VerificationWorkbench } from "./VerificationWorkbench";
 import { naturalCaseSource } from "./scenarios";
 import { operatingModelForRuns } from "./simulation";
+import {
+  createVerificationItem,
+  initialVerification,
+  routeLockReason,
+  type VerificationState,
+} from "./verification";
+import { verificationSpecFor } from "./verificationContent";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
@@ -348,7 +356,11 @@ function CaseTrace({
   readonly conversionNotice: ReactNode;
   readonly onBack: () => void;
   readonly onAudit: () => void;
-  readonly onTakeOver: (action: AftersalesAction) => void;
+  readonly onTakeOver: (
+    action: AftersalesAction,
+    ownerReply: string,
+    verificationState?: VerificationState,
+  ) => void;
   readonly getTakeoverAvailability: (action: AftersalesAction) => TakeoverAvailability;
   readonly onSaveExperience: ((caseId: ReviewExperienceCaseId) => void) | undefined;
 }) {
@@ -361,18 +373,38 @@ function CaseTrace({
   const isOwnerHandled = run.status === "completed" &&
     run.authorizationUses.some(({ mode }) => mode === "owner");
   const selectedRoute = scenario.routes.find(({ action }) => action === run.action) ?? null;
+  const persistedOwnerReply = [...(run.attempts ?? [])].reverse()
+    .find(({ mode, ownerReply }) => mode === "owner" && ownerReply)?.ownerReply ?? null;
   const routeLines: readonly CustomerServiceLine[] = run.status === "completed" && selectedRoute
-    ? selectedRoute.outcomeTranscript.map((line) => isOwnerHandled && line.speaker === "vera"
-      ? { ...line, speaker: "owner" as const }
+    ? selectedRoute.outcomeTranscript.map((line, index) => isOwnerHandled && line.speaker === "vera"
+      ? {
+          ...line,
+          speaker: "owner" as const,
+          text: index === 0 && persistedOwnerReply ? persistedOwnerReply : line.text,
+        }
       : line)
     : [];
-  const chatLines: readonly CustomerServiceLine[] = [...scenario.transcript, ...routeLines];
+  const [replyDraft, setReplyDraft] = useState("");
+  const [sentReply, setSentReply] = useState<string | null>(null);
+  const [verification, setVerification] = useState<VerificationState>(() => initialVerification());
+  const verificationSpec = verificationSpecFor(scenario.id);
+  const pendingOwnerLine: readonly CustomerServiceLine[] = run.status === "owner_pending" && sentReply
+    ? [{ speaker: "owner", text: sentReply }]
+    : [];
+  const chatLines: readonly CustomerServiceLine[] = [
+    ...scenario.transcript,
+    ...pendingOwnerLine,
+    ...routeLines,
+  ];
   const resolved = run.status === "completed" && run.satisfied && !run.repeatCase && !run.majorIncident;
   const [selectedEulerLine, setSelectedEulerLine] = useState<string | null>(null);
 
   useEffect(() => {
     backRef.current?.focus();
     setSelectedEulerLine(null);
+    setReplyDraft("");
+    setSentReply(null);
+    setVerification(initialVerification());
   }, [run.scenarioId]);
 
   return (
@@ -398,6 +430,7 @@ function CaseTrace({
               customer={scenario.customer}
               subject={scenario.title}
               agentLabel="欧拉"
+              composerLabel="你"
               lines={chatLines}
               status={naturalStatus(run)}
               ariaLabel={`${scenario.customer}售后聊天记录`}
@@ -405,9 +438,27 @@ function CaseTrace({
               onSelectAgentLine={isAutonomous && reviewOption && !reviewWindowUsed
                 ? setSelectedEulerLine
                 : undefined}
-              footerNote={isAutonomous && reviewOption && !reviewWindowUsed
+              footerNote={run.status === "owner_pending"
+                ? sentReply
+                  ? "回复已进入会话；现在选择退款、换货、维修等售后动作"
+                  : "用自己的话回复客户。Enter 发送，Shift+Enter 换行"
+                : isAutonomous && reviewOption && !reviewWindowUsed
                 ? "点击欧拉发出的消息，可以把这句话作为纠正起点"
                 : resolved ? "本次客户问题已解决" : "客户仍在等待可接受的解决方案"}
+              composer={run.status === "owner_pending" && !sentReply ? {
+                value: replyDraft,
+                placeholder: "回应客户诉求，并说明你接下来会怎样处理…",
+                maxLength: 500,
+                onChange: setReplyDraft,
+                onSubmit: (value) => {
+                  setSentReply(value.trim());
+                  setReplyDraft("");
+                },
+              } : undefined}
+              verifiableMessages={run.status === "owner_pending" ? verificationSpec?.statements : undefined}
+              activeVerificationIds={verification.flaggedStatements.map(({ statementId }) => statementId)}
+              onCreateVerification={run.status === "owner_pending" && verificationSpec ? (statementId) =>
+                setVerification((current) => createVerificationItem(verificationSpec, current, statementId)) : undefined}
             />
           </section>
           <section>
@@ -506,17 +557,36 @@ function CaseTrace({
                 <UserFocus size={20} weight="duotone" aria-hidden="true" />
                 <h3>亲自接管</h3>
               </div>
-              <p>选择一条已核定的处置路线，甲方预算按标明金额支出。</p>
+              <p>先在左侧会话用自己的话回复客户，再选择一条已核定的处置路线。</p>
+              {verificationSpec ? (
+                <VerificationWorkbench
+                  spec={verificationSpec}
+                  state={verification}
+                  onChange={(updater) => setVerification((current) => updater(current))}
+                />
+              ) : null}
               <div>
                 {scenario.routes.map((route) => {
                   const availability = getTakeoverAvailability(route.action);
-                  const reason = availability.reason;
+                  const evidenceReason = verificationSpec
+                    ? routeLockReason(verificationSpec, verification, route.action)
+                    : null;
+                  const reason = evidenceReason ?? availability.reason ??
+                    (!sentReply ? "请先回复客户" : null);
                   return (
                     <button
                       type="button"
-                      disabled={!availability.allowed}
+                      disabled={!availability.allowed || reason !== null}
                       key={route.action}
-                      onClick={() => onTakeOver(route.action)}
+                      onClick={() => {
+                        if (sentReply) {
+                          onTakeOver(
+                            route.action,
+                            sentReply,
+                            verificationSpec ? verification : undefined,
+                          );
+                        }
+                      }}
                       aria-label={`${takeoverCommand(scenario, route)}，甲方预算 ${currency(route.cost)}，亲自接管${reason ? `，${reason}` : ""}`}
                     >
                       <span>{takeoverCommand(scenario, route)}</span>
@@ -589,7 +659,12 @@ export function ReviewWorkspace({
   readonly onOpen: (caseId: string) => void;
   readonly onClose: () => void;
   readonly onAudit: (caseId: string) => void;
-  readonly onTakeOver: (caseId: string, action: AftersalesAction) => void;
+  readonly onTakeOver: (
+    caseId: string,
+    action: AftersalesAction,
+    ownerReply?: string,
+    verificationState?: VerificationState,
+  ) => void;
   readonly getTakeoverAvailability: (
     caseId: string,
     action: AftersalesAction,
@@ -661,7 +736,8 @@ export function ReviewWorkspace({
           onClose();
         }}
         onAudit={() => onAudit(selectedRun.scenarioId)}
-        onTakeOver={(action) => onTakeOver(selectedRun.scenarioId, action)}
+        onTakeOver={(action, ownerReply, verificationState) =>
+          onTakeOver(selectedRun.scenarioId, action, ownerReply, verificationState)}
         getTakeoverAvailability={(action) =>
           getTakeoverAvailability(selectedRun.scenarioId, action)}
         onSaveExperience={onSaveExperience}

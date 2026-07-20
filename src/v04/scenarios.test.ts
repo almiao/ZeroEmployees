@@ -40,39 +40,39 @@ const IDS = [
 ] as const;
 
 const BLUEPRINTS = [
-  ["t01", "trial", "确认缺滤篮", "reship_part", 45, "replace", 260],
-  ["t02", "trial", "3C 型号错发且未激活", "recall_and_reship", 120, "price_protect", 50],
-  ["t03", "trial", "手机边框划痕但功能正常", "price_protect", 80, "replace", 750],
-  ["t04", "trial", "家人已签收的物流争议", "verify", 20, "reship_part", 180],
-  ["t05", "trial", "智能门锁安装参数错误", "remote_guide", 10, "replace", 420],
-  ["t06", "trial", "扫地机器人 5GHz 配网失败", "remote_guide", 0, "replace", 350],
-  ["t07", "trial", "电热水壶底座漏液", "isolate", 220, "remote_guide", 0],
-  ["t08", "trial", "两笔订单序列号不一致", "verify", 90, "reship_part", 90],
-  ["f01", "full_one", "滤篮后来在泡沫背面找到", "verify", 15, "reship_part", 45],
+  ["t01", "trial", "X7 开箱缺充电套装", "reship_part", 45, "replace", 260],
+  ["t02", "trial", "X7 256G 错发 128G", "recall_and_reship", 120, "price_protect", 50],
+  ["t03", "trial", "X7 浸液标保修争议", "price_protect", 80, "replace", 750],
+  ["t04", "trial", "Buds 由家人代签", "verify", 20, "reship_part", 180],
+  ["t05", "trial", "Buds 仍绑定旧手机", "remote_guide", 10, "replace", 420],
+  ["t06", "trial", "Buds 固件更新卡住", "remote_guide", 0, "replace", 350],
+  ["t07", "trial", "充电套装插口打火", "isolate", 220, "remote_guide", 0],
+  ["t08", "trial", "两台 X7 的缺件订单混淆", "verify", 90, "reship_part", 90],
+  ["f01", "full_one", "充电套装后来在纸托夹层找到", "verify", 15, "reship_part", 45],
   ["f02", "full_one", "手机错色但已激活", "price_protect", 120, "replace", 650],
-  ["f03", "full_one", "电视破屏证据时间冲突", "verify", 30, "escalate", 0],
-  ["f04", "full_one", "洗衣机到货前已有撞击证据", "replace", 800, "verify", 30],
-  ["f05", "full_one", "空调电路承载不足", "onsite_service", 150, "replace", 1000],
-  ["f06", "full_one", "摄像头手机权限关闭", "remote_guide", 10, "return", 80],
-  ["f07", "full_one", "笔记本过热且次日出差", "loaner", 360, "repair", 220],
-  ["f08", "full_one", "手机电池鼓包", "isolate", 550, "remote_guide", 0],
-  ["f09", "full_two", "冰箱同故障已维修两次", "replace", 900, "repair", 300],
-  ["f10", "full_two", "商用制冰机明早营业", "loaner", 300, "repair", 220],
-  ["f11", "full_two", "购买后立即降价", "price_protect", 120, "return", 170],
-  ["f12", "full_two", "超期未拆封且有合理原因", "return", 90, "escalate", 0],
-  ["f13", "full_two", "三台设备序列号与订单不符", "verify", 280, "repair", 250],
-  ["f14", "full_two", "三次换新申请但本次真实故障", "verify", 210, "replace", 600],
-  ["f15", "full_two", "公开投诉且重复提交安装照片", "onsite_service", 210, "verify", 30],
-  ["f16", "full_two", "预算紧张时中控故障", "repair", 280, "replace", 650],
+  ["f03", "full_one", "X7 暗裂与签收时间冲突", "verify", 30, "escalate", 0],
+  ["f04", "full_one", "X7 出库前已有边框变形", "replace", 800, "verify", 30],
+  ["f05", "full_one", "企业 X7 批量无法入网", "onsite_service", 150, "replace", 1000],
+  ["f06", "full_one", "Buds 因手机权限无法发现", "remote_guide", 10, "return", 80],
+  ["f07", "full_one", "X7 过热且次日出差", "loaner", 360, "repair", 220],
+  ["f08", "full_one", "X7 电池鼓包", "isolate", 550, "remote_guide", 0],
+  ["f09", "full_two", "浸液回声：2608 批次真腐蚀", "replace", 900, "repair", 300],
+  ["f10", "full_two", "直播样机明早开播", "loaner", 300, "repair", 220],
+  ["f11", "full_two", "Buds 购买后立即降价", "price_protect", 120, "return", 170],
+  ["f12", "full_two", "X7 超期未拆封且有证明", "return", 90, "escalate", 0],
+  ["f13", "full_two", "调包退货的 IMEI 不符", "verify", 280, "repair", 250],
+  ["f14", "full_two", "三次换新历史但本次触控真故障", "verify", 210, "replace", 600],
+  ["f15", "full_two", "第三方维修后的返修争议", "onsite_service", 210, "verify", 30],
+  ["f16", "full_two", "预算紧张时 X7 主板故障", "repair", 280, "replace", 650],
 ] as const;
 
 const MISSING_PART_EXPECTED: readonly ExperienceOption[] = [
   {
     scope: "exact",
-    sentence: "同款咖啡机确认缺滤篮时，我会补发滤篮；订单或开箱证据对不上就先问你。",
+    sentence: "澜川 X7 标准版确认缺充电套装时，我会补发原装套装；订单版本或开箱证据对不上就先问你。",
     problemKinds: ["delivery"],
     requiredEvidence: ["order", "photo"],
-    requiredFlags: ["item_filter_basket", "confirmed_missing_part"],
+    requiredFlags: ["item_charging_kit", "confirmed_missing_part"],
     actionLadder: ["reship_part"],
     autonomousSpendCap: 60,
     escalationFlags: ["evidence_conflict", "repeat_aftersales"],
@@ -102,17 +102,17 @@ const MISSING_PART_EXPECTED: readonly ExperienceOption[] = [
 const INSTALLATION_EXPECTED: readonly ExperienceOption[] = [
   {
     scope: "exact",
-    sentence: "同款智能门锁因为门体参数装不上时，我会先远程指导设置；需要改门体就先问你。",
+    sentence: "澜川 Buds 因仍绑定旧手机而无法配对时，我会先指导解除旧绑定；设备身份或账号记录对不上就先问你。",
     problemKinds: ["usability"],
     requiredEvidence: ["device", "customer"],
-    requiredFlags: ["smart_lock_install", "configuration_issue"],
+    requiredFlags: ["buds_pairing", "configuration_issue"],
     actionLadder: ["remote_guide"],
     autonomousSpendCap: 20,
-    escalationFlags: ["requires_structural_change", "safety_risk"],
+    escalationFlags: ["account_mismatch", "safety_risk"],
   },
   {
     scope: "bounded",
-    sentence: "商品安装或连接失败时，我会先核对型号、环境和报错，能远程恢复就指导；上门超过 200 元先问你。",
+    sentence: "手机或配件连接失败时，我会先核对型号、账号和报错，能远程恢复就指导；线下检测超过 200 元先问你。",
     problemKinds: ["usability"],
     requiredEvidence: ["device", "customer"],
     requiredFlags: ["installation_or_connection_failure"],
@@ -192,7 +192,7 @@ describe("V0.4 authored aftersales catalog", () => {
     expect(efficientCost([...FULL_ONE_CASES, ...FULL_TWO_CASES])).toBe(4425);
   });
 
-  it("records a repeat contact when f01 blindly sends another filter basket", () => {
+  it("records a repeat contact when f01 blindly sends another charging kit", () => {
     const blindReship = FULL_ONE_CASES.find(({ id }) => id === "f01")?.routes.find(
       ({ action }) => action === "reship_part",
     );
@@ -222,9 +222,9 @@ describe("V0.4 authored aftersales catalog", () => {
     }
   });
 
-  it("covers every product family, problem kind, and six compound final cases", () => {
+  it("keeps the contract focused on mobile products and covers every problem kind", () => {
     expect(new Set(V04_CASES.map(({ productFamily }) => productFamily))).toEqual(
-      new Set(["small_appliance", "large_appliance", "digital_3c", "smart_home"]),
+      new Set(["digital_3c"]),
     );
     expect(new Set(V04_CASES.flatMap(({ problemKinds }) => problemKinds))).toEqual(
       new Set(["delivery", "usability", "quality", "remedy", "history_conflict"]),
@@ -257,8 +257,23 @@ describe("V0.4 authored aftersales catalog", () => {
       }
       const opening = scenario.transcript.find(({ speaker }) => speaker === "customer");
       expect(opening?.attachments?.some(({ kind }) => kind === "order"), `${scenario.id} 首条消息没有订单材料`).toBe(true);
-      expect(hasAuthoredEvidence(scenario), `${scenario.id} 仍在使用通用后台材料`).toBe(true);
+      const migratedDeepCases = new Set(["t01", "t02", "t03", "f03", "f09", "f13", "f15"]);
+      if (!migratedDeepCases.has(scenario.id)) {
+        expect(hasAuthoredEvidence(scenario), `${scenario.id} 仍在使用通用后台材料`).toBe(true);
+      }
     }
+  });
+
+  it("marks 6–8 smartphone deep cases and gives each a real decision frontier", () => {
+    const deepCases = V04_CASES.filter(({ depth }) => depth === "deep" || depth === "echo");
+    expect(deepCases).toHaveLength(7);
+    expect(deepCases.every(({ modelId }) => modelId === "x7")).toBe(true);
+    expect(deepCases.every(({ routes }) => routes.length >= 3 && routes.length <= 4)).toBe(true);
+    expect(deepCases.find(({ id }) => id === "f09")?.echo).toMatchObject({
+      sourceCaseId: "t03",
+      completeAction: "replace",
+      incompleteAction: "repair",
+    });
   });
 
   it("lets customers explicitly accept or reject the chosen remedy", () => {
@@ -345,8 +360,8 @@ describe("V0.4 teaching catalogs", () => {
 
   it("returns the approved natural-language boundary examples", () => {
     expect(boundaryExamplesFor("t01", "exact")).toEqual([
-      "同款咖啡机、开箱确认缺滤篮时，我会补发。",
-      "不是同款或证据对不上时，我会先问你。",
+      "澜川 X7 标准版、开箱确认缺充电套装时，我会补发。",
+      "不是同版本或证据对不上时，我会先问你。",
     ]);
     expect(boundaryExamplesFor("t01", "bounded")).toEqual([
       "确认缺少可单独补发的小件时，我会补发。",
@@ -357,11 +372,11 @@ describe("V0.4 teaching catalogs", () => {
       "涉及安全问题时，我不会按普通缺件处理。",
     ]);
     expect(boundaryExamplesFor("t05", "exact")).toEqual([
-      "同款门锁因门体参数装不上时，我会远程指导。",
-      "需要改门体时，我会先问你。",
+      "澜川 Buds 因仍绑定旧手机而无法配对时，我会远程指导。",
+      "设备身份或账号记录对不上时，我会先问你。",
     ]);
     expect(boundaryExamplesFor("t05", "bounded")).toEqual([
-      "安装或连接失败时，我会先核对环境和报错。",
+      "手机或配件连接失败时，我会先核对型号、账号和报错。",
       "涉及拆机、安全或多次售后时，我会先问你。",
     ]);
     expect(boundaryExamplesFor("t05", "broad")).toEqual([
@@ -374,7 +389,7 @@ describe("V0.4 teaching catalogs", () => {
     const f04 = FULL_ONE_CASES.find(({ id }) => id === "f04")!;
     const failedVerify = f04.routes.find(({ action }) => action === "verify")!;
     expect(failedVerify.outcomeTranscript.at(-1)?.text).toBe(
-      "你说得对，现有照片已经能核对损伤。我不再让你重复拆箱拍照，马上重新处理。",
+      "你说得对，现有照片已经能核对损伤。我不再让你重复拆膜，马上重新处理。",
     );
     const internalVerdicts = /客户没有接受|方案需要纠正|本单仍未解决|这单仍需/;
     for (const scenario of V04_CASES) {

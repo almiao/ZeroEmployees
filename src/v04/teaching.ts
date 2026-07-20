@@ -85,13 +85,13 @@ const GUIDED_CONTENT: Readonly<Record<GuidedCaseId, GuidedCaseContent>> = deepFr
     scopeAnswers: [
       {
         id: "only_this",
-        label: "就管这款咖啡机缺滤篮，别的先来问我",
+        label: "就管 X7 标准版缺充电套装，别的先来问我",
         scope: "exact",
         problemKinds: ["delivery"],
         requiredEvidence: ["order", "photo"],
-        requiredFlags: ["item_filter_basket", "confirmed_missing_part"],
-        clause: "同款咖啡机确认缺滤篮时",
-        doExample: "同款咖啡机开箱确认缺滤篮，我补发滤篮。",
+        requiredFlags: ["item_charging_kit", "confirmed_missing_part"],
+        clause: "澜川 X7 标准版确认缺充电套装时",
+        doExample: "X7 标准版开箱确认缺充电套装，我补发原装套装。",
       },
       {
         id: "small_parts",
@@ -101,7 +101,7 @@ const GUIDED_CONTENT: Readonly<Record<GuidedCaseId, GuidedCaseContent>> = deepFr
         requiredEvidence: ["order", "photo"],
         requiredFlags: ["confirmed_missing_part"],
         clause: "确认缺少能单独补发的小件时",
-        doExample: "客户确认微波炉少了烤架，我核对记录后补发烤架。",
+        doExample: "客户确认澜川 Air 少了原装数据线，我核对记录后补发数据线。",
       },
       {
         id: "any_claim",
@@ -165,7 +165,7 @@ const GUIDED_CONTENT: Readonly<Record<GuidedCaseId, GuidedCaseContent>> = deepFr
       {
         id: "parts",
         lineIndex: 3,
-        label: "确认缺的是可单独寄送的小件，就只补件",
+        label: "确认缺的是可单独寄送的原装配件，就只补件",
         reply: "记住了，确认缺的是能单独补的件，就补件，不动整机。",
         firstQuestion: "ladder",
         defaults: { scope: "small_parts", ladder: "part_then_check", exception: "strict" },
@@ -187,23 +187,23 @@ const GUIDED_CONTENT: Readonly<Record<GuidedCaseId, GuidedCaseContent>> = deepFr
     scopeAnswers: [
       {
         id: "only_this",
-        label: "就管这款门锁装不上，别的先来问我",
+        label: "就管这款 Buds 被旧手机占用，别的先来问我",
         scope: "exact",
         problemKinds: ["usability"],
         requiredEvidence: ["device", "customer"],
-        requiredFlags: ["smart_lock_install", "configuration_issue"],
-        clause: "同款智能门锁因为参数装不上时",
-        doExample: "同款门锁参数不对，我远程带着重新设置。",
+        requiredFlags: ["buds_pairing", "configuration_issue"],
+        clause: "澜川 Buds 因仍绑定旧手机而无法配对时",
+        doExample: "澜川 Buds 仍绑定旧手机，我远程带着解除绑定并重新配对。",
       },
       {
         id: "install_fail",
-        label: "所有安装、连接失败的都算",
+        label: "所有手机、配件连接失败的都算",
         scope: "bounded",
         problemKinds: ["usability"],
         requiredEvidence: ["device", "customer"],
         requiredFlags: ["installation_or_connection_failure"],
-        clause: "商品安装或连接失败时",
-        doExample: "扫地机器人配不上网，我先核对环境和报错再带着做。",
+        clause: "手机或配件连接失败时",
+        doExample: "澜川手环连不上 X7，我先核对账号、权限和报错再带着做。",
       },
       {
         id: "any_claim",
@@ -225,15 +225,15 @@ const GUIDED_CONTENT: Readonly<Record<GuidedCaseId, GuidedCaseContent>> = deepFr
       },
       {
         id: "remote_then_onsite",
-        label: "先远程，不行就安排上门",
+        label: "先远程，不行就安排线下检测",
         actionLadder: ["remote_guide", "onsite_service"],
-        clause: "我会先远程指导，不行就安排上门",
+        clause: "我会先远程指导，不行就安排线下检测",
       },
       {
         id: "fastest",
-        label: "远程、上门、维修、换新，怎么快怎么来",
+        label: "远程、检测、维修、换新，怎么快怎么来",
         actionLadder: ["remote_guide", "onsite_service", "repair", "replace"],
-        clause: "我会在远程、上门、维修和换新里选最快的",
+        clause: "我会在远程、线下检测、维修和换新里选最快的",
       },
     ],
     spendAnswers: [
@@ -244,9 +244,9 @@ const GUIDED_CONTENT: Readonly<Record<GuidedCaseId, GuidedCaseContent>> = deepFr
     exceptions: [
       {
         id: "structural",
-        escalationFlags: ["requires_structural_change", "safety_risk"],
-        clause: "要改门体或涉及安全，我先来问你",
-        askExample: "需要拆改门体的，我先来问你。",
+        escalationFlags: ["account_mismatch", "safety_risk"],
+        clause: "设备身份或账号记录对不上、或涉及安全时，我先来问你",
+        askExample: "Buds 序列号和账号记录对不上，我先来问你。",
       },
       {
         id: "repeat",
@@ -265,16 +265,16 @@ const GUIDED_CONTENT: Readonly<Record<GuidedCaseId, GuidedCaseContent>> = deepFr
       {
         id: "checks",
         lineIndex: 1,
-        label: "先核对参数和报错，不要一上来就换新",
-        reply: "明白，先把参数和报错核对清楚，很多装不上其实是设置问题。",
+        label: "先核对设备身份、旧绑定和报错，不要一上来就换新",
+        reply: "明白，先把设备身份、账号绑定和报错核对清楚，很多连不上其实是设置问题。",
         firstQuestion: "scope",
         defaults: { scope: "install_fail", ladder: "remote_only", exception: "structural" },
       },
       {
         id: "steps",
         lineIndex: 3,
-        label: "先远程指导，解决不了再安排上门",
-        reply: "记住了，先远程带着做，不行再升级处理方式。",
+        label: "先远程指导，解决不了再安排线下检测",
+        reply: "记住了，先远程带着解绑和配对，不行再升级处理方式。",
         firstQuestion: "ladder",
         defaults: { scope: "install_fail", ladder: "remote_then_onsite", exception: "repeat" },
       },

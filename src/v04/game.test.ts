@@ -248,7 +248,7 @@ describe("V0.4 contract game", () => {
 
     const run = game.trialRuns.find(({ scenarioId }) => scenarioId === "t05");
     expect(run?.rationale).toBe("老板直接接待客户并亲自执行“整机换新”；欧拉只在旁听。");
-    expect(run?.summary).toMatch(/第二次安装失败/);
+    expect(run?.summary).toMatch(/旧账号自动恢复绑定/);
     expect(run?.authorizationUses.every(({ mode }) => mode === "owner")).toBe(true);
     expect(game.trialBudgetRemaining).toBe(235);
   });
@@ -286,6 +286,12 @@ describe("V0.4 contract game", () => {
     expect(game.stage).toBe("full_one_review");
     expect(game.company.cash).toBe(cashBeforeExpansion - 600);
     expect(game.authority).toEqual(FULL_AUTHORITY);
+    expect(game.notebook.pagesById["page-review-t03"]?.staleReason).toMatch(/浸液争议复核/);
+    game = gameReducer(game, {
+      type: "acknowledge_supplement",
+      pageId: "page-review-t03",
+    });
+    expect(game.notebook.pagesById["page-review-t03"]?.staleReason).toBeNull();
     game = gameReducer(game, { type: "submit_full_one" });
     expect(game.stage).toBe("full_two_review");
     game = gameReducer(game, { type: "submit_full_two" });
@@ -709,6 +715,10 @@ describe("V0.4 contract game", () => {
     game = gameReducer(game, { type: "submit_trial" });
     expect(game.trialSettlement?.passed).toBe(true);
     game = gameReducer(game, { type: "expand_with_cash" });
+    game = gameReducer(game, {
+      type: "acknowledge_supplement",
+      pageId: "page-review-t03",
+    });
     expect(game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")?.status).toBe(
       "owner_pending",
     );
@@ -756,11 +766,11 @@ describe("V0.4 contract game", () => {
     game = gameReducer(game, { type: "submit_full_two" });
     const terminationMetrics = metricsForRuns([...game.fullOneRuns, ...game.fullTwoRuns]);
     expect(terminationMetrics).toEqual({
-      onTimeCount: 8,
-      satisfiedCount: 8,
-      repeatCaseCount: 5,
+      onTimeCount: 10,
+      satisfiedCount: 10,
+      repeatCaseCount: 4,
       majorIncidentCount: 2,
-      dispositionSpend: 1_895,
+      dispositionSpend: 2_645,
     });
     expect(game.fullSettlement).toMatchObject({
       recognizedServiceFee: 1_040,

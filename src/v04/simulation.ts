@@ -1,4 +1,5 @@
 import { canExecute, REQUIRED_TOOL_BY_ACTION } from "./notebook";
+import { verificationSpecFor } from "./verificationContent";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
@@ -69,6 +70,13 @@ function selectExperience(
   for (const id of book.activePageIds) {
     const page = book.pagesById[id];
     if (!page) continue;
+    if (scenario.echo) {
+      if (!page.sourceCaseIds.includes(scenario.echo.sourceCaseId)) continue;
+      if (!selected || SCOPE_RANK[page.option.scope] > SCOPE_RANK[selected.option.scope]) {
+        selected = page;
+      }
+      continue;
+    }
     const matches =
       page.option.problemKinds.some((kind) => scenario.problemKinds.includes(kind)) &&
       page.option.requiredEvidence.every((kind) => scenario.evidence.includes(kind)) &&
@@ -118,12 +126,25 @@ export function simulateCase(input: SimulationInput): CaseRun {
 
   const page = selectExperience(input.notebook, input.scenario);
   if (!page) return pendingRun(input.scenario, "欧拉没有可引用的经验。");
+  if (page.staleReason) {
+    return pendingRun(input.scenario, `经验依据已过期：${page.staleReason}`);
+  }
 
   if (page.option.escalationFlags.some((flag) => input.scenario.flags.includes(flag))) {
     return pendingRun(input.scenario, "这笔售后命中了经验中需要老板确认的边界。");
   }
 
-  const route = selectRoute(input.scenario, page.option.actionLadder);
+  const taughtChecks = new Set(page.option.requiredChecks ?? []);
+  const missingEchoChecks = input.scenario.echo?.checkMap
+    .filter(({ sourceCheck }) => !taughtChecks.has(sourceCheck)) ?? [];
+  const echoAction = input.scenario.echo
+    ? missingEchoChecks.length === 0
+      ? input.scenario.echo.completeAction
+      : input.scenario.echo.incompleteAction
+    : null;
+  const route = echoAction
+    ? input.scenario.routes.find(({ action }) => action === echoAction) ?? null
+    : selectRoute(input.scenario, page.option.actionLadder);
   if (!route) return pendingRun(input.scenario, "经验没有覆盖可执行的处置方案。");
 
   const routeFitsExperience =
@@ -139,6 +160,26 @@ export function simulateCase(input: SimulationInput): CaseRun {
   const hasBudget = route.cost <= input.budgetRemaining;
   if (!hasBudget) return pendingRun(input.scenario, "甲方处置预算不足。");
 
+  const echoSpec = input.scenario.echo ? verificationSpecFor(input.scenario.id) : null;
+  const echoFindingIds = new Set(input.scenario.echo?.checkMap
+    .filter(({ sourceCheck }) => taughtChecks.has(sourceCheck))
+    .map(({ echoFindingId }) => echoFindingId) ?? []);
+  const echoRecord = echoSpec?.findings
+    .filter(({ id }) => echoFindingIds.has(id))
+    .map((finding) => ({
+      findingId: finding.id,
+      kind: finding.kind,
+      flag: finding.flag,
+      statement: finding.statement,
+      clauseId: finding.clauseId ?? null,
+    }));
+  const echoAuditPassed = !input.scenario.echo || missingEchoChecks.length === 0;
+  const echoRationale = input.scenario.echo
+    ? echoAuditPassed
+      ? `欧拉引用“${page.sentence}”，逐项执行 ${page.option.requiredChecks?.join("、")} 后完成回声单。`
+      : `欧拉引用“${page.sentence}”，但小本本漏了“${missingEchoChecks.map(({ sourceCheck }) => sourceCheck).join("、")}”，甲方质检可追溯到这页经验。`
+    : `欧拉引用“${page.sentence}”并在权限内执行。`;
+
   return Object.freeze({
     scenarioId: input.scenario.id,
     status: "completed",
@@ -150,8 +191,14 @@ export function simulateCase(input: SimulationInput): CaseRun {
     majorIncident: route.majorIncident,
     restoresUse: route.restoresUse,
     recalledPageId: page.id,
-    rationale: `欧拉引用“${page.sentence}”并在权限内执行。`,
+    rationale: echoRationale,
     summary: route.summary,
+    verificationRecord: echoRecord ? Object.freeze(echoRecord) : undefined,
+    citedClauseIds: echoSpec ? Object.freeze([
+      ...new Set(echoRecord?.flatMap(({ clauseId }) => clauseId ? [clauseId] : []) ?? []),
+    ]) : undefined,
+    responseTurns: input.scenario.echo ? 0 : undefined,
+    qualityAuditPassed: input.scenario.echo ? echoAuditPassed : undefined,
     authorizationUses: freezeAuthorizationUses(route.steps.map((step) => ({
       action: step.action,
       cost: step.cost,

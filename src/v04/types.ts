@@ -91,6 +91,10 @@ export interface ExperienceOption {
   readonly actionLadder: readonly AftersalesAction[];
   readonly autonomousSpendCap: number;
   readonly escalationFlags: readonly string[];
+  /** 深单教学：欧拉下次必须逐项执行的字段核对。 */
+  readonly requiredChecks?: readonly string[];
+  /** 这页公司经验解释、压缩了哪些甲方手册条款。 */
+  readonly manualClauseIds?: readonly string[];
 }
 
 export interface ExperiencePage {
@@ -99,6 +103,8 @@ export interface ExperiencePage {
   readonly sourceCaseIds: readonly string[];
   readonly sentence: string;
   readonly option: ExperienceOption;
+  readonly manualVersion?: string;
+  readonly staleReason?: string | null;
 }
 
 export interface NotebookVersion {
@@ -145,6 +151,16 @@ export interface CaseAttempt {
   readonly action: AftersalesAction;
   readonly mode: "autonomous" | "owner";
   readonly correctionAnchor: string | null;
+  /** 老板在真实输入框中发出的原话；旧存档没有该字段。 */
+  readonly ownerReply?: string | null;
+}
+
+export interface DeepCaseAuditEntry {
+  readonly findingId: string;
+  readonly kind: "conflict" | "insufficient" | "support";
+  readonly flag: string;
+  readonly statement: string;
+  readonly clauseId: string | null;
 }
 
 export interface CaseRoute {
@@ -173,6 +189,18 @@ export interface AftersalesCaseDefinition {
   readonly routes: readonly CaseRoute[];
   readonly efficientAction: AftersalesAction;
   readonly teachingOptions?: readonly ExperienceOption[];
+  readonly depth?: "routine" | "deep" | "echo";
+  readonly modelId?: "x7" | "air" | "buds" | "charger" | "band";
+  /** 作者化回声：同一条经验在分布变化后的必查项与正/负路线。 */
+  readonly echo?: {
+    readonly sourceCaseId: string;
+    readonly checkMap: readonly {
+      readonly sourceCheck: string;
+      readonly echoFindingId: string;
+    }[];
+    readonly completeAction: AftersalesAction;
+    readonly incompleteAction: AftersalesAction;
+  };
 }
 
 export interface CaseRun {
@@ -191,6 +219,10 @@ export interface CaseRun {
   readonly authorizationUses: readonly AuthorizationUse[];
   /** Optional for compatibility with saves created before recoverable conversations existed. */
   readonly attempts?: readonly CaseAttempt[];
+  readonly verificationRecord?: readonly DeepCaseAuditEntry[];
+  readonly citedClauseIds?: readonly string[];
+  readonly responseTurns?: number;
+  readonly qualityAuditPassed?: boolean;
 }
 
 export interface GuidedTeachingChoices {

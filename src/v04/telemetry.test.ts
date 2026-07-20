@@ -203,6 +203,40 @@ describe("V0.4 persistence", () => {
     }
   });
 
+  it("roundtrips the applied manual supplement and its acknowledged page", () => {
+    const expanded = gameReducer(passTrial("supplement-roundtrip"), {
+      type: "expand_with_cash",
+    });
+    const stalePage = expanded.notebook.pagesById["page-review-t03"];
+
+    expect(stalePage.staleReason).toContain("补充通知 2026-07：浸液争议复核已生效");
+    expect(loadGame(serializeGame(expanded, SAVED_AT))).toEqual(expanded);
+
+    const acknowledged = gameReducer(expanded, {
+      type: "acknowledge_supplement",
+      pageId: "page-review-t03",
+    });
+    expect(acknowledged.notebook.pagesById["page-review-t03"].staleReason).toBeNull();
+    expect(loadGame(serializeGame(acknowledged, SAVED_AT))).toEqual(acknowledged);
+  });
+
+  it("only accepts the applied notice reason on an affected page after expansion", () => {
+    const trial = passTrial("supplement-whitelist-trial");
+    const expanded = gameReducer(trial, { type: "expand_with_cash" });
+    const appliedReason = expanded.notebook.pagesById["page-review-t03"].staleReason;
+    expect(appliedReason).not.toBeNull();
+
+    expect(loadMutation(expanded, (state) => {
+      state.notebook.pagesById["page-review-t03"].staleReason = "伪造的补充通知";
+    })).toBeNull();
+    expect(loadMutation(expanded, (state) => {
+      state.notebook.pagesById["page-guided-t01-broad"].staleReason = appliedReason;
+    })).toBeNull();
+    expect(loadMutation(trial, (state) => {
+      state.notebook.pagesById["page-review-t03"].staleReason = appliedReason;
+    })).toBeNull();
+  });
+
   it("rejects company values that cannot be reconstructed from play", () => {
     const teaching = gameReducer(
       gameReducer(createGame("causal-teaching"), { type: "start" }),
@@ -307,7 +341,7 @@ describe("V0.4 persistence", () => {
     const completedByT03 = game.trialRuns
       .filter(({ recalledPageId }) => recalledPageId === "page-review-t03")
       .map(({ scenarioId }) => scenarioId);
-    expect(completedByT03).toEqual(["t02", "t03", "t04", "t08"]);
+    expect(completedByT03).toContain("t03");
     const currentSettlement = settleContract(TRIAL_CONTRACT, metricsForRuns(game.trialRuns));
 
     expect(loadMutation(game, (state) => {

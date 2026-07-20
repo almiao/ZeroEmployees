@@ -19,7 +19,7 @@ describe("production app entry", () => {
     render(<App />);
 
     expect(screen.getByRole("heading", {
-      name: "松岚家电数码把试运营交给了你",
+      name: "澜川科技把旗舰手机售后交给了你",
     })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "合同进度" })).toBeTruthy();
     expect(screen.queryByText("数字员工验证场")).toBeNull();

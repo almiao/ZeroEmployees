@@ -3,12 +3,33 @@ import {
   ChatCircleDots,
   DeviceMobile,
   FileText,
+  MagnifyingGlass,
   Package,
   Truck,
   VideoCamera,
 } from "@phosphor-icons/react";
-import { useEffect, useRef } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import type { ChatAttachmentKind, CustomerServiceLine } from "./types";
+
+export interface VerifiableMessageRef {
+  readonly id: string;
+  readonly quote: string;
+}
+
+function messageContainsQuote(message: string, quote: string): boolean {
+  if (message.includes(quote)) return true;
+  return quote
+    .split(/[，。！？；,.!?;]/)
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 8)
+    .some((part) => message.includes(part));
+}
 
 const ATTACHMENT_ICONS = {
   order: Package,
@@ -18,6 +39,16 @@ const ATTACHMENT_ICONS = {
   device: DeviceMobile,
   logistics: Truck,
 } satisfies Record<ChatAttachmentKind, typeof Package>;
+
+export interface CustomerServiceComposer {
+  readonly value: string;
+  readonly placeholder?: string;
+  readonly disabled?: boolean;
+  readonly error?: string | null;
+  readonly maxLength?: number;
+  readonly onChange: (value: string) => void;
+  readonly onSubmit: (value: string) => void;
+}
 
 export function CustomerServiceChat({
   customer,
@@ -33,6 +64,10 @@ export function CustomerServiceChat({
   selectableAgentLines,
   footerNote,
   pendingLabel,
+  composer,
+  verifiableMessages,
+  activeVerificationIds,
+  onCreateVerification,
 }: {
   readonly customer: string;
   readonly subject: string;
@@ -47,14 +82,48 @@ export function CustomerServiceChat({
   readonly selectableAgentLines?: readonly string[];
   readonly footerNote: string;
   readonly pendingLabel?: string;
+  readonly composer?: CustomerServiceComposer;
+  readonly verifiableMessages?: readonly VerifiableMessageRef[];
+  readonly activeVerificationIds?: readonly string[];
+  readonly onCreateVerification?: (statementId: string) => void;
 }) {
   const messagesRef = useRef<HTMLOListElement>(null);
+  const composerId = useId();
 
   useEffect(() => {
     const messages = messagesRef.current;
     if (!messages) return;
     messages.scrollTop = messages.scrollHeight;
   }, [lines.length, pendingLabel, systemEvent]);
+
+  const composerCanSubmit = Boolean(
+    composer && !composer.disabled && composer.value.trim().length > 0,
+  );
+  const submitComposer = () => {
+    if (!composer || !composerCanSubmit) return;
+    composer.onSubmit(composer.value);
+  };
+  const handleComposerSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    submitComposer();
+  };
+  const handleComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.key !== "Enter" ||
+      event.shiftKey ||
+      event.nativeEvent.isComposing
+    ) return;
+    event.preventDefault();
+    submitComposer();
+  };
+
+  const composerHintId = `${composerId}-hint`;
+  const composerErrorId = `${composerId}-error`;
+  const composerDescription = composer
+    ? [footerNote ? composerHintId : null, composer.error ? composerErrorId : null]
+      .filter(Boolean)
+      .join(" ") || undefined
+    : undefined;
 
   return (
     <section className="v04-service-chat" aria-label={ariaLabel}>
@@ -84,6 +153,12 @@ export function CustomerServiceChat({
             );
           }
           const outgoing = line.speaker !== "customer";
+          const verificationRef = line.speaker === "customer"
+            ? verifiableMessages?.find(({ quote }) => messageContainsQuote(line.text, quote)) ?? null
+            : null;
+          const verificationActive = verificationRef
+            ? activeVerificationIds?.includes(verificationRef.id) ?? false
+            : false;
           const selectable = line.speaker === "vera" && Boolean(onSelectAgentLine) &&
             (!selectableAgentLines || selectableAgentLines.includes(line.text));
           return (
@@ -123,6 +198,17 @@ export function CustomerServiceChat({
                     })}
                   </ul>
                 ) : null}
+                {verificationRef && onCreateVerification ? (
+                  <button
+                    type="button"
+                    className="v04-message-verify-action"
+                    disabled={verificationActive}
+                    onClick={() => onCreateVerification(verificationRef.id)}
+                  >
+                    <MagnifyingGlass size={13} weight="bold" aria-hidden="true" />
+                    {verificationActive ? "已加入核验" : "核验这条消息"}
+                  </button>
+                ) : null}
               </div>
             </li>
           );
@@ -147,10 +233,37 @@ export function CustomerServiceChat({
         ) : null}
       </ol>
 
-      <div className="v04-service-chat-composer">
-        <span>{composerLabel}</span>
-        <p>{footerNote}</p>
-      </div>
+      {composer ? (
+        <form className="v04-service-chat-composer" onSubmit={handleComposerSubmit}>
+          <span aria-hidden="true">{composerLabel}</span>
+          <div>
+            <label className="v04-visually-hidden" htmlFor={composerId}>
+              {composerLabel}回复
+            </label>
+            <textarea
+              id={composerId}
+              value={composer.value}
+              placeholder={composer.placeholder ?? "输入回复"}
+              disabled={composer.disabled}
+              maxLength={composer.maxLength}
+              aria-describedby={composerDescription}
+              aria-invalid={composer.error ? "true" : undefined}
+              onChange={(event) => composer.onChange(event.currentTarget.value)}
+              onKeyDown={handleComposerKeyDown}
+            />
+            <button type="submit" disabled={!composerCanSubmit}>发送</button>
+            {footerNote ? <p id={composerHintId}>{footerNote}</p> : null}
+            {composer.error ? (
+              <p id={composerErrorId} role="alert">{composer.error}</p>
+            ) : null}
+          </div>
+        </form>
+      ) : (
+        <div className="v04-service-chat-composer">
+          <span>{composerLabel}</span>
+          <p>{footerNote}</p>
+        </div>
+      )}
     </section>
   );
 }

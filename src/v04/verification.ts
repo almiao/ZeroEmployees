@@ -17,9 +17,36 @@ export interface EvidenceArtifact {
   readonly kind: EvidenceKind;
   readonly source: string;
   readonly fields: readonly EvidenceField[];
+  /** 只有执行指定追问后才会进入材料栏。 */
+  readonly revealedByFollowUpId?: string;
 }
 
 export type FindingKind = "conflict" | "insufficient" | "support";
+
+export type AnomalyReasonKind =
+  | "scope"
+  | "timeline"
+  | "identity"
+  | "provenance"
+  | "policy"
+  | "history";
+
+export interface AnomalyReason {
+  readonly id: string;
+  readonly kind: AnomalyReasonKind;
+  readonly label: string;
+  readonly detail: string;
+}
+
+/** 客户消息中的可核实主张。异常标是调查起点，不代表客户有错。 */
+export interface CustomerStatementSpec {
+  readonly id: string;
+  readonly speaker: string;
+  readonly quote: string;
+  readonly reasons: readonly AnomalyReason[];
+  readonly followUpIds: readonly string[];
+  readonly findingIds: readonly string[];
+}
 
 /** 玩家标记时必须给出的主张：两项对不上，还是相互印证。 */
 export type MarkClaim = "mismatch" | "corroborate";
@@ -34,6 +61,8 @@ export interface AuthoredFinding {
   readonly requirementLabel?: string;
   /** 关联的手册条款号，如 "2.1"。 */
   readonly clauseId?: string;
+  /** 命中后生成的业务 flag；玩家与欧拉共用同一套核验结果。 */
+  readonly flag: string;
 }
 
 export interface DecoyPair {
@@ -42,22 +71,63 @@ export interface DecoyPair {
   readonly response: string;
 }
 
+export interface FollowUpSpec {
+  readonly id: string;
+  readonly label: string;
+  readonly target: "customer" | "logistics" | "service_center" | "warehouse";
+  readonly response: string;
+  readonly turnCost: number;
+  readonly approach?: "clarify" | "specific" | "challenge" | "request_evidence";
+  readonly responseKind?: "corrected" | "maintained" | "explained" | "refused" | "new_evidence";
+  readonly revisedStatement?: string;
+}
+
+export interface DeepRouteRequirement {
+  readonly findingIds: readonly string[];
+  readonly openedClauseIds?: readonly string[];
+  readonly citedClauseIds?: readonly string[];
+}
+
+export type RouteRequirement = readonly string[] | DeepRouteRequirement;
+
 export interface CaseVerificationSpec {
   readonly caseId: string;
+  readonly statements: readonly CustomerStatementSpec[];
   readonly artifacts: readonly EvidenceArtifact[];
   readonly findings: readonly AuthoredFinding[];
   readonly decoys: readonly DecoyPair[];
+  readonly followUps?: readonly FollowUpSpec[];
+  /** 结案复盘的响应效率参考值；不会限制继续追问或核验。 */
+  readonly responseEfficiencyTarget?: number;
   /** 未命中任何发现与诱饵时的默认回应。 */
   readonly missResponse: string;
   /** 处置路线要求的发现 id；未列出的路线在打开全部原始件后解锁。 */
-  readonly routeRequirements: Readonly<Partial<Record<AftersalesAction, readonly string[]>>>;
+  readonly routeRequirements: Readonly<Partial<Record<AftersalesAction, RouteRequirement>>>;
 }
 
 export interface VerificationState {
   readonly openedArtifactIds: readonly string[];
   readonly confirmedFindingIds: readonly string[];
+  readonly askedFollowUpIds: readonly string[];
+  readonly openedClauseIds: readonly string[];
+  readonly citedClauseIds: readonly string[];
   readonly missCount: number;
+  readonly responseTurns: number;
   readonly lastResponse: string | null;
+  readonly flaggedStatements: readonly FlaggedStatement[];
+  readonly assessments: readonly FindingAssessment[];
+}
+
+export interface FlaggedStatement {
+  readonly statementId: string;
+  readonly reasonId: string;
+}
+
+export type AssessmentConclusion = "support" | "mismatch" | "insufficient";
+
+export interface FindingAssessment {
+  readonly findingId: string;
+  readonly conclusion: AssessmentConclusion;
 }
 
 export type MarkOutcome =
@@ -74,12 +144,176 @@ function claimMatches(kind: FindingKind, claim: MarkClaim): boolean {
 }
 
 export function initialVerification(): VerificationState {
-  return { openedArtifactIds: [], confirmedFindingIds: [], missCount: 0, lastResponse: null };
+  return {
+    openedArtifactIds: [],
+    confirmedFindingIds: [],
+    askedFollowUpIds: [],
+    openedClauseIds: [],
+    citedClauseIds: [],
+    missCount: 0,
+    responseTurns: 0,
+    lastResponse: null,
+    flaggedStatements: [],
+    assessments: [],
+  };
+}
+
+/** 兼容旧存档只保存阶段 A 字段的情况。 */
+export function normalizeVerification(state: Partial<VerificationState>): VerificationState {
+  return {
+    openedArtifactIds: state.openedArtifactIds ?? [],
+    confirmedFindingIds: state.confirmedFindingIds ?? [],
+    askedFollowUpIds: state.askedFollowUpIds ?? [],
+    openedClauseIds: state.openedClauseIds ?? [],
+    citedClauseIds: state.citedClauseIds ?? [],
+    missCount: state.missCount ?? 0,
+    responseTurns: state.responseTurns ?? 0,
+    lastResponse: state.lastResponse ?? null,
+    flaggedStatements: state.flaggedStatements ?? [],
+    assessments: state.assessments ?? [],
+  };
+}
+
+export function flagStatement(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+  statementId: string,
+  reasonId: string,
+): VerificationState {
+  const statement = spec.statements.find(({ id }) => id === statementId);
+  if (!statement) throw new Error(`客户陈述不存在：${statementId}`);
+  if (!statement.reasons.some(({ id }) => id === reasonId)) {
+    throw new Error(`异常理由不存在：${reasonId}`);
+  }
+  const withoutPrevious = state.flaggedStatements.filter((entry) => entry.statementId !== statementId);
+  return {
+    ...state,
+    flaggedStatements: [...withoutPrevious, { statementId, reasonId }],
+    lastResponse: "已标为待核验。这只是调查起点，不代表客户陈述有误。",
+  };
+}
+
+/** 从会话消息直接建立核验项。原因码由案例/产品流程提供，不让玩家重复做分类题。 */
+export function createVerificationItem(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+  statementId: string,
+): VerificationState {
+  const statement = spec.statements.find(({ id }) => id === statementId);
+  if (!statement) throw new Error(`客户陈述不存在：${statementId}`);
+  if (statementIsFlagged(state, statementId)) return state;
+  const reason = statement.reasons[0];
+  if (!reason) throw new Error(`客户陈述缺少核验分类：${statementId}`);
+  return flagStatement(spec, state, statementId, reason.id);
+}
+
+export function statementIsFlagged(state: VerificationState, statementId: string): boolean {
+  return state.flaggedStatements.some((entry) => entry.statementId === statementId);
 }
 
 export function openArtifact(state: VerificationState, artifactId: string): VerificationState {
   if (state.openedArtifactIds.includes(artifactId)) return state;
   return { ...state, openedArtifactIds: [...state.openedArtifactIds, artifactId] };
+}
+
+export function availableArtifacts(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+): readonly EvidenceArtifact[] {
+  return spec.artifacts.filter(({ revealedByFollowUpId }) =>
+    !revealedByFollowUpId || state.askedFollowUpIds.includes(revealedByFollowUpId));
+}
+
+export function askFollowUp(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+  followUpId: string,
+): VerificationState {
+  const followUp = spec.followUps?.find(({ id }) => id === followUpId);
+  if (!followUp) throw new Error(`追问不存在：${followUpId}`);
+  if (state.askedFollowUpIds.includes(followUpId)) {
+    return { ...state, lastResponse: followUp.response };
+  }
+  return {
+    ...state,
+    askedFollowUpIds: [...state.askedFollowUpIds, followUpId],
+    responseTurns: state.responseTurns + followUp.turnCost,
+    lastResponse: followUp.response,
+  };
+}
+
+function artifactForField(spec: CaseVerificationSpec, fieldId: string): EvidenceArtifact | null {
+  return spec.artifacts.find(({ fields }) => fields.some(({ id }) => id === fieldId)) ?? null;
+}
+
+export function findingReady(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+  findingId: string,
+): boolean {
+  const finding = spec.findings.find(({ id }) => id === findingId);
+  if (!finding) return false;
+  return finding.fieldIds.every((fieldId) => {
+    const artifact = artifactForField(spec, fieldId);
+    return artifact !== null && state.openedArtifactIds.includes(artifact.id);
+  });
+}
+
+function expectedConclusion(kind: FindingKind): AssessmentConclusion {
+  if (kind === "support") return "support";
+  if (kind === "conflict") return "mismatch";
+  return "insufficient";
+}
+
+/** 记录人工核对结论。系统接受记录，不在当前步骤充当真假裁判。 */
+export function assessFinding(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+  findingId: string,
+  conclusion: AssessmentConclusion,
+): VerificationState {
+  const finding = spec.findings.find(({ id }) => id === findingId);
+  if (!finding) throw new Error(`核证任务不存在：${findingId}`);
+  const statement = spec.statements.find((candidate) => candidate.findingIds.includes(findingId));
+  if (statement && !statementIsFlagged(state, statement.id)) {
+    throw new Error("请先引用客户消息建立核验项");
+  }
+  if (!findingReady(spec, state, findingId)) {
+    throw new Error("请先打开本项核证需要的后台材料");
+  }
+
+  const assessments = [
+    ...state.assessments.filter((entry) => entry.findingId !== findingId),
+    { findingId, conclusion },
+  ];
+  const accurate = conclusion === expectedConclusion(finding.kind);
+  const confirmedFindingIds = accurate
+    ? [...state.confirmedFindingIds.filter((id) => id !== findingId), findingId]
+    : state.confirmedFindingIds.filter((id) => id !== findingId);
+  return {
+    ...state,
+    assessments,
+    confirmedFindingIds,
+    lastResponse: "核对结论已记入本单。结案质检会按原始来源复核。",
+  };
+}
+
+export function assessmentAccurate(spec: CaseVerificationSpec, assessment: FindingAssessment): boolean {
+  const finding = spec.findings.find(({ id }) => id === assessment.findingId);
+  return Boolean(finding && assessment.conclusion === expectedConclusion(finding.kind));
+}
+
+export function openManualClause(state: VerificationState, clauseId: string): VerificationState {
+  if (state.openedClauseIds.includes(clauseId)) return state;
+  return { ...state, openedClauseIds: [...state.openedClauseIds, clauseId] };
+}
+
+export function citeManualClause(state: VerificationState, clauseId: string): VerificationState {
+  if (!state.openedClauseIds.includes(clauseId)) {
+    throw new Error(`请先打开手册条款 ${clauseId}`);
+  }
+  if (state.citedClauseIds.includes(clauseId)) return state;
+  return { ...state, citedClauseIds: [...state.citedClauseIds, clauseId] };
 }
 
 function pairKey(a: string, b: string): string {
@@ -123,6 +357,7 @@ export function markPair(
         state: {
           ...state,
           missCount: state.missCount + 1,
+          responseTurns: state.responseTurns + 1,
           lastResponse: WRONG_CLAIM_RESPONSE,
         },
         outcome: { type: "wrong_claim", response: WRONG_CLAIM_RESPONSE },
@@ -138,6 +373,10 @@ export function markPair(
       state: {
         ...state,
         confirmedFindingIds: [...state.confirmedFindingIds, finding.id],
+        assessments: [
+          ...state.assessments.filter((entry) => entry.findingId !== finding.id),
+          { findingId: finding.id, conclusion: expectedConclusion(finding.kind) },
+        ],
         lastResponse: finding.statement,
       },
       outcome: { type: "finding", finding },
@@ -148,7 +387,12 @@ export function markPair(
     pairKey(candidate.fieldIds[0], candidate.fieldIds[1]) === key);
   const response = decoy?.response ?? spec.missResponse;
   return {
-    state: { ...state, missCount: state.missCount + 1, lastResponse: response },
+    state: {
+      ...state,
+      missCount: state.missCount + 1,
+      responseTurns: state.responseTurns + 1,
+      lastResponse: response,
+    },
     outcome: decoy ? { type: "decoy", response } : { type: "miss", response },
   };
 }
@@ -157,7 +401,14 @@ export function allArtifactsOpened(
   spec: CaseVerificationSpec,
   state: VerificationState,
 ): boolean {
-  return spec.artifacts.every(({ id }) => state.openedArtifactIds.includes(id));
+  return availableArtifacts(spec, state).every(({ id }) => state.openedArtifactIds.includes(id));
+}
+
+function normalizedRequirement(requirement: RouteRequirement | undefined): DeepRouteRequirement | null {
+  if (!requirement) return null;
+  return Array.isArray(requirement)
+    ? { findingIds: requirement }
+    : requirement as DeepRouteRequirement;
 }
 
 export function routeUnlocked(
@@ -165,9 +416,11 @@ export function routeUnlocked(
   state: VerificationState,
   action: AftersalesAction,
 ): boolean {
-  const required = spec.routeRequirements[action];
+  const required = normalizedRequirement(spec.routeRequirements[action]);
   if (!required) return allArtifactsOpened(spec, state);
-  return required.every((findingId) => state.confirmedFindingIds.includes(findingId));
+  return required.findingIds.every((findingId) => state.assessments.some((entry) => entry.findingId === findingId)) &&
+    (required.openedClauseIds ?? []).every((clauseId) => state.openedClauseIds.includes(clauseId)) &&
+    (required.citedClauseIds ?? []).every((clauseId) => state.citedClauseIds.includes(clauseId));
 }
 
 export function findingLabel(finding: AuthoredFinding): string {
@@ -180,28 +433,29 @@ export interface RouteRequirementStatus {
   readonly satisfied: boolean;
 }
 
-/** 某条路线需要证明的判断及其当前状态；未列出要求的路线返回空数组。 */
+/** 某条路线依赖的核验判断及其当前状态；未列出要求的路线返回空数组。 */
 export function routeRequirementStatus(
   spec: CaseVerificationSpec,
   state: VerificationState,
   action: AftersalesAction,
 ): readonly RouteRequirementStatus[] {
-  const required = spec.routeRequirements[action] ?? [];
-  return required.flatMap((findingId) => {
+  const required = normalizedRequirement(spec.routeRequirements[action]);
+  return (required?.findingIds ?? []).flatMap((findingId) => {
     const finding = spec.findings.find(({ id }) => id === findingId);
     return finding
       ? [{
         findingId,
         label: findingLabel(finding),
-        satisfied: state.confirmedFindingIds.includes(findingId),
+        satisfied: state.assessments.some((entry) => entry.findingId === findingId),
       }]
       : [];
   });
 }
 
-/** 出现在任何路线要求里的发现（去重，按作者顺序）——核验桌面的“本单待证明”清单。 */
+/** 出现在任何路线要求里的发现，供结案教学与经验记录使用。 */
 export function requiredFindings(spec: CaseVerificationSpec): readonly AuthoredFinding[] {
-  const requiredIds = new Set(Object.values(spec.routeRequirements).flatMap((ids) => ids ?? []));
+  const requiredIds = new Set(Object.values(spec.routeRequirements).flatMap((requirement) =>
+    normalizedRequirement(requirement)?.findingIds ?? []));
   return spec.findings.filter(({ id }) => requiredIds.has(id));
 }
 
@@ -211,12 +465,24 @@ export function routeLockReason(
   action: AftersalesAction,
 ): string | null {
   if (routeUnlocked(spec, state, action)) return null;
-  const required = spec.routeRequirements[action];
-  if (!required) return "请先打开全部原始件";
-  const missing = routeRequirementStatus(spec, state, action)
-    .filter(({ satisfied }) => !satisfied)
-    .map(({ label }) => label);
-  return `还需证明：${missing.join("、")}`;
+  const required = normalizedRequirement(spec.routeRequirements[action]);
+  if (!required) return "请先核对原始材料";
+  const missingFinding = required.findingIds.some(
+    (findingId) => !state.assessments.some((entry) => entry.findingId === findingId),
+  );
+  const unopenedClauses = (required.openedClauseIds ?? [])
+    .filter((clauseId) => !state.openedClauseIds.includes(clauseId));
+  const uncitedClauses = (required.citedClauseIds ?? [])
+    .filter((clauseId) => !state.citedClauseIds.includes(clauseId));
+  const reasons = [
+    missingFinding ? "还未记录这项处置要求的全部核对结论" : null,
+    unopenedClauses.length
+      ? "请查阅与这项处置相关的手册依据"
+      : uncitedClauses.length
+        ? "请为这项处置引用手册依据"
+        : null,
+  ].filter((reason): reason is string => reason !== null);
+  return reasons.join("；");
 }
 
 export interface VerificationRecordEntry {
@@ -224,6 +490,7 @@ export interface VerificationRecordEntry {
   readonly kind: FindingKind;
   readonly statement: string;
   readonly clauseId: string | null;
+  readonly flag: string;
 }
 
 /** 已确认发现的《核验记录》，按确认顺序排列，甲方质检与教学接口都读它。 */
@@ -231,17 +498,55 @@ export function verificationRecord(
   spec: CaseVerificationSpec,
   state: VerificationState,
 ): readonly VerificationRecordEntry[] {
-  return state.confirmedFindingIds.flatMap((findingId) => {
+  const conclusionLabel: Readonly<Record<AssessmentConclusion, string>> = {
+    support: "现有材料支持这项陈述",
+    mismatch: "现有材料与这项陈述不一致",
+    insufficient: "现有材料仍不足以判断",
+  };
+  return state.assessments.flatMap((assessment) => {
+    const findingId = assessment.findingId;
     const finding = spec.findings.find(({ id }) => id === findingId);
     return finding
       ? [{
         findingId,
-        kind: finding.kind,
-        statement: finding.statement,
+        kind: assessment.conclusion === "mismatch"
+          ? "conflict" as const
+          : assessment.conclusion === "support"
+            ? "support" as const
+            : "insufficient" as const,
+        statement: `${findingLabel(finding)}：${conclusionLabel[assessment.conclusion]}。`,
         clauseId: finding.clauseId ?? null,
+        flag: finding.flag,
       }]
       : [];
   });
+}
+
+export function verificationFlags(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+): readonly string[] {
+  return state.assessments
+    .filter((assessment) => assessmentAccurate(spec, assessment))
+    .flatMap(({ findingId }) => {
+      const finding = spec.findings.find(({ id }) => id === findingId);
+      return finding ? [finding.flag] : [];
+    });
+}
+
+export function verificationAssessmentsAccurate(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+): boolean {
+  return state.assessments.length > 0 &&
+    state.assessments.every((assessment) => assessmentAccurate(spec, assessment));
+}
+
+export function verificationOnTime(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+): boolean {
+  return state.responseTurns <= (spec.responseEfficiencyTarget ?? Number.POSITIVE_INFINITY);
 }
 
 export function assertVerificationSpec(spec: CaseVerificationSpec): void {
@@ -257,6 +562,7 @@ export function assertVerificationSpec(spec: CaseVerificationSpec): void {
   }
   const pairKeys = new Set<string>();
   for (const finding of spec.findings) {
+    if (!finding.flag.trim()) throw new Error(`${spec.caseId}: 发现缺少业务 flag`);
     for (const fieldId of finding.fieldIds) {
       if (!fieldIds.has(fieldId)) throw new Error(`${spec.caseId}: 发现引用了不存在的字段 ${fieldId}`);
     }
@@ -272,8 +578,41 @@ export function assertVerificationSpec(spec: CaseVerificationSpec): void {
     if (pairKeys.has(key)) throw new Error(`${spec.caseId}: 字段对被重复作者化 ${key}`);
     pairKeys.add(key);
   }
-  for (const [action, required] of Object.entries(spec.routeRequirements)) {
-    for (const findingId of required ?? []) {
+  const followUpIds = new Set((spec.followUps ?? []).map(({ id }) => id));
+  if (followUpIds.size !== (spec.followUps ?? []).length) {
+    throw new Error(`${spec.caseId}: 追问 id 重复`);
+  }
+  for (const artifact of spec.artifacts) {
+    if (artifact.revealedByFollowUpId && !followUpIds.has(artifact.revealedByFollowUpId)) {
+      throw new Error(`${spec.caseId}: 原始件引用了不存在的追问 ${artifact.revealedByFollowUpId}`);
+    }
+  }
+  const statementIds = new Set(spec.statements.map(({ id }) => id));
+  if (statementIds.size !== spec.statements.length) {
+    throw new Error(`${spec.caseId}: 客户陈述 id 重复`);
+  }
+  for (const statement of spec.statements) {
+    if (!statement.quote.trim() || !statement.reasons.length) {
+      throw new Error(`${spec.caseId}: 客户陈述缺少原话或异常理由`);
+    }
+    const reasonIds = statement.reasons.map(({ id }) => id);
+    if (new Set(reasonIds).size !== reasonIds.length) {
+      throw new Error(`${spec.caseId}: 客户陈述 ${statement.id} 的异常理由重复`);
+    }
+    for (const followUpId of statement.followUpIds) {
+      if (!followUpIds.has(followUpId)) {
+        throw new Error(`${spec.caseId}: 客户陈述引用了不存在的追问 ${followUpId}`);
+      }
+    }
+    for (const findingId of statement.findingIds) {
+      if (!spec.findings.some(({ id }) => id === findingId)) {
+        throw new Error(`${spec.caseId}: 客户陈述引用了不存在的核证任务 ${findingId}`);
+      }
+    }
+  }
+  for (const [action, routeRequirement] of Object.entries(spec.routeRequirements)) {
+    const required = normalizedRequirement(routeRequirement);
+    for (const findingId of required?.findingIds ?? []) {
       if (!spec.findings.some(({ id }) => id === findingId)) {
         throw new Error(`${spec.caseId}: 路线 ${action} 要求了不存在的发现 ${findingId}`);
       }

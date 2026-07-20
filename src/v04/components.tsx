@@ -10,6 +10,7 @@ import {
 import {
   useEffect,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
   type RefObject,
   type ReactNode,
@@ -22,6 +23,7 @@ import {
 } from "./simulation";
 import type { V04GameState } from "./game";
 import type { CaseRun, NotebookVersion } from "./types";
+import { ManualReader } from "./VerificationWorkbench";
 
 const PROGRESS = ["试运营", "扩张", "全量结算"] as const;
 
@@ -210,12 +212,14 @@ export function NotebookDrawer({
   runs,
   onClose,
   triggerRef,
+  onAcknowledgeSupplement,
 }: {
   readonly open: boolean;
   readonly book: NotebookVersion;
   readonly runs: readonly CaseRun[];
   readonly onClose: () => void;
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
+  readonly onAcknowledgeSupplement?: (pageId: string) => void;
 }) {
   const drawerRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -322,17 +326,44 @@ export function NotebookDrawer({
               <p>处理完售后，欧拉会把值得复用的判断写在这里。</p>
             </div>
           ) : (
-            <ol>
-              {pages.map((page) => (
-                <li key={page.id}>
-                  <p>{page.sentence}</p>
-                  <small>来自 {notebookSource(page.sourceCaseIds)}</small>
-                  <small className="v04-page-returns">
-                    {pageReturnsText(returnsByPage.get(page.id))}
-                  </small>
-                </li>
-              ))}
-            </ol>
+            <>
+              <section className="v04-notebook-coverage" aria-label="欧拉接管进度">
+                <div><span>手册能办</span><strong>常规条款单</strong></div>
+                <div><span>经验能办</span><strong>{pages.length} 页技能</strong></div>
+                <div><span>只有老板能办</span><strong>例外与冲突单</strong></div>
+              </section>
+              <ol>
+                {pages.map((page) => (
+                  <li key={page.id}>
+                    <p>{page.sentence}</p>
+                    {page.option.manualClauseIds?.length ? (
+                      <small className="v04-page-manual-link">
+                        解释手册 {page.option.manualClauseIds.join("、")} · {page.manualVersion ?? "现行版"}
+                      </small>
+                    ) : null}
+                    {page.option.requiredChecks?.length ? (
+                      <ul className="v04-page-checks" aria-label="欧拉执行核对清单">
+                        {page.option.requiredChecks.map((check) => <li key={check}>{check}</li>)}
+                      </ul>
+                    ) : null}
+                    {page.staleReason ? (
+                      <div className="v04-page-stale">
+                        <small>依据已过期：{page.staleReason}</small>
+                        {onAcknowledgeSupplement ? (
+                          <button type="button" onClick={() => onAcknowledgeSupplement(page.id)}>
+                            已复核通知，更新这页依据
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <small>来自 {notebookSource(page.sourceCaseIds)}</small>
+                    <small className="v04-page-returns">
+                      {pageReturnsText(returnsByPage.get(page.id))}
+                    </small>
+                  </li>
+                ))}
+              </ol>
+            </>
           )}
         </div>
       </aside>
@@ -346,6 +377,7 @@ export function AppFrame({
   onToggleNotebook,
   exportStatus = null,
   onExport = () => undefined,
+  onAcknowledgeSupplement,
   liveProcessing = false,
   children,
 }: {
@@ -357,20 +389,34 @@ export function AppFrame({
     | { readonly kind: "error" }
     | null;
   readonly onExport?: () => void;
+  readonly onAcknowledgeSupplement?: (pageId: string) => void;
   readonly liveProcessing?: boolean;
   readonly children: ReactNode;
 }) {
   const notebookTriggerRef = useRef<HTMLButtonElement>(null);
+  const [manualOpen, setManualOpen] = useState(false);
+  const stalePageCount = game.notebook.activePageIds.filter((pageId) =>
+    Boolean(game.notebook.pagesById[pageId]?.staleReason)).length;
 
   return (
     <div className="v04-shell">
       <header className="v04-header">
         <div className="v04-brand">
           <span>零员工公司</span>
-          <strong>松岚售后运营</strong>
+          <strong>澜川手机售后</strong>
         </div>
         <ContractDashboard game={game} liveProcessing={liveProcessing} />
         <div className="v04-header-actions">
+          <button
+            className="v04-export-button"
+            type="button"
+            onClick={() => setManualOpen(true)}
+            aria-expanded={manualOpen}
+            aria-controls="v04-manual-drawer"
+          >
+            <BookOpenText size={19} weight="duotone" aria-hidden="true" />
+            澜川手册
+          </button>
           <button
             className="v04-export-button"
             type="button"
@@ -390,6 +436,7 @@ export function AppFrame({
           >
             <Notebook size={19} weight="duotone" aria-hidden="true" />
             欧拉的小本本
+            {stalePageCount > 0 ? <span>{stalePageCount} 条待复核</span> : null}
           </button>
         </div>
       </header>
@@ -417,6 +464,13 @@ export function AppFrame({
         </div>
       ) : null}
       <Progress game={game} />
+      {stalePageCount > 0 ? (
+        <div className="v04-supplement-alert" role="status">
+          <strong>澜川补充通知已生效</strong>
+          <span>{stalePageCount} 页经验的条款依据已过期；复核前欧拉会停下请示。</span>
+          <button type="button" onClick={onToggleNotebook}>打开小本本复核</button>
+        </div>
+      ) : null}
       <main className="v04-main">{children}</main>
       <NotebookDrawer
         open={notebookOpen}
@@ -424,7 +478,47 @@ export function AppFrame({
         runs={[...game.trialRuns, ...game.fullOneRuns, ...game.fullTwoRuns]}
         onClose={onToggleNotebook}
         triggerRef={notebookTriggerRef}
+        onAcknowledgeSupplement={onAcknowledgeSupplement}
       />
+      {manualOpen ? (
+        <div className="v04-modal-layer">
+          <button
+            className="v04-drawer-scrim"
+            type="button"
+            tabIndex={-1}
+            aria-label="关闭澜川售后服务手册遮罩"
+            onClick={() => setManualOpen(false)}
+          />
+          <aside
+            id="v04-manual-drawer"
+            className="v04-global-manual-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="v04-global-manual-title"
+          >
+            <div className="v04-notebook-header">
+              <div>
+                <BookOpenText size={22} weight="duotone" aria-hidden="true" />
+                <div>
+                  <h2 id="v04-global-manual-title">澜川售后服务手册</h2>
+                  <p>甲方现行依据 · 随时可查</p>
+                </div>
+              </div>
+              <button
+                className="v04-icon-button"
+                type="button"
+                onClick={() => setManualOpen(false)}
+                aria-label="关闭澜川售后服务手册"
+              >
+                <X size={20} weight="bold" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="v04-global-manual-body">
+              <ManualReader />
+            </div>
+          </aside>
+        </div>
+      ) : null}
     </div>
   );
 }

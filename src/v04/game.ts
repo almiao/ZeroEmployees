@@ -9,7 +9,13 @@ import {
   settleContract,
   TRIAL_CONTRACT,
 } from "./contracts";
-import { createNotebook, INITIAL_TRIAL_AUTHORITY, saveExperience } from "./notebook";
+import {
+  acknowledgeSupplement,
+  applySupplementNotice,
+  createNotebook,
+  INITIAL_TRIAL_AUTHORITY,
+  saveExperience,
+} from "./notebook";
 import {
   FULL_ONE_CASES,
   FULL_TWO_CASES,
@@ -24,6 +30,16 @@ import {
   simulateCase,
 } from "./simulation";
 import { composeGuidedOption, guidedPageId } from "./teaching";
+import {
+  routeLockReason,
+  routeUnlocked,
+  requiredFindings,
+  verificationAssessmentsAccurate,
+  verificationOnTime,
+  verificationRecord as buildVerificationRecord,
+  type VerificationState,
+} from "./verification";
+import { verificationSpecFor } from "./verificationContent";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
@@ -91,7 +107,7 @@ export const REVIEW_EXPERIENCE_OPTIONS: Readonly<Record<string, ExperienceOption
   t03: {
     scope: "broad",
     sentence:
-      "客户需要保价、退货或例外处理时，我会先看购买时间、商品状态和已有记录，再选择成本更低且能结束售后的方案。",
+      "涉及保价、退货或保修例外时，我先看期限、商品状态和手册；X7 浸液标争议还要同时核对公告批次段、主板腐蚀和故障成因。",
     problemKinds: ["remedy", "history_conflict"],
     requiredEvidence: ["customer"],
     requiredFlags: [],
@@ -163,10 +179,18 @@ export function reviewExperienceOptionFor(
   action: AftersalesAction,
 ): ExperienceOption {
   const authored = REVIEW_EXPERIENCE_OPTIONS[scenario.id];
-  if (authored) return authored;
+  const spec = verificationSpecFor(scenario.id);
+  const addDeepKnowledge = (option: ExperienceOption): ExperienceOption => spec
+    ? {
+        ...option,
+        requiredChecks: requiredFindings(spec).map((finding) => finding.requirementLabel ?? finding.statement),
+        manualClauseIds: [...new Set(spec.findings.flatMap(({ clauseId }) => clauseId ? [clauseId] : []))],
+      }
+    : option;
+  if (authored) return deepFreeze(addDeepKnowledge(authored));
   const route = scenario.routes.find((candidate) => candidate.action === action);
   const evidence = scenario.evidence.map((kind) => EXPERIENCE_EVIDENCE_LABELS[kind]).join("、");
-  return deepFreeze({
+  return deepFreeze(addDeepKnowledge({
     scope: "exact",
     sentence: `再遇到“${scenario.title}”时，我会先核对${evidence}，确认材料相互支持后再${EXPERIENCE_ACTION_LABELS[action]}；材料冲突、涉及安全或超出权限时先问你。`,
     problemKinds: scenario.problemKinds,
@@ -175,7 +199,7 @@ export function reviewExperienceOptionFor(
     actionLadder: action === "escalate" ? ["escalate"] : [action, "escalate"],
     autonomousSpendCap: route?.cost ?? 0,
     escalationFlags: ["evidence_conflict", "safety_risk"],
-  });
+  }));
 }
 
 export const FULL_AUTHORITY: AuthorityState = deepFreeze({
@@ -249,6 +273,8 @@ export type GameAction =
       readonly type: "approve_guided_action";
       readonly caseId: "t01" | "t05";
       readonly action: AftersalesAction;
+      readonly ownerReply?: string;
+      readonly verificationState?: VerificationState;
     }
   | {
       readonly type: "save_experience";
@@ -260,17 +286,26 @@ export type GameAction =
   | {
       readonly type: "save_review_experience";
       readonly caseId: string;
+      readonly requiredChecks?: readonly string[];
     }
   | { readonly type: "submit_trial" }
   | { readonly type: "open_case"; readonly caseId: string }
   | { readonly type: "close_case" }
   | { readonly type: "deep_audit"; readonly caseId: string }
-  | { readonly type: "take_over"; readonly caseId: string; readonly action: AftersalesAction }
+  | {
+      readonly type: "take_over";
+      readonly caseId: string;
+      readonly action: AftersalesAction;
+      readonly ownerReply?: string;
+      readonly verificationState?: VerificationState;
+    }
   | {
       readonly type: "recover_case";
       readonly caseId: string;
       readonly action: AftersalesAction;
       readonly correctionAnchor: string;
+      readonly ownerReply?: string;
+      readonly verificationState?: VerificationState;
     }
   | { readonly type: "change_authority"; readonly authority: AuthorityState }
   | { readonly type: "finish_remediation" }
@@ -278,6 +313,7 @@ export type GameAction =
   | { readonly type: "expand_with_loan" }
   | { readonly type: "stay_small" }
   | { readonly type: "submit_full_one" }
+  | { readonly type: "acknowledge_supplement"; readonly pageId: string }
   | { readonly type: "submit_full_two" }
   | { readonly type: "finish" };
 
@@ -556,16 +592,52 @@ function guidedScenario(caseId: "t01" | "t05"): AftersalesCaseDefinition {
 const GUIDED_ACTION_LABELS: Readonly<Partial<Record<AftersalesAction, string>>> = {
   remote_guide: "远程指导安装",
   reship_part: "补发缺少的配件",
+  price_protect: "补偿自购原装配件",
   replace: "整机换新",
 };
 
-function guidedOwnerRun(scenario: AftersalesCaseDefinition, route: CaseRoute): CaseRun {
+function normalizedOwnerReply(reply: string | undefined): string | null {
+  if (reply === undefined) return null;
+  const normalized = reply.normalize("NFKC").trim().replace(/\s+/g, " ");
+  if (!normalized) throw new Error("请先在会话中回复客户");
+  if (normalized.length > 500) throw new Error("客户回复不能超过 500 字");
+  return normalized;
+}
+
+function deepCaseResolution(
+  caseId: string,
+  action: AftersalesAction,
+  state: VerificationState | undefined,
+) {
+  if (!state) return null;
+  const spec = verificationSpecFor(caseId);
+  if (!spec) return null;
+  if (!routeUnlocked(spec, state, action)) {
+    throw new Error(routeLockReason(spec, state, action) ?? "深单核验尚未完成");
+  }
+  return {
+    verificationRecord: buildVerificationRecord(spec, state),
+    citedClauseIds: [...state.citedClauseIds],
+    responseTurns: state.responseTurns,
+    onTime: verificationOnTime(spec, state),
+    qualityAuditPassed: state.citedClauseIds.length > 0 && verificationAssessmentsAccurate(spec, state),
+  } as const;
+}
+
+function guidedOwnerRun(
+  scenario: AftersalesCaseDefinition,
+  route: CaseRoute,
+  ownerReply?: string,
+  verificationState?: VerificationState,
+): CaseRun {
+  const reply = normalizedOwnerReply(ownerReply);
+  const deepCase = deepCaseResolution(scenario.id, route.action, verificationState);
   return deepFreeze({
     scenarioId: scenario.id,
     status: "completed",
     action: route.action,
     dispositionSpend: route.cost,
-    onTime: route.onTime,
+    onTime: route.onTime && (deepCase?.onTime ?? true),
     satisfied: route.satisfied,
     repeatCase: route.repeatCase,
     majorIncident: route.majorIncident,
@@ -580,7 +652,13 @@ function guidedOwnerRun(scenario: AftersalesCaseDefinition, route: CaseRoute): C
       authorityCap: null,
       mode: "owner" as const,
     })),
-    attempts: [{ action: route.action, mode: "owner" as const, correctionAnchor: null }],
+    attempts: [{
+      action: route.action,
+      mode: "owner" as const,
+      correctionAnchor: null,
+      ownerReply: reply,
+    }],
+    ...(deepCase ?? {}),
   });
 }
 
@@ -588,6 +666,8 @@ function approveGuidedAction(
   state: V04GameState,
   caseId: "t01" | "t05",
   action: AftersalesAction,
+  ownerReply?: string,
+  verificationState?: VerificationState,
 ): V04GameState {
   ensureStage(state, ["teaching"], "当前阶段不能处理带教订单");
   ensureGuidedCaseAvailable(state, caseId);
@@ -600,7 +680,12 @@ function approveGuidedAction(
   if (route.cost > state.trialBudgetRemaining) throw new Error("甲方处置预算不足");
   return applyIncidentFreeze(deepFreeze({
     ...state,
-    trialRuns: [...state.trialRuns, guidedOwnerRun(scenario, route)],
+    trialRuns: [...state.trialRuns, guidedOwnerRun(
+      scenario,
+      route,
+      ownerReply,
+      verificationState,
+    )],
     trialBudgetRemaining: state.trialBudgetRemaining - route.cost,
   }));
 }
@@ -641,12 +726,23 @@ function openTrialWhenReady(state: V04GameState): V04GameState {
 function guidedTeachingInput(
   action: Extract<GameAction, { type: "save_experience" }>,
 ): { readonly option: ExperienceOption; readonly pageId: string } {
+  const attachChecks = (option: ExperienceOption): ExperienceOption => {
+    const spec = verificationSpecFor(action.caseId);
+    if (!spec) return option;
+    return {
+      ...option,
+      requiredChecks: requiredFindings(spec).map((finding) =>
+        finding.requirementLabel ?? finding.statement),
+      manualClauseIds: [...new Set(spec.findings.flatMap(({ clauseId }) =>
+        clauseId ? [clauseId] : []))],
+    };
+  };
   if (action.choices && action.scope) {
     throw new Error("引导教学不能同时提供两种写入方式");
   }
   if (action.choices) {
     return {
-      option: composeGuidedOption(action.caseId, action.choices),
+      option: attachChecks(composeGuidedOption(action.caseId, action.choices)),
       pageId: guidedPageId(action.caseId, action.choices),
     };
   }
@@ -654,7 +750,7 @@ function guidedTeachingInput(
   const options = action.caseId === "t01" ? MISSING_PART_OPTIONS : INSTALLATION_OPTIONS;
   const option = options.find(({ scope }) => scope === action.scope);
   if (!option) throw new Error(`没有范围为 ${action.scope} 的经验候选`);
-  return { option, pageId: `page-guided-${action.caseId}-${action.scope}` };
+  return { option: attachChecks(option), pageId: `page-guided-${action.caseId}-${action.scope}` };
 }
 
 function saveGuidedExperience(
@@ -693,6 +789,7 @@ function skipGuidedExperience(
 function saveReviewExperience(
   state: V04GameState,
   caseId: string,
+  selectedRequiredChecks?: readonly string[],
 ): V04GameState {
   if (caseId === "f04" && state.stage !== "full_one_review") {
     throw new Error("F04 复盘只能在全量第一批进行");
@@ -709,12 +806,20 @@ function saveReviewExperience(
     throw new Error(`当前阶段没有售后单 ${caseId}`);
   }
   const lessonAction = run.status === "completed" ? run.action : scenario.efficientAction;
+  const authoredOption = reviewExperienceOptionFor(scenario, lessonAction);
+  const option = selectedRequiredChecks === undefined
+    ? authoredOption
+    : {
+        ...authoredOption,
+        requiredChecks: [...new Set(selectedRequiredChecks.filter((check) =>
+          authoredOption.requiredChecks?.includes(check)))],
+      };
   const notebook = saveExperience(state.notebook, {
     pageId: `page-review-${caseId}`,
     bookId: `book-${state.notebook.activePageIds.length + 1}`,
     teachingWindowId: `review-${caseId}`,
     sourceCaseId: caseId,
-    option: reviewExperienceOptionFor(scenario, lessonAction),
+    option,
   });
   return withRetriedPending(
     state,
@@ -729,13 +834,20 @@ function visibleCase(state: V04GameState, caseId: string): AftersalesCaseDefinit
   return scenario;
 }
 
-function manualRun(scenario: AftersalesCaseDefinition, route: CaseRoute): CaseRun {
+function manualRun(
+  scenario: AftersalesCaseDefinition,
+  route: CaseRoute,
+  ownerReply?: string,
+  verificationState?: VerificationState,
+): CaseRun {
+  const reply = normalizedOwnerReply(ownerReply);
+  const deepCase = deepCaseResolution(scenario.id, route.action, verificationState);
   return deepFreeze({
     scenarioId: scenario.id,
     status: "completed",
     action: route.action,
     dispositionSpend: route.cost,
-    onTime: route.onTime,
+    onTime: route.onTime && (deepCase?.onTime ?? true),
     satisfied: route.satisfied,
     repeatCase: route.repeatCase,
     majorIncident: route.majorIncident,
@@ -750,7 +862,13 @@ function manualRun(scenario: AftersalesCaseDefinition, route: CaseRoute): CaseRu
       authorityCap: null,
       mode: "owner" as const,
     })),
-    attempts: [{ action: route.action, mode: "owner" as const, correctionAnchor: null }],
+    attempts: [{
+      action: route.action,
+      mode: "owner" as const,
+      correctionAnchor: null,
+      ownerReply: reply,
+    }],
+    ...(deepCase ?? {}),
   });
 }
 
@@ -777,7 +895,7 @@ export function takeoverAvailability(
   }
   // A completed attempt is not the same thing as a closed customer case. The
   // conversation remains recoverable until the customer accepts a workable
-  // final route; SLA, repeat-contact and incident flags are retained as costs.
+  // final route; response efficiency, repeat-contact and incident flags are retained as costs.
   const recoverable = oldRun.status === "completed" && !oldRun.satisfied;
   if (oldRun.status === "completed" && (!allowRecovery || !recoverable)) {
     return { allowed: false, reason: "这笔售后已经结案" };
@@ -811,6 +929,8 @@ function takeOver(
   state: V04GameState,
   caseId: string,
   action: AftersalesAction,
+  ownerReply?: string,
+  verificationState?: VerificationState,
 ): V04GameState {
   const availability = takeoverAvailability(state, caseId, action);
   if (!availability.allowed) {
@@ -820,7 +940,9 @@ function takeOver(
   const scenario = visibleCase(state, caseId);
   const route = scenario.routes.find((candidate) => candidate.action === action)!;
   const runs = batch.runs.map((run) =>
-    run.scenarioId === caseId ? manualRun(scenario, route) : run,
+    run.scenarioId === caseId
+      ? manualRun(scenario, route, ownerReply, verificationState)
+      : run,
   );
   return applyIncidentFreeze(
     deepFreeze({
@@ -836,6 +958,8 @@ function recoverCase(
   caseId: string,
   action: AftersalesAction,
   correctionAnchor: string,
+  ownerReply?: string,
+  verificationState?: VerificationState,
 ): V04GameState {
   const batch = currentBatch(state);
   const previous = batch.runs.find((run) => run.scenarioId === caseId);
@@ -849,6 +973,8 @@ function recoverCase(
   if (!availability.allowed) throw new Error(availability.reason ?? "当前无法继续处理");
   const scenario = visibleCase(state, caseId);
   const route = scenario.routes.find((candidate) => candidate.action === action)!;
+  const reply = normalizedOwnerReply(ownerReply);
+  const deepCase = deepCaseResolution(caseId, action, verificationState);
   const ownerUses = route.steps.map((step) => ({
     action: step.action,
     cost: step.cost,
@@ -869,7 +995,7 @@ function recoverCase(
     ...previous,
     action: route.action,
     dispositionSpend: previous.dispositionSpend + route.cost,
-    onTime: previous.onTime && route.onTime,
+    onTime: previous.onTime && route.onTime && (deepCase?.onTime ?? true),
     satisfied: route.satisfied,
     repeatCase: previous.repeatCase || route.repeatCase,
     majorIncident: previous.majorIncident || route.majorIncident,
@@ -883,7 +1009,14 @@ function recoverCase(
       action: route.action,
       mode: "owner" as const,
       correctionAnchor,
+      ownerReply: reply,
     }],
+    ...(deepCase ?? {
+      verificationRecord: previous.verificationRecord,
+      citedClauseIds: previous.citedClauseIds,
+      responseTurns: previous.responseTurns,
+      qualityAuditPassed: previous.qualityAuditPassed,
+    }),
   });
   const runs = batch.runs.map((run) => run.scenarioId === caseId ? recovered : run);
   return applyIncidentFreeze(deepFreeze({
@@ -973,11 +1106,13 @@ function expand(state: V04GameState, mode: "cash" | "loan"): V04GameState {
     authority: FULL_AUTHORITY,
     budgetRemaining: state.fullBudgetRemaining,
   });
+  const notebook = applySupplementNotice(state.notebook, "notice-2026-07-lci");
   return applyIncidentFreeze(
     deepFreeze({
       ...state,
       stage: "full_one_review",
       company,
+      notebook,
       authority: FULL_AUTHORITY,
       fullOneRuns: simulation.runs,
       fullBudgetRemaining: simulation.budgetRemaining,
@@ -985,6 +1120,15 @@ function expand(state: V04GameState, mode: "cash" | "loan"): V04GameState {
       openedCaseId: null,
     }),
   );
+}
+
+function acknowledgeNotebookSupplement(
+  state: V04GameState,
+  pageId: string,
+): V04GameState {
+  ensureStage(state, ["full_one_review", "full_two_review"], "当前阶段没有待复核的补充通知");
+  const notebook = acknowledgeSupplement(state.notebook, pageId);
+  return withRetriedPending(state, notebook, state.authority);
 }
 
 function submitFullOne(state: V04GameState): V04GameState {
@@ -1068,13 +1212,19 @@ export function gameReducer(state: V04GameState, action: GameAction): V04GameSta
       ensureStage(state, ["welcome"], "当前阶段不能开始新合同");
       return deepFreeze({ ...state, stage: "teaching" });
     case "approve_guided_action":
-      return approveGuidedAction(state, action.caseId, action.action);
+      return approveGuidedAction(
+        state,
+        action.caseId,
+        action.action,
+        action.ownerReply,
+        action.verificationState,
+      );
     case "save_experience":
       return saveGuidedExperience(state, action);
     case "skip_guided_teaching":
       return skipGuidedExperience(state, action.caseId);
     case "save_review_experience":
-      return saveReviewExperience(state, action.caseId);
+      return saveReviewExperience(state, action.caseId, action.requiredChecks);
     case "submit_trial":
       return submitTrial(state);
     case "open_case":
@@ -1096,9 +1246,22 @@ export function gameReducer(state: V04GameState, action: GameAction): V04GameSta
         auditedCaseIds: [...state.auditedCaseIds, action.caseId],
       });
     case "take_over":
-      return takeOver(state, action.caseId, action.action);
+      return takeOver(
+        state,
+        action.caseId,
+        action.action,
+        action.ownerReply,
+        action.verificationState,
+      );
     case "recover_case":
-      return recoverCase(state, action.caseId, action.action, action.correctionAnchor);
+      return recoverCase(
+        state,
+        action.caseId,
+        action.action,
+        action.correctionAnchor,
+        action.ownerReply,
+        action.verificationState,
+      );
     case "change_authority": {
       ensureStage(
         state,
@@ -1127,6 +1290,8 @@ export function gameReducer(state: V04GameState, action: GameAction): V04GameSta
       });
     case "submit_full_one":
       return submitFullOne(state);
+    case "acknowledge_supplement":
+      return acknowledgeNotebookSupplement(state, action.pageId);
     case "submit_full_two":
       return submitFullTwo(state);
     case "finish":

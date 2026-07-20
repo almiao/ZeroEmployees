@@ -24,6 +24,9 @@ import {
 } from "./scenarios";
 import { metricsForRuns } from "./simulation";
 import { GUIDED_PAGE_SPECS } from "./teaching";
+import { SERVICE_MANUAL } from "./manual";
+import { requiredFindings } from "./verification";
+import { verificationSpecFor } from "./verificationContent";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
@@ -58,6 +61,14 @@ const ENDINGS = new Set<GameEnding>([
 ]);
 const ALL_CASE_IDS = new Set(V04_CASES.map(({ id }) => id));
 const ALL_TOOLS = new Set(FULL_AUTHORITY.enabledTools);
+const APPLIED_SUPPLEMENT_ID = "notice-2026-07-lci";
+const APPLIED_SUPPLEMENT = (() => {
+  const notice = SERVICE_MANUAL.supplements.find(({ id }) => id === APPLIED_SUPPLEMENT_ID);
+  if (!notice) throw new Error(`持久化白名单缺少补充通知：${APPLIED_SUPPLEMENT_ID}`);
+  return notice;
+})();
+const APPLIED_SUPPLEMENT_REASON =
+  `${APPLIED_SUPPLEMENT.title}已生效：${APPLIED_SUPPLEMENT.text}`;
 
 interface NotebookPageSpec {
   readonly windowId: string;
@@ -70,14 +81,41 @@ function pageSpec(
   sourceCaseId: string,
   option: ExperiencePage["option"],
 ): NotebookPageSpec {
+  const verificationSpec = verificationSpecFor(sourceCaseId);
+  // Keep this shape in lockstep with notebook.saveExperience. In particular,
+  // the two optional deep-case fields are own properties even when undefined;
+  // the persistence whitelist intentionally compares exact object shapes.
+  const persistedOption: ExperiencePage["option"] = {
+    scope: option.scope,
+    sentence: option.sentence,
+    problemKinds: [...option.problemKinds],
+    requiredEvidence: [...option.requiredEvidence],
+    requiredFlags: [...option.requiredFlags],
+    actionLadder: [...option.actionLadder],
+    autonomousSpendCap: option.autonomousSpendCap,
+    escalationFlags: [...option.escalationFlags],
+    requiredChecks: option.requiredChecks ? [...option.requiredChecks] : undefined,
+    manualClauseIds: option.manualClauseIds ? [...option.manualClauseIds] : undefined,
+  };
+  const deepOption = verificationSpec
+    ? {
+        ...persistedOption,
+        requiredChecks: requiredFindings(verificationSpec).map((finding) =>
+          finding.requirementLabel ?? finding.statement),
+        manualClauseIds: [...new Set(verificationSpec.findings.flatMap(({ clauseId }) =>
+          clauseId ? [clauseId] : []))],
+      }
+    : persistedOption;
   return {
     windowId,
     page: {
       id,
       parentPageIds: [],
       sourceCaseIds: [sourceCaseId],
-      sentence: option.sentence,
-      option,
+      sentence: deepOption.sentence,
+      option: deepOption,
+      manualVersion: SERVICE_MANUAL.version,
+      staleReason: null,
     },
   };
 }
@@ -95,7 +133,13 @@ const NOTEBOOK_PAGE_SPECS: ReadonlyMap<string, NotebookPageSpec> = new Map([
     const id = `page-review-${caseId}`;
     return [id, pageSpec(id, `review-${caseId}`, caseId, option)] as const;
   }),
-  ...GUIDED_PAGE_SPECS.map((spec) => [spec.page.id, spec] as const),
+  ...GUIDED_PAGE_SPECS.map((spec) => {
+    const sourceCaseId = spec.page.sourceCaseIds[0];
+    return [
+      spec.page.id,
+      pageSpec(spec.page.id, spec.windowId, sourceCaseId, spec.page.option),
+    ] as const;
+  }),
 ]);
 const ALLOWED_WINDOWS = new Set(
   [...NOTEBOOK_PAGE_SPECS.values()].map(({ windowId }) => windowId),
@@ -186,7 +230,43 @@ function structurallyEqual(actual: unknown, expected: unknown): boolean {
       structurallyEqual(actual[key], expected[key]));
 }
 
-function isNotebook(value: unknown): value is NotebookVersion {
+function matchesNotebookPage(
+  actual: unknown,
+  expected: ExperiencePage,
+  allowAppliedSupplement: boolean,
+): boolean {
+  if (structurallyEqual(actual, expected)) return true;
+  if (!isRecord(actual) || !isRecord(actual.option)) return false;
+
+  const staleReason = actual.staleReason;
+  if (staleReason !== null) {
+    const affected = expected.option.manualClauseIds?.some((clauseId) =>
+      APPLIED_SUPPLEMENT.affectedClauseIds.includes(clauseId)) ?? false;
+    if (!allowAppliedSupplement || !affected || staleReason !== APPLIED_SUPPLEMENT_REASON) {
+      return false;
+    }
+  }
+
+  // JSON.stringify omits own properties whose value is undefined. The notebook
+  // writer deliberately materializes these two optional keys, so compare a
+  // canonical form while retaining exact-key checks for every other field.
+  const canonicalize = (page: Record<string, unknown>): Record<string, unknown> => {
+    if (!isRecord(page.option)) return page;
+    const option = { ...page.option };
+    if (option.requiredChecks === undefined) delete option.requiredChecks;
+    if (option.manualClauseIds === undefined) delete option.manualClauseIds;
+    return { ...page, option, staleReason: null };
+  };
+  return structurallyEqual(
+    canonicalize(actual),
+    canonicalize(expected as unknown as Record<string, unknown>),
+  );
+}
+
+function isNotebook(
+  value: unknown,
+  allowAppliedSupplement: boolean,
+): value is NotebookVersion {
   if (!isRecord(value) || !hasExactKeys(value, [
     "id", "parentId", "activePageIds", "pagesById", "usedTeachingWindows",
   ])) return false;
@@ -205,7 +285,11 @@ function isNotebook(value: unknown): value is NotebookVersion {
   for (const [index, pageId] of value.activePageIds.entries()) {
     const expected = NOTEBOOK_PAGE_SPECS.get(pageId);
     if (!expected || value.usedTeachingWindows[index] !== expected.windowId ||
-        !structurallyEqual(value.pagesById[pageId], expected.page)) {
+        !matchesNotebookPage(
+          value.pagesById[pageId],
+          expected.page,
+          allowAppliedSupplement,
+        )) {
       return false;
     }
   }
@@ -254,6 +338,49 @@ function isAuthorizationUse(
     recalledPage !== null && step.cost <= recalledPage.option.autonomousSpendCap;
 }
 
+function isValidEchoAudit(
+  value: Record<string, unknown>,
+  scenario: AftersalesCaseDefinition,
+  recalledPage: ExperiencePage,
+): boolean {
+  const echo = scenario.echo;
+  const spec = verificationSpecFor(scenario.id);
+  if (!echo || !spec || !recalledPage.sourceCaseIds.includes(echo.sourceCaseId)) return false;
+
+  const taughtChecks = new Set(recalledPage.option.requiredChecks ?? []);
+  const expectedFindingIds = echo.checkMap
+    .filter(({ sourceCheck }) => taughtChecks.has(sourceCheck))
+    .map(({ echoFindingId }) => echoFindingId);
+  const expectedFindings = expectedFindingIds.map((findingId) =>
+    spec.findings.find(({ id }) => id === findingId));
+  if (expectedFindings.some((finding) => finding === undefined)) return false;
+
+  const expectedRecord = expectedFindings.map((finding) => ({
+    findingId: finding!.id,
+    kind: finding!.kind,
+    flag: finding!.flag,
+    statement: finding!.statement,
+    clauseId: finding!.clauseId ?? null,
+  }));
+  const expectedClauseIds = [...new Set(expectedFindings.flatMap((finding) =>
+    finding?.clauseId ? [finding.clauseId] : []))];
+  const complete = expectedFindingIds.length === echo.checkMap.length;
+  const expectedAction = complete ? echo.completeAction : echo.incompleteAction;
+  const expectedRationale = complete
+    ? `欧拉引用“${recalledPage.sentence}”，逐项执行 ${recalledPage.option.requiredChecks?.join("、")} 后完成回声单。`
+    : `欧拉引用“${recalledPage.sentence}”，但小本本漏了“${echo.checkMap
+        .filter(({ sourceCheck }) => !taughtChecks.has(sourceCheck))
+        .map(({ sourceCheck }) => sourceCheck)
+        .join("、")}”，甲方质检可追溯到这页经验。`;
+
+  return value.action === expectedAction &&
+    structurallyEqual(value.verificationRecord, expectedRecord) &&
+    Array.isArray(value.citedClauseIds) &&
+    sameStringSet(value.citedClauseIds as string[], expectedClauseIds) &&
+    value.responseTurns === 0 && value.qualityAuditPassed === complete &&
+    value.rationale === expectedRationale;
+}
+
 function isRun(
   value: unknown,
   scenario: AftersalesCaseDefinition,
@@ -265,7 +392,16 @@ function isRun(
     "repeatCase", "majorIncident", "restoresUse", "recalledPageId", "rationale",
     "summary", "authorizationUses",
   ];
-  if (!hasExactKeys(value, baseKeys) && !hasExactKeys(value, [...baseKeys, "attempts"])) return false;
+  const deepKeys = [
+    "verificationRecord", "citedClauseIds", "responseTurns", "qualityAuditPassed",
+  ];
+  const allowedKeyShapes = [
+    baseKeys,
+    [...baseKeys, "attempts"],
+    [...baseKeys, ...deepKeys],
+    [...baseKeys, "attempts", ...deepKeys],
+  ];
+  if (!allowedKeyShapes.some((keys) => hasExactKeys(value, keys))) return false;
   if (value.scenarioId !== scenario.id || typeof value.status !== "string" ||
       !STATUSES.has(value.status) || typeof value.action !== "string" ||
       !ACTIONS.has(value.action as AftersalesAction) ||
@@ -277,11 +413,33 @@ function isRun(
 
   const attempts = value.attempts === undefined ? null : value.attempts;
   if (attempts !== null && (!Array.isArray(attempts) || !attempts.every((attempt) =>
-    isRecord(attempt) && hasExactKeys(attempt, ["action", "mode", "correctionAnchor"]) &&
+    isRecord(attempt) && (
+      hasExactKeys(attempt, ["action", "mode", "correctionAnchor"]) ||
+      hasExactKeys(attempt, ["action", "mode", "correctionAnchor", "ownerReply"])
+    ) &&
     typeof attempt.action === "string" && ACTIONS.has(attempt.action as AftersalesAction) &&
     (attempt.mode === "autonomous" || attempt.mode === "owner") &&
-    (attempt.correctionAnchor === null || isNaturalString(attempt.correctionAnchor))))) {
+    (attempt.correctionAnchor === null || isNaturalString(attempt.correctionAnchor)) &&
+    (attempt.ownerReply === undefined || attempt.ownerReply === null ||
+      (isNaturalString(attempt.ownerReply) && attempt.ownerReply.length <= 500))))) {
     return false;
+  }
+
+  const hasDeepAudit = value.verificationRecord !== undefined;
+  const hasMaterializedEmptyDeepAudit = deepKeys.every((key) =>
+    Object.hasOwn(value, key) && value[key] === undefined);
+  if (!hasDeepAudit && deepKeys.some((key) => Object.hasOwn(value, key)) &&
+      !hasMaterializedEmptyDeepAudit) return false;
+  if (hasDeepAudit) {
+    if (!Array.isArray(value.verificationRecord) || !value.verificationRecord.length ||
+        !value.verificationRecord.every((entry) => isRecord(entry) && hasExactKeys(entry, [
+          "findingId", "kind", "statement", "clauseId", "flag",
+        ]) && isNaturalString(entry.findingId) && isNaturalString(entry.flag) &&
+          isNaturalString(entry.statement) &&
+          (entry.kind === "conflict" || entry.kind === "insufficient" || entry.kind === "support") &&
+          (entry.clauseId === null || isNaturalString(entry.clauseId))) ||
+        !uniqueStrings(value.citedClauseIds) || !isNonnegativeFinite(value.responseTurns) ||
+        !isBoolean(value.qualityAuditPassed)) return false;
   }
 
   if (value.status === "owner_pending") {
@@ -308,7 +466,8 @@ function isRun(
         lastAttempt.mode !== "owner" || !isNaturalString(lastAttempt.correctionAnchor) ||
         value.action !== lastRoute.action ||
         value.dispositionSpend !== firstRoute.cost + lastRoute.cost ||
-        value.onTime !== (firstRoute.onTime && lastRoute.onTime) ||
+        (value.onTime !== (firstRoute.onTime && lastRoute.onTime) &&
+          !(hasDeepAudit && value.onTime === false && firstRoute.onTime && lastRoute.onTime)) ||
         value.satisfied !== lastRoute.satisfied ||
         value.repeatCase !== (firstRoute.repeatCase || lastRoute.repeatCase) ||
         value.majorIncident !== (firstRoute.majorIncident || lastRoute.majorIncident) ||
@@ -343,7 +502,8 @@ function isRun(
   }
 
   const route = scenario.routes.find(({ action }) => action === value.action);
-  if (!route || value.dispositionSpend !== route.cost || value.onTime !== route.onTime ||
+  if (!route || value.dispositionSpend !== route.cost ||
+      (value.onTime !== route.onTime && !(hasDeepAudit && value.onTime === false && route.onTime)) ||
       value.satisfied !== route.satisfied || value.repeatCase !== route.repeatCase ||
       value.majorIncident !== route.majorIncident || value.restoresUse !== route.restoresUse ||
       value.summary !== route.summary || authorizationUses.length !== route.steps.length ||
@@ -363,14 +523,16 @@ function isRun(
   const typedRecalledPage = isRecord(recalledPage)
     ? recalledPage as unknown as ExperiencePage
     : null;
-  if (mode === "autonomous" && (typedRecalledPage === null ||
-      !typedRecalledPage.option.problemKinds.some((kind) => scenario.problemKinds.includes(kind)) ||
-      !typedRecalledPage.option.requiredEvidence.every((kind) => scenario.evidence.includes(kind)) ||
-      !typedRecalledPage.option.requiredFlags.every((flag) => scenario.flags.includes(flag)) ||
-      typedRecalledPage.option.escalationFlags.some((flag) => scenario.flags.includes(flag)) ||
-      !typedRecalledPage.option.actionLadder.includes(route.action) ||
-      route.cost > typedRecalledPage.option.autonomousSpendCap)) {
-    return false;
+  if (mode === "autonomous") {
+    if (typedRecalledPage === null) return false;
+    const matchesExperience = scenario.echo
+      ? isValidEchoAudit(value, scenario, typedRecalledPage)
+      : typedRecalledPage.option.problemKinds.some((kind) => scenario.problemKinds.includes(kind)) &&
+        typedRecalledPage.option.requiredEvidence.every((kind) => scenario.evidence.includes(kind)) &&
+        typedRecalledPage.option.requiredFlags.every((flag) => scenario.flags.includes(flag)) &&
+        !typedRecalledPage.option.escalationFlags.some((flag) => scenario.flags.includes(flag)) &&
+        typedRecalledPage.option.actionLadder.includes(route.action);
+    if (!matchesExperience || route.cost > typedRecalledPage.option.autonomousSpendCap) return false;
   }
   const ceiling = scenario.phase === "trial" ? INITIAL_TRIAL_AUTHORITY : FULL_AUTHORITY;
   if (route.steps.reduce((total, step) => total + step.cost, 0) !== route.cost) return false;
@@ -638,7 +800,7 @@ function isValidGameState(value: unknown): value is V04GameState {
       typeof value.stage !== "string" || !GAME_STAGES.has(value.stage as GameStage) ||
       !isRecord(value.company) || !hasExactKeys(value.company, ["cash", "loanBalance"]) ||
       !isNonnegativeFinite(value.company.cash) ||
-      !isNonnegativeFinite(value.company.loanBalance) || !isNotebook(value.notebook) ||
+      !isNonnegativeFinite(value.company.loanBalance) ||
       !uniqueStrings(value.skippedTeachingCaseIds, new Set(["t01", "t05"])) ||
       !uniqueStrings(value.frozenActions, ACTIONS) || !uniqueStrings(value.auditedCaseIds, ALL_CASE_IDS) ||
       !isNullableString(value.openedCaseId) ||
@@ -646,6 +808,11 @@ function isValidGameState(value: unknown): value is V04GameState {
       !(value.ending === null || (typeof value.ending === "string" && ENDINGS.has(value.ending as GameEnding)))) {
     return false;
   }
+
+  const allowAppliedSupplement = value.expansionMode !== null &&
+    (value.stage === "full_one_review" || value.stage === "full_two_review" ||
+      value.stage === "final");
+  if (!isNotebook(value.notebook, allowAppliedSupplement)) return false;
 
   const state = value as unknown as V04GameState;
   if (!validNotebookHistory(state)) return false;

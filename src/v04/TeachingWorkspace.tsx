@@ -3,12 +3,20 @@ import { useEffect, useState } from "react";
 import { PrimaryButton, SecondaryButton } from "./components";
 import { CustomerServiceChat } from "./CustomerServiceChat";
 import { CaseEvidenceWorkbench } from "./CaseEvidenceWorkbench";
+import { VerificationWorkbench } from "./VerificationWorkbench";
 import {
   composeGuidedOption,
   guidedBoundaryExamples,
   guidedCritiquesFor,
   type GuidedCritiqueView,
 } from "./teaching";
+import {
+  createVerificationItem,
+  initialVerification,
+  routeLockReason,
+  type VerificationState,
+} from "./verification";
+import { verificationSpecFor } from "./verificationContent";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
@@ -50,7 +58,11 @@ export function TeachingWorkspace({
 }: {
   readonly scenario: AftersalesCaseDefinition & { readonly id: "t01" | "t05" };
   readonly run: CaseRun | null;
-  readonly onApprove: (action: AftersalesAction) => void;
+  readonly onApprove: (
+    action: AftersalesAction,
+    ownerReply: string,
+    verificationState?: VerificationState,
+  ) => void;
   readonly onConfirm: (choices: GuidedTeachingChoices) => void;
   readonly onSkip: () => void;
 }) {
@@ -58,12 +70,18 @@ export function TeachingWorkspace({
   const [critiqueId, setCritiqueId] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
   const [reviewedEvidence, setReviewedEvidence] = useState<readonly EvidenceKind[]>([]);
+  const [verification, setVerification] = useState<VerificationState>(initialVerification);
+  const [replyDraft, setReplyDraft] = useState("");
+  const [sentReply, setSentReply] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedAction(null);
     setCritiqueId(null);
     setAnswers({});
     setReviewedEvidence([]);
+    setVerification(initialVerification());
+    setReplyDraft("");
+    setSentReply(null);
   }, [scenario.id]);
 
   const critiques = guidedCritiquesFor(scenario.id);
@@ -75,18 +93,30 @@ export function TeachingWorkspace({
         examples: guidedBoundaryExamples(scenario.id, choices),
       }
     : null;
+  const verificationSpec = verificationSpecFor(scenario.id);
   const evidenceComplete = scenario.evidence.every((kind) => reviewedEvidence.includes(kind));
   const completedRoute = run
     ? scenario.routes.find(({ action }) => action === run.action) ?? null
     : null;
+  const committedReply = run?.attempts?.at(-1)?.ownerReply ?? null;
+  let replacedOwnerReply = false;
   const outcomeLines: readonly CustomerServiceLine[] = completedRoute
-    ? completedRoute.outcomeTranscript.map((line) => line.speaker === "vera"
-      ? { ...line, speaker: "owner" as const }
-      : line)
+    ? completedRoute.outcomeTranscript.map((line) => {
+      if (line.speaker !== "vera") return line;
+      if (!replacedOwnerReply && committedReply) {
+        replacedOwnerReply = true;
+        return { ...line, speaker: "owner" as const, text: committedReply };
+      }
+      return { ...line, speaker: "owner" as const };
+    })
     : [];
+  const openingLine = scenario.transcript.find(({ speaker }) => speaker === "customer") ??
+    scenario.transcript[0];
   const chatLines: readonly CustomerServiceLine[] = run
-    ? [...scenario.transcript, ...outcomeLines]
-    : evidenceComplete ? scenario.transcript : scenario.transcript.slice(0, 1);
+    ? [openingLine, ...outcomeLines]
+    : sentReply
+      ? [openingLine, { speaker: "owner", text: sentReply }]
+      : [openingLine];
   const resolved = Boolean(run?.satisfied && !run.repeatCase && !run.majorIncident);
 
   const guidance = critique === null
@@ -121,9 +151,23 @@ export function TeachingWorkspace({
           ariaLabel={`${scenario.customer}与老板的售后对话`}
           footerNote={run
             ? resolved ? "本次客户问题已解决" : "当前方案未解决问题，客户仍在等待"
-            : evidenceComplete
-              ? "材料已核完，可以回复并处置"
-              : "先从右侧后台核验客户提交的材料"}
+            : sentReply
+              ? "回复已进入会话；现在从右侧选择售后动作"
+              : "用自己的话回复客户。Enter 发送，Shift+Enter 换行"}
+          composer={!run && !sentReply ? {
+            value: replyDraft,
+            placeholder: "说明你核对到了什么、准备怎样继续处理…",
+            maxLength: 500,
+            onChange: setReplyDraft,
+            onSubmit: (value) => {
+              setSentReply(value.trim());
+              setReplyDraft("");
+            },
+          } : undefined}
+          verifiableMessages={!run ? verificationSpec?.statements : undefined}
+          activeVerificationIds={verification.flaggedStatements.map(({ statementId }) => statementId)}
+          onCreateVerification={!run && verificationSpec ? (statementId) =>
+            setVerification((current) => createVerificationItem(verificationSpec, current, statementId)) : undefined}
         />
 
         <section className="v04-correction" aria-labelledby="v04-correction-title">
@@ -141,33 +185,49 @@ export function TeachingWorkspace({
 
           {!run ? (
             <>
-              <CaseEvidenceWorkbench
-                scenario={scenario}
-                reviewedKinds={reviewedEvidence}
-                onReview={(kind) => setReviewedEvidence((current) =>
-                  current.includes(kind) ? current : [...current, kind])}
-              />
-              <div className="v04-guided-actions" role="group" aria-label="选择这笔订单的处置方案">
-                {scenario.routes.map((route) => (
-                  <button
-                    type="button"
-                    key={route.action}
-                    disabled={!evidenceComplete}
-                    aria-pressed={selectedAction === route.action}
-                    aria-label={`${ACTION_LABELS[route.action] ?? route.summary}，甲方预算 ${money(route.cost)}${evidenceComplete ? "" : "，请先核验全部材料"}`}
-                    onClick={() => setSelectedAction(route.action)}
-                  >
-                    <span>{ACTION_LABELS[route.action] ?? route.summary}</span>
-                    <small>
-                      甲方预算 {money(route.cost)}
-                    </small>
-                  </button>
-                ))}
+              {verificationSpec ? (
+                <VerificationWorkbench
+                  spec={verificationSpec}
+                  state={verification}
+                  onChange={(updater) => setVerification((current) => updater(current))}
+                />
+              ) : (
+                <CaseEvidenceWorkbench
+                  scenario={scenario}
+                  reviewedKinds={reviewedEvidence}
+                  onReview={(kind) => setReviewedEvidence((current) =>
+                    current.includes(kind) ? current : [...current, kind])}
+                />
+              )}
+              <div className="v04-guided-actions" role="group" aria-label="选择售后动作">
+                {scenario.routes.map((route) => {
+                  const lockReason = verificationSpec
+                    ? routeLockReason(verificationSpec, verification, route.action)
+                    : evidenceComplete ? null : "请先核验全部材料";
+                  const reason = lockReason ?? (!sentReply ? "请先在会话中回复客户" : null);
+                  return (
+                    <button
+                      type="button"
+                      key={route.action}
+                      disabled={reason !== null}
+                      aria-pressed={selectedAction === route.action}
+                      aria-label={`${ACTION_LABELS[route.action] ?? route.summary}，甲方预算 ${money(route.cost)}${reason ? `，${reason}` : ""}`}
+                      onClick={() => setSelectedAction(route.action)}
+                    >
+                      <span>{ACTION_LABELS[route.action] ?? route.summary}</span>
+                      <small>甲方预算 {money(route.cost)}{reason ? ` · ${reason}` : ""}</small>
+                    </button>
+                  );
+                })}
               </div>
               <div className="v04-action-row">
                 <PrimaryButton
-                  disabled={!selectedAction || !evidenceComplete}
-                  onClick={() => selectedAction && onApprove(selectedAction)}
+                  disabled={!selectedAction || !sentReply}
+                  onClick={() => selectedAction && sentReply && onApprove(
+                    selectedAction,
+                    sentReply,
+                    verificationSpec ? verification : undefined,
+                  )}
                 >
                   <CheckCircle size={19} weight="bold" aria-hidden="true" />
                   确认并执行
