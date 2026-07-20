@@ -5,6 +5,7 @@
  */
 
 import type { AftersalesAction, EvidenceKind } from "./types";
+import { clauseById } from "./manual";
 
 export interface EvidenceField {
   readonly id: string;
@@ -116,6 +117,25 @@ export interface VerificationState {
   readonly lastResponse: string | null;
   readonly flaggedStatements: readonly FlaggedStatement[];
   readonly assessments: readonly FindingAssessment[];
+  readonly activeCitationIds: readonly string[];
+  readonly usedCitationIds: readonly string[];
+  readonly discoveredRelationIds: readonly string[];
+}
+
+export type EvidenceCitationKind = "statement" | "field" | "clause";
+
+export interface EvidenceCitation {
+  readonly id: string;
+  readonly kind: EvidenceCitationKind;
+  readonly source: string;
+  readonly label: string;
+  readonly value: string;
+}
+
+export interface CitationComparison {
+  readonly kind: "conflict" | "related" | "independent";
+  readonly findingId: string | null;
+  readonly label: string | null;
 }
 
 export interface FlaggedStatement {
@@ -155,6 +175,9 @@ export function initialVerification(): VerificationState {
     lastResponse: null,
     flaggedStatements: [],
     assessments: [],
+    activeCitationIds: [],
+    usedCitationIds: [],
+    discoveredRelationIds: [],
   };
 }
 
@@ -171,6 +194,131 @@ export function normalizeVerification(state: Partial<VerificationState>): Verifi
     lastResponse: state.lastResponse ?? null,
     flaggedStatements: state.flaggedStatements ?? [],
     assessments: state.assessments ?? [],
+    activeCitationIds: state.activeCitationIds ?? [],
+    usedCitationIds: state.usedCitationIds ?? [],
+    discoveredRelationIds: state.discoveredRelationIds ?? [],
+  };
+}
+
+function citationById(spec: CaseVerificationSpec, citationId: string): EvidenceCitation | null {
+  const separator = citationId.indexOf(":");
+  if (separator < 0) return null;
+  const kind = citationId.slice(0, separator) as EvidenceCitationKind;
+  const id = citationId.slice(separator + 1);
+  if (kind === "statement") {
+    const statement = spec.statements.find((candidate) => candidate.id === id);
+    return statement ? {
+      id: citationId,
+      kind,
+      source: statement.speaker,
+      label: "客户原话",
+      value: statement.quote,
+    } : null;
+  }
+  if (kind === "field") {
+    const located = fieldById(spec, id);
+    return located ? {
+      id: citationId,
+      kind,
+      source: located.artifact.source,
+      label: located.field.label,
+      value: located.field.value,
+    } : null;
+  }
+  if (kind === "clause") {
+    const clause = clauseById(id);
+    return clause ? {
+      id: citationId,
+      kind,
+      source: `售后服务手册 ${clause.id}`,
+      label: clause.title,
+      value: clause.text,
+    } : null;
+  }
+  return null;
+}
+
+function citationFieldId(citationId: string): string | null {
+  return citationId.startsWith("field:") ? citationId.slice("field:".length) : null;
+}
+
+function findingForCitationIds(
+  spec: CaseVerificationSpec,
+  citationIds: readonly string[],
+): AuthoredFinding | null {
+  if (citationIds.length !== 2) return null;
+  const fieldIds = citationIds.map(citationFieldId);
+  if (fieldIds.some((id) => id === null)) return null;
+  const key = pairKey(fieldIds[0]!, fieldIds[1]!);
+  return spec.findings.find((candidate) =>
+    pairKey(candidate.fieldIds[0], candidate.fieldIds[1]) === key) ?? null;
+}
+
+export function activeCitations(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+): readonly EvidenceCitation[] {
+  return state.activeCitationIds.flatMap((citationId) => {
+    const citation = citationById(spec, citationId);
+    return citation ? [citation] : [];
+  });
+}
+
+export function citationComparison(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+): CitationComparison | null {
+  if (state.activeCitationIds.length !== 2) return null;
+  const finding = findingForCitationIds(spec, state.activeCitationIds);
+  if (finding) {
+    return finding.kind === "conflict"
+      ? { kind: "conflict", findingId: finding.id, label: "记录不一致" }
+      : { kind: "related", findingId: finding.id, label: null };
+  }
+  const fieldIds = state.activeCitationIds.map(citationFieldId);
+  const decoy = fieldIds.every((id): id is string => id !== null) && spec.decoys.some((candidate) =>
+    pairKey(candidate.fieldIds[0], candidate.fieldIds[1]) === pairKey(fieldIds[0], fieldIds[1]));
+  return decoy
+    ? { kind: "related", findingId: null, label: null }
+    : { kind: "independent", findingId: null, label: null };
+}
+
+export function toggleCitation(
+  spec: CaseVerificationSpec,
+  state: VerificationState,
+  citationId: string,
+): VerificationState {
+  if (!citationById(spec, citationId)) throw new Error(`引用来源不存在：${citationId}`);
+  if (state.activeCitationIds.includes(citationId)) {
+    return {
+      ...state,
+      activeCitationIds: state.activeCitationIds.filter((id) => id !== citationId),
+    };
+  }
+  const activeCitationIds = [...state.activeCitationIds, citationId].slice(-2);
+  const finding = findingForCitationIds(spec, activeCitationIds);
+  if (!finding) return { ...state, activeCitationIds };
+  return {
+    ...state,
+    activeCitationIds,
+    confirmedFindingIds: state.confirmedFindingIds.includes(finding.id)
+      ? state.confirmedFindingIds
+      : [...state.confirmedFindingIds, finding.id],
+    discoveredRelationIds: state.discoveredRelationIds.includes(finding.id)
+      ? state.discoveredRelationIds
+      : [...state.discoveredRelationIds, finding.id],
+    assessments: [
+      ...state.assessments.filter(({ findingId }) => findingId !== finding.id),
+      { findingId: finding.id, conclusion: expectedConclusion(finding.kind) },
+    ],
+  };
+}
+
+export function commitCitations(state: VerificationState): VerificationState {
+  return {
+    ...state,
+    activeCitationIds: [],
+    usedCitationIds: [...new Set([...state.usedCitationIds, ...state.activeCitationIds])],
   };
 }
 

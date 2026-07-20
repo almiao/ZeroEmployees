@@ -31,8 +31,6 @@ import {
 } from "./simulation";
 import { composeGuidedOption, guidedPageId } from "./teaching";
 import {
-  routeLockReason,
-  routeUnlocked,
   requiredFindings,
   verificationAssessmentsAccurate,
   verificationOnTime,
@@ -612,9 +610,6 @@ function deepCaseResolution(
   if (!state) return null;
   const spec = verificationSpecFor(caseId);
   if (!spec) return null;
-  if (!routeUnlocked(spec, state, action)) {
-    throw new Error(routeLockReason(spec, state, action) ?? "深单核验尚未完成");
-  }
   return {
     verificationRecord: buildVerificationRecord(spec, state),
     citedClauseIds: [...state.citedClauseIds],

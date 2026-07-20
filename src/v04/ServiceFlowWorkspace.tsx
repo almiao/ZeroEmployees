@@ -11,7 +11,14 @@ import { useEffect, useMemo, useState } from "react";
 import { CaseEvidenceWorkbench, evidenceRecordsFor } from "./CaseEvidenceWorkbench";
 import { CustomerServiceChat } from "./CustomerServiceChat";
 import { VerificationWorkbench } from "./VerificationWorkbench";
-import { createVerificationItem, initialVerification, routeLockReason, type VerificationState } from "./verification";
+import {
+  activeCitations,
+  citationComparison,
+  commitCitations,
+  initialVerification,
+  toggleCitation,
+  type VerificationState,
+} from "./verification";
 import { verificationSpecFor } from "./verificationContent";
 import { PrimaryButton, SecondaryButton } from "./components";
 import { reviewExperienceOptionFor } from "./game";
@@ -137,7 +144,7 @@ function operationalSteps(
   const auditStep = run.qualityAuditPassed === undefined
     ? []
     : [run.qualityAuditPassed
-        ? `甲方质检通过：核验记录与手册 ${run.citedClauseIds?.join("、") || "依据"} 完整`
+        ? `甲方质检通过：处理依据与手册 ${run.citedClauseIds?.join("、") || "依据"} 完整`
         : `甲方质检击穿：${run.rationale}`];
   return [
     ...evidenceSteps,
@@ -261,19 +268,16 @@ export function ServiceFlowWorkspace({
   const reviewedEvidence = currentScenario
     ? reviewedEvidenceByCase[currentScenario.id] ?? []
     : [];
-  const evidenceComplete = currentScenario
-    ? currentScenario.evidence.every((kind) => reviewedEvidence.includes(kind))
-    : false;
   const verificationSpec = currentScenario ? verificationSpecFor(currentScenario.id) : null;
   const verification = verificationSpec && currentScenario
     ? verificationByCase[currentScenario.id] ?? initialVerification()
     : null;
-  const materialLockReason = (action: AftersalesAction): string | null =>
-    verificationSpec && verification
-      ? routeLockReason(verificationSpec, verification, action)
-      : evidenceComplete
-        ? null
-        : "请先核验全部材料";
+  const citations = verificationSpec && verification
+    ? activeCitations(verificationSpec, verification)
+    : [];
+  const comparison = verificationSpec && verification
+    ? citationComparison(verificationSpec, verification)
+    : null;
   const lastAttempt = attempts.at(-1) ?? null;
   const unresolvedCase = Boolean(currentRun && currentDone && currentRun.status === "completed" &&
     !currentRun.satisfied);
@@ -442,17 +446,38 @@ export function ServiceFlowWorkspace({
                 [currentScenario.id]: value.trim(),
               }));
               setReplyDraftByCase((current) => ({ ...current, [currentScenario.id]: "" }));
+              if (verificationSpec) {
+                setVerificationByCase((current) => ({
+                  ...current,
+                  [currentScenario.id]: commitCitations(
+                    current[currentScenario.id] ?? initialVerification(),
+                  ),
+                }));
+              }
             },
           } : undefined}
-          verifiableMessages={ownerInputNeeded ? verificationSpec?.statements : undefined}
-          activeVerificationIds={verification?.flaggedStatements.map(({ statementId }) => statementId)}
-          onCreateVerification={ownerInputNeeded && verificationSpec ? (statementId) =>
+          citationMessages={ownerInputNeeded ? verificationSpec?.statements.map(({ id, quote }) => ({
+            id: `statement:${id}`,
+            quote,
+          })) : undefined}
+          activeCitations={citations}
+          citationStatus={comparison?.kind === "conflict" ? comparison.label : null}
+          onToggleCitation={ownerInputNeeded && verificationSpec ? (citationId) =>
             setVerificationByCase((current) => ({
               ...current,
-              [currentScenario.id]: createVerificationItem(
+              [currentScenario.id]: toggleCitation(
                 verificationSpec,
                 current[currentScenario.id] ?? initialVerification(),
-                statementId,
+                citationId,
+              ),
+            })) : undefined}
+          onRemoveCitation={ownerInputNeeded && verificationSpec ? (citationId) =>
+            setVerificationByCase((current) => ({
+              ...current,
+              [currentScenario.id]: toggleCitation(
+                verificationSpec,
+                current[currentScenario.id] ?? initialVerification(),
+                citationId,
               ),
             })) : undefined}
         />
@@ -516,7 +541,7 @@ export function ServiceFlowWorkspace({
                   <small>甲方处置预算 {currency(currentRun.dispositionSpend)}</small>
                   {currentRun.verificationRecord?.length ? (
                     <small>
-                      核验记录 {currentRun.verificationRecord.length} 条 · 引用手册{
+                      处理依据 {currentRun.verificationRecord.length} 条 · 引用手册{
                         currentRun.citedClauseIds?.join("、") || "缺失"
                       } · {currentRun.qualityAuditPassed ? "质检资料完整" : "质检将扣分"}
                     </small>
@@ -541,7 +566,7 @@ export function ServiceFlowWorkspace({
                 <>
                   <blockquote>{continuationAnchor}</blockquote>
                   <p>{autonomousFailure
-                    ? "重新核验资料，再选择能继续解决客户需求的方案。原先造成的延误或事故仍会计入本单。"
+                    ? "重新调查资料，再选择能继续解决客户需求的方案。原先造成的延误或事故仍会计入本单。"
                     : "这只是第一轮方案被拒绝，不是结案。根据客户刚刚说明的核心诉求，换一条可执行路线继续回复。此前花费与延误仍计入本单。"}</p>
                   {verificationSpec && verification ? (
                     <VerificationWorkbench
@@ -570,8 +595,7 @@ export function ServiceFlowWorkspace({
                     {currentScenario.routes.filter(({ action }) => action !== lastAttempt?.action)
                       .map((route) => {
                         const availability = getRecoveryAvailability(currentRun.scenarioId, route.action);
-                        const lockReason = materialLockReason(route.action);
-                        const reason = lockReason ?? availability.reason ??
+                        const reason = availability.reason ??
                           (!sentReply ? "请先在左侧会话回复客户" : null);
                         return (
                           <button
@@ -617,8 +641,7 @@ export function ServiceFlowWorkspace({
               <div>
                 {currentScenario.routes.map((route) => {
                   const availability = getTakeoverAvailability(currentRun.scenarioId, route.action);
-                  const lockReason = materialLockReason(route.action);
-                  const reason = lockReason ?? availability.reason ??
+                  const reason = availability.reason ??
                     (!sentReply ? "请先在左侧会话回复客户" : null);
                   return (
                     <button
@@ -656,7 +679,7 @@ export function ServiceFlowWorkspace({
                 <Notebook size={18} weight="duotone" aria-hidden="true" />
                 <h2>欧拉：下次这类订单，我怎样自己处理？</h2>
               </div>
-              <p>这单由你核验并结案。把判断留给我，下次符合条件时我会先自己处理。</p>
+              <p>这单由你亲自处理并结案。把判断留给我，下次符合条件时我会先自己处理。</p>
               <blockquote>{reviewOption.sentence}</blockquote>
               {reviewOption.requiredChecks?.length ? (
                 <fieldset className="v04-teaching-checks">

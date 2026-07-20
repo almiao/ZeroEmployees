@@ -3,10 +3,11 @@ import {
   ChatCircleDots,
   DeviceMobile,
   FileText,
-  MagnifyingGlass,
   Package,
+  Quotes,
   Truck,
   VideoCamera,
+  X,
 } from "@phosphor-icons/react";
 import {
   useEffect,
@@ -16,6 +17,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import type { ChatAttachmentKind, CustomerServiceLine } from "./types";
+import type { EvidenceCitation } from "./verification";
 
 export interface VerifiableMessageRef {
   readonly id: string;
@@ -65,9 +67,11 @@ export function CustomerServiceChat({
   footerNote,
   pendingLabel,
   composer,
-  verifiableMessages,
-  activeVerificationIds,
-  onCreateVerification,
+  citationMessages,
+  activeCitations = [],
+  citationStatus,
+  onToggleCitation,
+  onRemoveCitation,
 }: {
   readonly customer: string;
   readonly subject: string;
@@ -83,9 +87,11 @@ export function CustomerServiceChat({
   readonly footerNote: string;
   readonly pendingLabel?: string;
   readonly composer?: CustomerServiceComposer;
-  readonly verifiableMessages?: readonly VerifiableMessageRef[];
-  readonly activeVerificationIds?: readonly string[];
-  readonly onCreateVerification?: (statementId: string) => void;
+  readonly citationMessages?: readonly VerifiableMessageRef[];
+  readonly activeCitations?: readonly EvidenceCitation[];
+  readonly citationStatus?: string | null;
+  readonly onToggleCitation?: (citationId: string) => void;
+  readonly onRemoveCitation?: (citationId: string) => void;
 }) {
   const messagesRef = useRef<HTMLOListElement>(null);
   const composerId = useId();
@@ -153,11 +159,11 @@ export function CustomerServiceChat({
             );
           }
           const outgoing = line.speaker !== "customer";
-          const verificationRef = line.speaker === "customer"
-            ? verifiableMessages?.find(({ quote }) => messageContainsQuote(line.text, quote)) ?? null
+          const citationRef = line.speaker === "customer"
+            ? citationMessages?.find(({ quote }) => messageContainsQuote(line.text, quote)) ?? null
             : null;
-          const verificationActive = verificationRef
-            ? activeVerificationIds?.includes(verificationRef.id) ?? false
+          const citationActive = citationRef
+            ? activeCitations.some(({ id }) => id === citationRef.id)
             : false;
           const selectable = line.speaker === "vera" && Boolean(onSelectAgentLine) &&
             (!selectableAgentLines || selectableAgentLines.includes(line.text));
@@ -198,15 +204,16 @@ export function CustomerServiceChat({
                     })}
                   </ul>
                 ) : null}
-                {verificationRef && onCreateVerification ? (
+                {citationRef && onToggleCitation ? (
                   <button
                     type="button"
-                    className="v04-message-verify-action"
-                    disabled={verificationActive}
-                    onClick={() => onCreateVerification(verificationRef.id)}
+                    className="v04-message-citation-action"
+                    aria-pressed={citationActive}
+                    onClick={() => onToggleCitation(citationRef.id)}
+                    aria-label={`${citationActive ? "取消引用" : "引用"}客户消息：${citationRef.quote}`}
                   >
-                    <MagnifyingGlass size={13} weight="bold" aria-hidden="true" />
-                    {verificationActive ? "已加入核验" : "核验这条消息"}
+                    <Quotes size={13} weight="bold" aria-hidden="true" />
+                    {citationActive ? "已引用" : "引用"}
                   </button>
                 ) : null}
               </div>
@@ -237,6 +244,32 @@ export function CustomerServiceChat({
         <form className="v04-service-chat-composer" onSubmit={handleComposerSubmit}>
           <span aria-hidden="true">{composerLabel}</span>
           <div>
+            {activeCitations.length ? (
+              <section className="v04-composer-citations" role="group" aria-label="本次回复的内部依据">
+                <div className="v04-composer-citation-heading">
+                  <strong>内部依据</strong>
+                  <small>不会自动发送给客户</small>
+                </div>
+                <div className="v04-composer-citation-list">
+                  {activeCitations.map((citation) => (
+                    <article key={citation.id}>
+                      <span>{citation.source} · {citation.label}</span>
+                      <strong>{citation.value}</strong>
+                      {onRemoveCitation ? (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveCitation(citation.id)}
+                          aria-label={`移除引用：${citation.source} ${citation.label}`}
+                        >
+                          <X size={13} weight="bold" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </article>
+                  ))}
+                </div>
+                {citationStatus ? <p role="status">{citationStatus}</p> : null}
+              </section>
+            ) : null}
             <label className="v04-visually-hidden" htmlFor={composerId}>
               {composerLabel}回复
             </label>

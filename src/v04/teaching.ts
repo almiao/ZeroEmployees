@@ -20,6 +20,30 @@ function deepFreeze<T>(value: T): T {
 
 export type GuidedCaseId = "t01" | "t05";
 
+const GUIDED_RESTATEMENTS: Readonly<Record<
+  GuidedCaseId,
+  Readonly<Partial<Record<AftersalesAction, string>>>
+>> = deepFreeze({
+  t01: {
+    reship_part: "我理解你先确认标准套装确实缺少充电器，再只补发缺件，避免让客户整机换货。要把这条处理原则记下来吗？",
+    price_protect: "我理解你确认了缺件，但选择让客户自行购买并补偿费用。我要把这个处理边界记下来吗？",
+    replace: "我理解你确认缺件后选择了整机换新，而不是只补发配件。我要把这个处理尺度记下来吗？",
+  },
+  t05: {
+    remote_guide: "我理解你核对了门厚和设备参数，确认问题来自参数不一致，再远程调整设置恢复使用。要把这条处理原则记下来吗？",
+    onsite_service: "我理解你核对门厚和安装状态后，选择安排上门处理。我要把这个处理边界记下来吗？",
+    replace: "我理解你核对安装条件后仍选择整机换新。我要把这个处理尺度记下来吗？",
+  },
+});
+
+export function guidedRestatementFor(
+  caseId: GuidedCaseId,
+  action: AftersalesAction,
+): string {
+  return GUIDED_RESTATEMENTS[caseId][action] ??
+    "我理解了你这次查看的资料和最终处置。要把这条处理原则记下来吗？";
+}
+
 type GuidedQuestionId = "scope" | "ladder" | "spend";
 
 interface ScopeAnswer {

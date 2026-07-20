@@ -191,7 +191,6 @@ export function CaseEvidenceWorkbench({
   const [selectedKind, setSelectedKind] = useState<EvidenceKind | null>(null);
   const selected = records.find(({ kind }) => kind === selectedKind) ?? null;
   const reviewed = new Set(reviewedKinds);
-  const complete = records.every(({ kind }) => reviewed.has(kind));
 
   return (
     <section className="v04-evidence-workbench" aria-labelledby={`evidence-${scenario.id}`}>
@@ -202,7 +201,7 @@ export function CaseEvidenceWorkbench({
         </div>
         <span>{reviewed.size}/{records.length}</span>
       </div>
-      <div className="v04-case-material-directory" role="group" aria-label="订单核验材料">
+      <div className="v04-case-material-directory" role="group" aria-label="订单调查材料">
         {CASE_MATERIAL_SECTIONS.map((section) => {
           const sectionRecords = records.filter(({ kind }) => section.kinds.includes(kind));
           return (
@@ -224,7 +223,7 @@ export function CaseEvidenceWorkbench({
                   >
                     <Icon size={16} weight="duotone" aria-hidden="true" />
                     <span><strong>{record.label}</strong><small>{record.source}</small></span>
-                    {hasReviewed ? <Check size={13} weight="bold" aria-label="已核验" /> : null}
+                    {hasReviewed ? <Check size={13} weight="bold" aria-label="已查看" /> : null}
                   </button>
                 );
               }) : <p>暂无记录</p>}
@@ -240,9 +239,8 @@ export function CaseEvidenceWorkbench({
           <p>{selected.detail}</p>
         </article>
       ) : (
-        <p className="v04-evidence-empty">先打开一份材料。处置按钮会在全部核验后解锁。</p>
+        <p className="v04-evidence-empty">打开资料查看原始记录。</p>
       )}
-      {complete ? <p className="v04-evidence-complete"><Check size={15} weight="bold" aria-hidden="true" />材料已核完，可以作出判断。</p> : null}
     </section>
   );
 }

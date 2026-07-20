@@ -14,6 +14,7 @@ import { INITIAL_TRIAL_AUTHORITY, REQUIRED_TOOL_BY_ACTION } from "./notebook";
 import { FULL_ONE_CASES, FULL_TWO_CASES, TRIAL_CASES } from "./scenarios";
 import { metricsForRuns } from "./simulation";
 import type { AftersalesAction, CaseRun, ContractSettlement } from "./types";
+import { initialVerification } from "./verification";
 
 function teachBroadTrial(sessionId = "session-happy"): V04GameState {
   let game = createGame(sessionId);
@@ -200,6 +201,24 @@ describe("V0.4 contract game", () => {
     expect(game.trialRuns.filter(({ status }) => status === "completed").map(({ scenarioId }) => scenarioId))
       .toEqual(["t01", "t05"]);
     expect(game.trialRuns.filter(({ status }) => status === "owner_pending")).toHaveLength(6);
+  });
+
+  it("lets the owner commit a deep-case disposition without completing a verification form", () => {
+    const teaching = gameReducer(createGame("natural-deep-case"), { type: "start" });
+    const handled = gameReducer(teaching, {
+      type: "approve_guided_action",
+      caseId: "t01",
+      action: "reship_part",
+      ownerReply: "我会补发缺少的充电器，并同步发送物流进度。",
+      verificationState: initialVerification(),
+    });
+
+    expect(handled.trialRuns.find(({ scenarioId }) => scenarioId === "t01")).toMatchObject({
+      action: "reship_part",
+      satisfied: true,
+      qualityAuditPassed: false,
+      verificationRecord: [],
+    });
   });
 
   it("passes the trial through fully manual service but cannot scale the owner-dependent process", () => {

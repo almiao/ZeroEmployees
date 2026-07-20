@@ -15,9 +15,11 @@ import { VerificationWorkbench } from "./VerificationWorkbench";
 import { naturalCaseSource } from "./scenarios";
 import { operatingModelForRuns } from "./simulation";
 import {
-  createVerificationItem,
+  activeCitations,
+  citationComparison,
+  commitCitations,
   initialVerification,
-  routeLockReason,
+  toggleCitation,
   type VerificationState,
 } from "./verification";
 import { verificationSpecFor } from "./verificationContent";
@@ -388,6 +390,8 @@ function CaseTrace({
   const [sentReply, setSentReply] = useState<string | null>(null);
   const [verification, setVerification] = useState<VerificationState>(() => initialVerification());
   const verificationSpec = verificationSpecFor(scenario.id);
+  const citations = verificationSpec ? activeCitations(verificationSpec, verification) : [];
+  const comparison = verificationSpec ? citationComparison(verificationSpec, verification) : null;
   const pendingOwnerLine: readonly CustomerServiceLine[] = run.status === "owner_pending" && sentReply
     ? [{ speaker: "owner", text: sentReply }]
     : [];
@@ -453,12 +457,19 @@ function CaseTrace({
                 onSubmit: (value) => {
                   setSentReply(value.trim());
                   setReplyDraft("");
+                  setVerification((current) => commitCitations(current));
                 },
               } : undefined}
-              verifiableMessages={run.status === "owner_pending" ? verificationSpec?.statements : undefined}
-              activeVerificationIds={verification.flaggedStatements.map(({ statementId }) => statementId)}
-              onCreateVerification={run.status === "owner_pending" && verificationSpec ? (statementId) =>
-                setVerification((current) => createVerificationItem(verificationSpec, current, statementId)) : undefined}
+              citationMessages={run.status === "owner_pending" ? verificationSpec?.statements.map(({ id, quote }) => ({
+                id: `statement:${id}`,
+                quote,
+              })) : undefined}
+              activeCitations={citations}
+              citationStatus={comparison?.kind === "conflict" ? comparison.label : null}
+              onToggleCitation={run.status === "owner_pending" && verificationSpec ? (citationId) =>
+                setVerification((current) => toggleCitation(verificationSpec, current, citationId)) : undefined}
+              onRemoveCitation={run.status === "owner_pending" && verificationSpec ? (citationId) =>
+                setVerification((current) => toggleCitation(verificationSpec, current, citationId)) : undefined}
             />
           </section>
           <section>
@@ -568,10 +579,7 @@ function CaseTrace({
               <div>
                 {scenario.routes.map((route) => {
                   const availability = getTakeoverAvailability(route.action);
-                  const evidenceReason = verificationSpec
-                    ? routeLockReason(verificationSpec, verification, route.action)
-                    : null;
-                  const reason = evidenceReason ?? availability.reason ??
+                  const reason = availability.reason ??
                     (!sentReply ? "请先回复客户" : null);
                   return (
                     <button

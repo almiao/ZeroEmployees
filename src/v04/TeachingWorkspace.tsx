@@ -8,12 +8,15 @@ import {
   composeGuidedOption,
   guidedBoundaryExamples,
   guidedCritiquesFor,
+  guidedRestatementFor,
   type GuidedCritiqueView,
 } from "./teaching";
 import {
-  createVerificationItem,
+  activeCitations,
+  citationComparison,
+  commitCitations,
   initialVerification,
-  routeLockReason,
+  toggleCitation,
   type VerificationState,
 } from "./verification";
 import { verificationSpecFor } from "./verificationContent";
@@ -94,7 +97,8 @@ export function TeachingWorkspace({
       }
     : null;
   const verificationSpec = verificationSpecFor(scenario.id);
-  const evidenceComplete = scenario.evidence.every((kind) => reviewedEvidence.includes(kind));
+  const citations = verificationSpec ? activeCitations(verificationSpec, verification) : [];
+  const comparison = verificationSpec ? citationComparison(verificationSpec, verification) : null;
   const completedRoute = run
     ? scenario.routes.find(({ action }) => action === run.action) ?? null
     : null;
@@ -118,12 +122,6 @@ export function TeachingWorkspace({
       ? [openingLine, { speaker: "owner", text: sentReply }]
       : [openingLine];
   const resolved = Boolean(run?.satisfied && !run.repeatCase && !run.majorIncident);
-
-  const guidance = critique === null
-    ? run?.satisfied
-      ? "客户的问题已经解决。选择一个值得教给欧拉的判断。"
-      : "这次结果没有达到客户目标。告诉欧拉下次应该怎样判断。"
-    : "继续补齐适用范围和授权边界。";
 
   return (
     <section className="v04-teaching" aria-labelledby="v04-teaching-case-title">
@@ -162,12 +160,19 @@ export function TeachingWorkspace({
             onSubmit: (value) => {
               setSentReply(value.trim());
               setReplyDraft("");
+              setVerification((current) => commitCitations(current));
             },
           } : undefined}
-          verifiableMessages={!run ? verificationSpec?.statements : undefined}
-          activeVerificationIds={verification.flaggedStatements.map(({ statementId }) => statementId)}
-          onCreateVerification={!run && verificationSpec ? (statementId) =>
-            setVerification((current) => createVerificationItem(verificationSpec, current, statementId)) : undefined}
+          citationMessages={!run ? verificationSpec?.statements.map(({ id, quote }) => ({
+            id: `statement:${id}`,
+            quote,
+          })) : undefined}
+          activeCitations={citations}
+          citationStatus={comparison?.kind === "conflict" ? comparison.label : null}
+          onToggleCitation={!run && verificationSpec ? (citationId) =>
+            setVerification((current) => toggleCitation(verificationSpec, current, citationId)) : undefined}
+          onRemoveCitation={!run && verificationSpec ? (citationId) =>
+            setVerification((current) => toggleCitation(verificationSpec, current, citationId)) : undefined}
         />
 
         <section className="v04-correction" aria-labelledby="v04-correction-title">
@@ -175,10 +180,10 @@ export function TeachingWorkspace({
             <Notebook size={20} weight="duotone" aria-hidden="true" />
             <div>
               <h2 id="v04-correction-title">{run
-                ? "欧拉想学会你刚才的判断"
+                ? "本单处理结果"
                 : "你来决定怎么处理这笔真实订单"}</h2>
               <p>{run
-                ? guidance
+                ? "先看客户、成本、时效与质检结果，再决定是否把这次判断教给欧拉。"
                 : "这是合同里的真实订单，处置结果会影响客户满意度和甲方预算。"}</p>
             </div>
           </div>
@@ -201,10 +206,7 @@ export function TeachingWorkspace({
               )}
               <div className="v04-guided-actions" role="group" aria-label="选择售后动作">
                 {scenario.routes.map((route) => {
-                  const lockReason = verificationSpec
-                    ? routeLockReason(verificationSpec, verification, route.action)
-                    : evidenceComplete ? null : "请先核验全部材料";
-                  const reason = lockReason ?? (!sentReply ? "请先在会话中回复客户" : null);
+                  const reason = !sentReply ? "请先在会话中回复客户" : null;
                   return (
                     <button
                       type="button"
@@ -240,11 +242,19 @@ export function TeachingWorkspace({
                 <p>{run.satisfied ? "客户问题已解决" : "处理结果需要改进"}</p>
                 <strong>{ACTION_LABELS[run.action] ?? "已完成处置"} · {money(run.dispositionSpend)}</strong>
                 <span>{run.summary}</span>
+                <dl className="v04-case-feedback-facts">
+                  <div><dt>客户状态</dt><dd>{run.satisfied ? "已接受方案" : "仍有异议"}</dd></div>
+                  <div><dt>实际支出</dt><dd>{money(run.dispositionSpend)}</dd></div>
+                  <div><dt>处理时效</dt><dd>{run.onTime ? "按时完成" : "响应超时"}</dd></div>
+                  <div><dt>当前质检</dt><dd>{run.qualityAuditPassed === undefined
+                    ? "等待抽查"
+                    : run.qualityAuditPassed ? "现有依据通过" : "过程依据不足"}</dd></div>
+                </dl>
               </section>
 
               <div className="v04-vera-request">
                 <span>欧拉</span>
-                <p>我刚才一直在旁听。客户结果我看到了，但还不知道下次该依据什么做决定。你愿意把这次的判断教给我吗？</p>
+                <p>{guidedRestatementFor(scenario.id, run.action)}</p>
               </div>
 
               <div className="v04-critique-chips" role="group" aria-label="选择要沉淀的判断重点">

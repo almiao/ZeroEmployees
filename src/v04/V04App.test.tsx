@@ -46,7 +46,7 @@ function citeWorkbenchClauses(desk: HTMLElement, clauses: readonly string[]) {
   expect(within(desk).queryByText(/消耗\s*\d+\s*回合/)).toBeNull();
   expect(within(desk).queryByText(/响应\s*\d+\/\d+\s*回合/)).toBeNull();
 
-  fireEvent.click(within(desk).getByRole("button", { name: "为本单引用条款" }));
+  fireEvent.click(within(desk).getByRole("button", { name: "查看服务手册" }));
   const manual = screen.getByRole("dialog");
   for (const clause of clauses) {
     fireEvent.click(within(manual).getByRole("button", {
@@ -58,24 +58,23 @@ function citeWorkbenchClauses(desk: HTMLElement, clauses: readonly string[]) {
 }
 
 function reviewCurrentEvidence() {
-  const desk = screen.queryByRole("region", { name: "核验桌面" });
+  const desk = screen.queryByRole("region", { name: "调查与资料" });
   if (desk) {
-    fireEvent.click(screen.getAllByRole("button", { name: "核验这条消息" })[0]);
-    const followUp = within(desk).getByRole("button", {
+    const followUp = within(desk).queryByRole("button", {
       name: /请客户补拍整套包装与盒贴/,
     });
-    fireEvent.click(followUp);
+    if (followUp) fireEvent.click(followUp);
     const artifacts = within(desk).getByRole("group", { name: "订单原始件" });
     for (const button of within(artifacts).getAllByRole("button")) fireEvent.click(button);
-
-    for (const taskName of [/照片晚于签收时间/, /标准套装确实缺充电器/]) {
-      const task = within(desk).getByRole("group", { name: taskName });
-      fireEvent.click(within(task).getByRole("button", { name: "支持陈述" }));
+    const packageItems = within(desk).queryByRole("button", { name: /引用这项记录：X7 标准装箱清单 标配/ });
+    const photoContent = within(desk).queryByRole("button", { name: /引用这项记录：客户补充的全箱照片 3 张 画面内容/ });
+    if (packageItems && photoContent) {
+      fireEvent.click(packageItems);
+      fireEvent.click(photoContent);
     }
-
-    citeWorkbenchClauses(desk, ["3.1", "3.2"]);
+    citeWorkbenchClauses(desk, ["3.1"]);
   } else {
-    const evidence = screen.getByRole("group", { name: "订单核验材料" });
+    const evidence = screen.getByRole("group", { name: "订单调查材料" });
     for (const button of within(evidence).getAllByRole("button")) {
       fireEvent.click(button);
     }
@@ -106,16 +105,23 @@ function completeVerificationDesk({
   readonly conclusions: readonly (readonly [RegExp, "支持陈述" | "信息不一致" | "证据不足"])[];
   readonly clauses: readonly string[];
 }) {
-  const desk = screen.getByRole("region", { name: "核验桌面" });
-  fireEvent.click(screen.getAllByRole("button", { name: "核验这条消息" })[0]);
+  const desk = screen.getByRole("region", { name: "调查与资料" });
   if (followUp) fireEvent.click(within(desk).getByRole("button", { name: followUp }));
   const artifacts = within(desk).getByRole("group", { name: "订单原始件" });
   for (const button of within(artifacts).getAllByRole("button")) {
     fireEvent.click(button);
   }
-  for (const [taskName, conclusion] of conclusions) {
-    const task = within(desk).getByRole("group", { name: taskName });
-    fireEvent.click(within(task).getByRole("button", { name: conclusion }));
+  if (conclusions.length) {
+    for (const citationName of [
+      /引用这项记录：设备与保修记录 序列号/,
+      /引用这项记录：X7 已知问题公告 2026-05 适用批次段/,
+      /引用这项记录：维修中心检测报告 浸液指示标/,
+      /引用这项记录：主板显微照片与补充结论 主板腐蚀/,
+      /引用这项记录：主板显微照片与补充结论 主板腐蚀/,
+      /引用这项记录：维修中心检测报告 故障成因/,
+    ]) {
+      fireEvent.click(within(desk).getByRole("button", { name: citationName }));
+    }
   }
   citeWorkbenchClauses(desk, clauses);
 }
@@ -496,9 +502,17 @@ describe("V04App guided teaching", () => {
     reviewCurrentEvidence();
     fireEvent.click(screen.getByRole("button", { name: /只补发缺少的配件/ }));
     fireEvent.click(screen.getByRole("button", { name: "确认并执行" }));
-    expect(screen.getByRole("heading", { name: "欧拉想学会你刚才的判断" })).toBeTruthy();
-    expect(screen.getByText(/我刚才一直在旁听/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "本单处理结果" })).toBeTruthy();
+    expect(screen.getByText(/我理解你先确认标准套装确实缺少充电器/)).toBeTruthy();
     expect(screen.getByText("客户问题已解决")).toBeTruthy();
+    expect(screen.getByText("客户状态").nextElementSibling?.textContent).toBe("已接受方案");
+    expect(screen.getByText("实际支出").nextElementSibling?.textContent).toContain("¥45");
+    expect(screen.getByText("处理时效").nextElementSibling?.textContent).toBe("按时完成");
+    expect(screen.getByText("当前质检").nextElementSibling?.textContent).toBeTruthy();
+    const resultCard = screen.getByRole("region", { name: "订单处理结果" });
+    const eulerRestatement = screen.getByText(/我理解你先确认标准套装确实缺少充电器/);
+    expect(resultCard.compareDocumentPosition(eulerRestatement) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .not.toBe(0);
     expect(screen.getByRole("button", { name: BOUNDED_T01_STEPS.critique })).toBeTruthy();
     expect(screen.getByRole("button", { name: "教给欧拉" }).hasAttribute("disabled")).toBe(true);
 

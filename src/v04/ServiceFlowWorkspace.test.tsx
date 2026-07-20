@@ -6,6 +6,9 @@ import { useState } from "react";
 import { createGame, gameReducer, takeoverAvailability, type V04GameState } from "./game";
 import { TRIAL_CASES } from "./scenarios";
 import { ServiceFlowWorkspace } from "./ServiceFlowWorkspace";
+import { VerificationWorkbench } from "./VerificationWorkbench";
+import { initialVerification, type VerificationState } from "./verification";
+import { verificationSpecFor } from "./verificationContent";
 
 function broadTrial(): V04GameState {
   let game = gameReducer(createGame("service-recovery"), { type: "start" });
@@ -78,6 +81,37 @@ function OwnerContinuationHarness() {
 
 afterEach(cleanup);
 
+function NaturalInvestigationHarness() {
+  const spec = verificationSpecFor("t02")!;
+  const [state, setState] = useState<VerificationState>(initialVerification);
+  return (
+    <VerificationWorkbench
+      spec={spec}
+      state={state}
+      onChange={(updater) => setState((current) => updater(current))}
+    />
+  );
+}
+
+describe("natural investigation workbench", () => {
+  it("offers real investigation and source citation without verification tasks", () => {
+    render(<NaturalInvestigationHarness />);
+
+    const desk = screen.getByRole("region", { name: "调查与资料" });
+    expect(within(desk).getByRole("button", { name: /查询背标序列号的激活状态/ })).toBeTruthy();
+    expect(within(desk).getByRole("group", { name: "订单原始件" })).toBeTruthy();
+    expect(within(desk).queryByText("本单核验项")).toBeNull();
+    expect(within(desk).queryByText("支持陈述")).toBeNull();
+    expect(within(desk).queryByText("信息不一致")).toBeNull();
+    expect(within(desk).queryByText("证据不足")).toBeNull();
+    expect(within(desk).queryByRole("region", { name: "核验记录" })).toBeNull();
+
+    const materials = within(desk).getByRole("group", { name: "订单原始件" });
+    fireEvent.click(within(materials).getAllByRole("button")[0]);
+    expect(within(desk).getAllByRole("button", { name: /引用这项记录/ }).length).toBeGreaterThan(0);
+  });
+});
+
 function citeWorkbenchClauses(desk: HTMLElement, clauses: readonly string[]) {
   expect(within(desk).queryByRole("navigation", { name: "手册条款目录" })).toBeNull();
   expect(within(desk).queryByRole("region", { name: "澜川售后服务手册" })).toBeNull();
@@ -100,23 +134,6 @@ function sendNaturalReply(reply: string) {
   expect(screen.getByText(reply)).toBeTruthy();
 }
 
-function completeT02Verification() {
-  const desk = screen.getByRole("region", { name: "核验桌面" });
-  fireEvent.click(screen.getAllByRole("button", { name: "核验这条消息" })[0]);
-  fireEvent.click(within(desk).getByRole("button", { name: /查询背标序列号的激活状态/ }));
-  const artifacts = within(desk).getByRole("group", { name: "订单原始件" });
-  for (const button of within(artifacts).getAllByRole("button")) fireEvent.click(button);
-
-  for (const [taskName, conclusion] of [
-    [/订单容量与背标容量对不上/, "信息不一致"],
-    [/错发设备尚未激活/, "支持陈述"],
-  ] as const) {
-    const task = within(desk).getByRole("group", { name: taskName });
-    fireEvent.click(within(task).getByRole("button", { name: conclusion }));
-  }
-  citeWorkbenchClauses(desk, ["3.2"]);
-}
-
 describe("live customer recovery", () => {
   it("lets the owner anchor a bad reply, recheck evidence and continue the same chat", () => {
     render(<RecoveryHarness />);
@@ -129,7 +146,7 @@ describe("live customer recovery", () => {
     });
     fireEvent.click(badReply);
 
-    const evidence = screen.getByRole("group", { name: "订单核验材料" });
+    const evidence = screen.getByRole("group", { name: "订单调查材料" });
     const recover = screen.getByRole("button", { name: /核对订单与证据/ });
     expect(recover.hasAttribute("disabled")).toBe(true);
     for (const button of within(evidence).getAllByRole("button")) fireEvent.click(button);
@@ -162,8 +179,6 @@ describe("live customer recovery", () => {
     )).toBeTruthy();
 
     const continueButton = within(continuation).getByRole("button", { name: /召回错件并重新发货/ });
-    expect(continueButton.hasAttribute("disabled")).toBe(true);
-    completeT02Verification();
     expect(continueButton.hasAttribute("disabled")).toBe(true);
     const reply = "订单是 256G，背标是 128G，设备未激活；我会同步召回错件并加急发出正确容量。";
     sendNaturalReply(reply);

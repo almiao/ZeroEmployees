@@ -36,7 +36,7 @@ function Welcome({ onStart }: { readonly onStart: () => void }) {
         </p>
         <h1 id="v04-welcome-title">澜川科技把旗舰手机售后交给了你</h1>
         <p className="v04-contract-lead">
-          X7 发售期叠加大促，浸液、错发与退货争议正在涌入。你先亲手核验 2 笔深单并教欧拉怎样用手册，随后让她接手剩余订单。
+          X7 发售期叠加大促，浸液、错发与退货争议正在涌入。你先亲自处理 2 笔复杂客诉并教欧拉怎样用手册，随后让她接手剩余订单。
         </p>
         <div className="v04-contract-parties" aria-label="合同双方">
           <div>

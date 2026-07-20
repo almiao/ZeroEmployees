@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { CustomerServiceChat, type CustomerServiceComposer } from "./CustomerServiceChat";
 import type { CustomerServiceLine } from "./types";
+import type { EvidenceCitation } from "./verification";
 
 const LINES: readonly CustomerServiceLine[] = [
   {
@@ -19,6 +20,11 @@ function renderChat(options: {
   readonly composer?: CustomerServiceComposer;
   readonly selectedAgentLine?: string | null;
   readonly onSelectAgentLine?: (line: string) => void;
+  readonly citationMessages?: readonly { readonly id: string; readonly quote: string }[];
+  readonly activeCitations?: readonly EvidenceCitation[];
+  readonly citationStatus?: string | null;
+  readonly onToggleCitation?: (citationId: string) => void;
+  readonly onRemoveCitation?: (citationId: string) => void;
 } = {}) {
   return render(
     <CustomerServiceChat
@@ -181,5 +187,54 @@ describe("CustomerServiceChat", () => {
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
     expect(screen.getByRole("button", { name: "发送" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("keeps cited customer and backend facts in an internal tray without rewriting the reply", () => {
+    const onToggleCitation = vi.fn();
+    const onRemoveCitation = vi.fn();
+    const onSubmit = vi.fn();
+    renderChat({
+      composer: {
+        value: "我先确认一下设备状态",
+        onChange: vi.fn(),
+        onSubmit,
+      },
+      citationMessages: [{ id: "statement:scratch", quote: "手机刚签收，边框有两道划痕。" }],
+      activeCitations: [
+        {
+          id: "statement:scratch",
+          kind: "statement",
+          source: "许芸",
+          label: "客户原话",
+          value: "手机刚签收，边框有两道划痕。",
+        },
+        {
+          id: "field:device-activated",
+          kind: "field",
+          source: "设备平台",
+          label: "首次激活",
+          value: "7 月 12 日 21:43",
+        },
+      ],
+      citationStatus: "记录不一致",
+      onToggleCitation,
+      onRemoveCitation,
+    });
+
+    fireEvent.click(screen.getByRole("button", {
+      name: "取消引用客户消息：手机刚签收，边框有两道划痕。",
+    }));
+    expect(onToggleCitation).toHaveBeenCalledWith("statement:scratch");
+
+    const tray = screen.getByRole("group", { name: "本次回复的内部依据" });
+    expect(within(tray).getByText("记录不一致")).toBeTruthy();
+    expect(within(tray).getByText("7 月 12 日 21:43")).toBeTruthy();
+    fireEvent.click(within(tray).getByRole("button", { name: "移除引用：设备平台 首次激活" }));
+    expect(onRemoveCitation).toHaveBeenCalledWith("field:device-activated");
+
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value)
+      .toBe("我先确认一下设备状态");
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    expect(onSubmit).toHaveBeenCalledWith("我先确认一下设备状态");
   });
 });

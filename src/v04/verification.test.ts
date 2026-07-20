@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeCitations,
   assessFinding,
   allArtifactsOpened,
   assertVerificationSpec,
   askFollowUp,
   availableArtifacts,
   citeManualClause,
+  citationComparison,
+  commitCitations,
   createVerificationItem,
   flagStatement,
   initialVerification,
@@ -17,6 +20,7 @@ import {
   routeLockReason,
   routeRequirementStatus,
   routeUnlocked,
+  toggleCitation,
   verificationFlags,
   verificationAssessmentsAccurate,
   verificationOnTime,
@@ -466,7 +470,85 @@ describe("verification state compatibility", () => {
       lastResponse: "旧记录",
       flaggedStatements: [],
       assessments: [],
+      activeCitationIds: [],
+      usedCitationIds: [],
+      discoveredRelationIds: [],
     });
+  });
+});
+
+describe("optional evidence citations", () => {
+  const spec = specFor("t02");
+
+  it("starts empty and keeps legacy saves compatible", () => {
+    expect(initialVerification()).toMatchObject({
+      activeCitationIds: [],
+      usedCitationIds: [],
+      discoveredRelationIds: [],
+    });
+    expect(normalizeVerification({ openedArtifactIds: ["t02-order"] })).toMatchObject({
+      activeCitationIds: [],
+      usedCitationIds: [],
+      discoveredRelationIds: [],
+    });
+  });
+
+  it("discovers an authored conflict from two cited fields without asking for a conclusion", () => {
+    let state = initialVerification();
+    state = toggleCitation(spec, state, "field:t02-ord-capacity");
+    state = toggleCitation(spec, state, "field:t02-label-capacity");
+
+    expect(activeCitations(spec, state).map(({ value }) => value)).toEqual(["256G", "128G"]);
+    expect(citationComparison(spec, state)).toEqual({
+      kind: "conflict",
+      findingId: "t02-capacity-conflict",
+      label: "记录不一致",
+    });
+    expect(state.discoveredRelationIds).toEqual(["t02-capacity-conflict"]);
+    expect(state.assessments).toContainEqual({
+      findingId: "t02-capacity-conflict",
+      conclusion: "mismatch",
+    });
+    expect(state.responseTurns).toBe(0);
+  });
+
+  it("keeps decoy and unrelated pairs neutral", () => {
+    let decoy = toggleCitation(spec, initialVerification(), "field:t02-ord-signed");
+    decoy = toggleCitation(spec, decoy, "field:t02-dev-seal");
+    expect(citationComparison(spec, decoy)).toEqual({
+      kind: "related",
+      findingId: null,
+      label: null,
+    });
+
+    let unrelated = toggleCitation(spec, initialVerification(), "statement:t02-statement-wrong-capacity");
+    unrelated = toggleCitation(spec, unrelated, "field:t02-ord-signed");
+    expect(citationComparison(spec, unrelated)).toEqual({
+      kind: "independent",
+      findingId: null,
+      label: null,
+    });
+  });
+
+  it("caps the tray at two, toggles selected items off, and commits internal sources", () => {
+    let state = toggleCitation(spec, initialVerification(), "statement:t02-statement-wrong-capacity");
+    state = toggleCitation(spec, state, "field:t02-ord-capacity");
+    state = toggleCitation(spec, state, "field:t02-label-capacity");
+    expect(state.activeCitationIds).toEqual([
+      "field:t02-ord-capacity",
+      "field:t02-label-capacity",
+    ]);
+
+    state = toggleCitation(spec, state, "field:t02-label-capacity");
+    expect(state.activeCitationIds).toEqual(["field:t02-ord-capacity"]);
+    state = toggleCitation(spec, state, "field:t02-label-capacity");
+
+    const committed = commitCitations(state);
+    expect(committed.activeCitationIds).toEqual([]);
+    expect(committed.usedCitationIds).toEqual([
+      "field:t02-ord-capacity",
+      "field:t02-label-capacity",
+    ]);
   });
 });
 

@@ -10,7 +10,6 @@ import {
   Package,
   Quotes,
   Scroll,
-  ShieldCheck,
   Truck,
   X,
 } from "@phosphor-icons/react";
@@ -23,17 +22,13 @@ import {
   type ManualClause,
 } from "./manual";
 import {
-  assessFinding,
   askFollowUp,
   availableArtifacts,
   citeManualClause,
-  findingReady,
   openArtifact,
   openManualClause,
-  statementIsFlagged,
+  toggleCitation,
   verificationOnTime,
-  verificationRecord,
-  type AssessmentConclusion,
   type CaseVerificationSpec,
   type VerificationState,
 } from "./verification";
@@ -200,13 +195,8 @@ export function VerificationWorkbench({
   const manualTriggerRef = useRef<HTMLButtonElement>(null);
   const manualDrawerRef = useRef<HTMLElement>(null);
   const manualCloseRef = useRef<HTMLButtonElement>(null);
-  const record = verificationRecord(spec, state);
   const visibleArtifacts = availableArtifacts(spec, state);
   const openedArtifacts = visibleArtifacts.filter(({ id }) => state.openedArtifactIds.includes(id));
-  const flaggedStatements = spec.statements.filter(({ id }) => statementIsFlagged(state, id));
-  const relevantFollowUpIds = new Set(flaggedStatements.flatMap(({ followUpIds }) => followUpIds));
-  const relevantFindingIds = new Set(flaggedStatements.flatMap(({ findingIds }) => findingIds));
-  const hasVerificationItem = flaggedStatements.length > 0;
 
   useEffect(() => {
     if (!manualOpen) return;
@@ -258,40 +248,25 @@ export function VerificationWorkbench({
     };
   }, [manualOpen]);
 
-  const assessmentFor = (findingId: string): AssessmentConclusion | null =>
-    state.assessments.find((entry) => entry.findingId === findingId)?.conclusion ?? null;
-  const relevantAssessments = state.assessments.filter(({ findingId }) => relevantFindingIds.has(findingId));
-  const statementStatus = !hasVerificationItem
-    ? "未建立核验项"
-    : relevantAssessments.length === relevantFindingIds.size && relevantFindingIds.size > 0
-      ? relevantAssessments.some(({ conclusion }) => conclusion === "mismatch")
-        ? "仍有信息不一致"
-        : relevantAssessments.some(({ conclusion }) => conclusion === "insufficient")
-          ? "证据不足，需升级判断"
-          : "现有材料支持陈述"
-      : state.askedFollowUpIds.some((id) => relevantFollowUpIds.has(id))
-        ? "澄清与核证中"
-        : "待澄清";
-
   const onTime = verificationOnTime(spec, state);
 
   return (
-    <section className="v04-verify-workbench" aria-label="核验桌面">
+    <section className="v04-verify-workbench" aria-label="调查与资料">
       <div className="v04-verify-heading">
         <div>
-          <h2>争议核验桌面</h2>
-          <p>引用客户消息建立核验项，先澄清，再根据有来源的记录作判断。</p>
+          <h2>调查与资料</h2>
+          <p>查看原始记录，或向客户、物流、仓库和维修中心继续了解情况。</p>
         </div>
         <div className="v04-verify-heading-actions">
           {state.responseTurns > 0 ? (
             <span
               className={onTime ? "" : "late"}
-              title="不会限制继续核验；往返过多会影响结案后的响应效率"
+              title="不会限制继续调查；往返过多会影响结案后的响应效率"
             >
               <ClockCountdown size={14} weight="duotone" aria-hidden="true" />
               {onTime
-                ? `核验往返 ${state.responseTurns} 次`
-                : `核验往返 ${state.responseTurns} 次，效率偏低`}
+                ? `调查往返 ${state.responseTurns} 次`
+                : `调查往返 ${state.responseTurns} 次，响应偏慢`}
             </span>
           ) : null}
           <button
@@ -303,49 +278,17 @@ export function VerificationWorkbench({
             onClick={() => setManualOpen(true)}
           >
             <BookOpen size={15} weight="duotone" aria-hidden="true" />
-            为本单引用条款
+            查看服务手册
           </button>
         </div>
       </div>
 
-      <section className="v04-verify-statements" aria-label="客户消息中的待核实陈述">
-        <div className="v04-verify-section-title">
-          <div>
-            <Quotes size={16} weight="duotone" aria-hidden="true" />
-            <h3>本单核验项</h3>
-          </div>
-          <span className={hasVerificationItem ? "active" : ""}>{statementStatus}</span>
-        </div>
-        {flaggedStatements.length ? (
-          <div className="v04-verify-statement-list">
-            {flaggedStatements.map((statement) => (
-              <article key={statement.id}>
-                <span>{statement.speaker}原话</span>
-                <q>{statement.quote}</q>
-                <Check size={14} weight="bold" aria-label="已建立核验项" />
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="v04-verify-start-hint">
-            <MagnifyingGlass size={18} weight="duotone" aria-hidden="true" />
-            <div>
-              <strong>尚未建立核验项</strong>
-              <p>回到左侧会话，在需要确认的客户原话下点击“核验这条消息”。</p>
-            </div>
-          </div>
-        )}
-        <p className="v04-verify-guidance">核验项是内部工作记录，不代表客户说谎，也不会直接触发拒赔。</p>
-      </section>
-
       {spec.followUps?.length ? (
         <section className="v04-verify-followups" aria-label="追问取证">
           <h3><ChatCircleDots size={15} weight="duotone" aria-hidden="true" />澄清与调查</h3>
-          <p>先决定最小必要动作。可以问客户，也可以直接向后台、物流或维修中心取证。</p>
+          <p>可以直接问客户，也可以向后台、物流或维修中心调取新资料。</p>
           <div>
-            {spec.followUps
-              .filter((followUp) => relevantFollowUpIds.has(followUp.id))
-              .map((followUp) => {
+            {spec.followUps.map((followUp) => {
               const asked = state.askedFollowUpIds.includes(followUp.id);
               const targetLabel = followUp.target === "customer"
                 ? "向客户澄清"
@@ -358,7 +301,7 @@ export function VerificationWorkbench({
                 <button
                   type="button"
                   key={followUp.id}
-                  disabled={asked || !hasVerificationItem}
+                  disabled={asked}
                   onClick={() => onChange((current) => askFollowUp(spec, current, followUp.id))}
                 >
                   <span>{followUp.label}</span>
@@ -367,11 +310,10 @@ export function VerificationWorkbench({
               );
             })}
           </div>
-          {!hasVerificationItem ? <p className="v04-verify-blocked">先从左侧客户消息发起核验。</p> : null}
           {state.askedFollowUpIds.map((followUpId) => {
             const followUp = spec.followUps?.find(({ id }) => id === followUpId);
-            if (!followUp || !relevantFollowUpIds.has(followUp.id)) return null;
-            const sourceStatement = flaggedStatements.find(({ followUpIds }) => followUpIds.includes(followUp.id));
+            if (!followUp) return null;
+            const sourceStatement = spec.statements.find(({ followUpIds }) => followUpIds.includes(followUp.id));
             return (
               <article className="v04-verify-interview-result" key={followUp.id}>
                 <strong>{followUp.target === "customer" ? `${sourceStatement?.speaker ?? "客户"}回应` : "调查返回"}</strong>
@@ -428,6 +370,16 @@ export function VerificationWorkbench({
                       <div key={field.id} className="v04-verify-field">
                         <dt>{field.label}</dt>
                         <dd>{field.value}</dd>
+                        <button
+                          type="button"
+                          className="v04-field-citation-action"
+                          aria-pressed={state.activeCitationIds.includes(`field:${field.id}`)}
+                          aria-label={`引用这项记录：${artifact.source} ${field.label} ${field.value}`}
+                          onClick={() => onChange((current) => toggleCitation(spec, current, `field:${field.id}`))}
+                        >
+                          <Quotes size={13} weight="bold" aria-hidden="true" />
+                          引用
+                        </button>
                       </div>
                     ))}
                   </dl>
@@ -436,70 +388,12 @@ export function VerificationWorkbench({
             </div>
           ) : <p className="v04-verify-empty">先打开一份原始记录。每条记录都会保留来源。</p>}
 
-          <section className="v04-verification-tasks" aria-label="核证任务">
-            <div className="v04-verify-section-title">
-              <div><ShieldCheck size={16} weight="duotone" aria-hidden="true" /><h3>记录核对结论</h3></div>
-              <span>人工确认</span>
-            </div>
-            <p>系统不会替你判定客户真假。读完相关记录后，为每个明确问题留下结论。</p>
-            <div className="v04-verification-task-list">
-              {spec.findings
-                .filter((finding) => relevantFindingIds.has(finding.id))
-                .map((finding) => {
-                  const ready = findingReady(spec, state, finding.id);
-                  const assessment = assessmentFor(finding.id);
-                  return (
-                    <article key={finding.id} className={assessment ? "complete" : ""}>
-                      <header>
-                        <strong>{finding.requirementLabel ?? finding.statement}</strong>
-                        <small>{ready ? "相关记录已打开" : "还需打开相关记录"}</small>
-                      </header>
-                      <div role="group" aria-label={`${finding.requirementLabel ?? finding.statement}的核对结论`}>
-                        {([
-                          ["support", "支持陈述"],
-                          ["mismatch", "信息不一致"],
-                          ["insufficient", "证据不足"],
-                        ] as const).map(([conclusion, label]) => (
-                          <button
-                            type="button"
-                            key={conclusion}
-                            aria-pressed={assessment === conclusion}
-                            disabled={!hasVerificationItem || !ready}
-                            onClick={() => onChange((current) => assessFinding(spec, current, finding.id, conclusion))}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </article>
-                  );
-                })}
-            </div>
-          </section>
-
           {state.lastResponse ? (
             <p className="v04-verify-response neutral" role="status">
               {state.lastResponse}
             </p>
           ) : null}
       </div>
-
-      <section className="v04-verify-record" aria-label="核验记录">
-        <h3>核验记录</h3>
-        {record.length ? (
-          <ol>
-            {record.map((entry) => {
-              const clause = entry.clauseId ? clauseById(entry.clauseId) : null;
-              return (
-                <li key={entry.findingId}>
-                  <Check size={14} weight="bold" aria-hidden="true" />
-                  <span>{entry.statement}{clause ? <small>依据手册 {clause.id}《{clause.title}》</small> : null}</span>
-                </li>
-              );
-            })}
-          </ol>
-        ) : <p>还没有确认的发现。成功核验会在这里生成可审计记录。</p>}
-      </section>
 
       {manualOpen ? (
         <div className="v04-modal-layer">
@@ -523,8 +417,8 @@ export function VerificationWorkbench({
               <div>
                 <BookOpen size={22} weight="duotone" aria-hidden="true" />
                 <div>
-                  <h2 id="v04-case-manual-title">为本单引用手册条款</h2>
-                  <p>只把与当前判断直接相关的条款记入本单</p>
+                  <h2 id="v04-case-manual-title">查阅服务手册</h2>
+                  <p>查找与当前处理直接相关的甲方规则</p>
                 </div>
               </div>
               <button

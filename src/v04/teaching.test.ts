@@ -8,6 +8,7 @@ import {
   guidedBoundaryExamples,
   guidedCritiquesFor,
   guidedPageId,
+  guidedRestatementFor,
 } from "./teaching";
 import { loadGame, serializeGame } from "./telemetry";
 import type { ExperienceOption, ExperienceScope } from "./types";
@@ -20,6 +21,14 @@ function mechanicalFields(option: ExperienceOption) {
 }
 
 describe("guided teaching dialogue content", () => {
+  it("restates the observed basis after each guided case without declaring a correct answer", () => {
+    expect(guidedRestatementFor("t01", "reship_part")).toBe(
+      "我理解你先确认标准套装确实缺少充电器，再只补发缺件，避免让客户整机换货。要把这条处理原则记下来吗？",
+    );
+    expect(guidedRestatementFor("t05", "remote_guide")).toContain("门厚");
+    expect(guidedRestatementFor("t05", "remote_guide")).not.toContain("正确做法");
+  });
+
   it("anchors three critiques with two follow-up questions on each guided case", () => {
     for (const caseId of ["t01", "t05"] as const) {
       const critiques = guidedCritiquesFor(caseId);
