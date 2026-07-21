@@ -24,6 +24,12 @@ describe("production app entry", () => {
     })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "本班次经营指标" })).toBeNull();
     expect(screen.queryByText("当前交付利润")).toBeNull();
+    expect(screen.queryByText("老板注意力")).toBeNull();
+    expect(screen.queryByText("欧拉已省")).toBeNull();
+    expect(screen.queryByText(/^SLA$/)).toBeNull();
+    for (const label of ["当前队列", "最近 SLA", "老板状态", "欧拉后台", "当前风险"]) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
     expect(screen.queryByText("澜川科技把旗舰手机售后交给了你")).toBeNull();
     expect(screen.queryByText("即将进入的新工单")).toBeNull();
     expect(screen.queryByText(/稍后进入/)).toBeNull();

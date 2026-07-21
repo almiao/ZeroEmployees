@@ -69,7 +69,10 @@ export function V05App() {
     && !pageRecorded
     && shift.currentMinute < shift.endMinute);
   const queued = visibleTickets.filter((ticket) => ticket.status === "queued").length;
-  const attention = visibleTickets.filter((ticket) => ticket.status === "owner_attention").length;
+  const openTickets = visibleTickets.filter((ticket) => ticket.status !== "completed");
+  const nearestDue = [...openTickets].sort((left, right) => left.profile.dueAt - right.profile.dueAt)[0] ?? null;
+  const overdueCount = openTickets.filter((ticket) => ticket.profile.dueAt < shift.currentMinute).length;
+  const safetyRiskCount = openTickets.filter((ticket) => ticket.scenario.flags.includes("safety_risk")).length;
 
   function setWorkflow(caseId: string, updater: (current: OwnerWorkflowState) => OwnerWorkflowState) {
     setWorkflowByCase((current) => {
@@ -177,8 +180,16 @@ export function V05App() {
       </header>
 
       <div className="shift-progress" aria-hidden="true"><span style={{ width: `${Math.min(100, shift.currentMinute / shift.endMinute * 100)}%` }} /></div>
-      <section className="command-row">
-        <div><span className="command-kicker">队列态势</span><strong>{queued} 待分诊 · {attention} 等你判断</strong></div>
+      <section className="operations-strip" aria-label="班中运营状态">
+        <div><span>当前队列</span><strong>{openTickets.length} 笔</strong></div>
+        <div><span>最近 SLA</span><strong>{nearestDue
+          ? `${nearestDue.scenario.id.toUpperCase()} · ${nearestDue.profile.dueAt < shift.currentMinute ? "已超时" : `${nearestDue.profile.dueAt - shift.currentMinute} 分钟`}`
+          : "无待办"}</strong></div>
+        <div><span>老板状态</span><strong>可介入</strong></div>
+        <div><span>欧拉后台</span><strong>{queued ? `${queued} 笔待处理` : "待命"}</strong></div>
+        <div className={overdueCount || safetyRiskCount ? "has-risk" : ""}><span>当前风险</span><strong>{safetyRiskCount
+          ? `${safetyRiskCount} 笔安全风险`
+          : overdueCount ? `${overdueCount} 笔已超时` : "暂无告警"}</strong></div>
         <button className="primary-command" onClick={() => setShift((current) => runEulerCycle(current))} disabled={shift.currentMinute >= shift.endMinute}>
           <Lightning size={18} weight="fill" aria-hidden="true" />欧拉推进队列<span>+3 分钟</span>
         </button>
