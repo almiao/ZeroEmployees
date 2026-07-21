@@ -97,6 +97,10 @@ export function createInitialShift(): ShiftState {
   return state;
 }
 
+export function arrivedTickets(state: ShiftState): readonly ShiftTicket[] {
+  return state.tickets.filter((ticket) => ticket.status !== "incoming");
+}
+
 export function setCopilotPlan(state: ShiftState, caseId: string, plan: CopilotPlan): ShiftState {
   return {
     ...state,

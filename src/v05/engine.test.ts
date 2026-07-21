@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { createInitialShift, ownerResolve, runEulerCycle, setCopilotPlan, teachFromCase } from "./engine";
+import { arrivedTickets, createInitialShift, ownerResolve, runEulerCycle, setCopilotPlan, teachFromCase } from "./engine";
 import { localPlanFor } from "./content";
 
 describe("V0.5 shift engine", () => {
+  it("keeps future complaints internal until their arrival event", () => {
+    const initial = createInitialShift();
+
+    expect(arrivedTickets(initial).map((ticket) => ticket.scenario.id)).toEqual(["t01"]);
+    expect(arrivedTickets(initial).some((ticket) => ticket.status === "incoming")).toBe(false);
+
+    const advanced = runEulerCycle(initial);
+    expect(arrivedTickets(advanced).map((ticket) => ticket.scenario.id)).toEqual(["t01", "t02"]);
+  });
+
   it("does not advance game time while reading or receiving an AI plan", () => {
     const state = createInitialShift();
     const ticket = state.tickets[0];
