@@ -22,7 +22,8 @@ describe("production app entry", () => {
     expect(screen.getByRole("heading", {
       name: "澜川售后 · 早班控制台",
     })).toBeTruthy();
-    expect(screen.getByRole("region", { name: "本班次经营指标" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "本班次经营指标" })).toBeNull();
+    expect(screen.queryByText("当前交付利润")).toBeNull();
     expect(screen.queryByText("澜川科技把旗舰手机售后交给了你")).toBeNull();
     expect(screen.queryByText("即将进入的新工单")).toBeNull();
     expect(screen.queryByText(/稍后进入/)).toBeNull();

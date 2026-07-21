@@ -17,11 +17,12 @@ import {
   createInitialShift,
   ownerResolve,
   runEulerCycle,
-  scoreShift,
   teachFromCase,
 } from "./engine";
 import { applyFollowUp, copilotFactsFor, createOwnerWorkflow } from "./ownerWorkflow";
 import { OwnerWorkbench } from "./OwnerWorkbench";
+import { DailySettlementView, PostShiftAnalysisView } from "./ShiftReview";
+import { buildDailySettlement, buildPostShiftAnalysis } from "./shiftReport";
 import type { OwnerWorkflowState } from "./ownerWorkflow";
 import type { AftersalesAction } from "../v04/types";
 
@@ -50,6 +51,7 @@ export function V05App() {
   const [draftByCase, setDraftByCase] = useState<Readonly<Record<string, string>>>({});
   const [actionByCase, setActionByCase] = useState<Readonly<Record<string, AftersalesAction | null>>>({});
   const [aiLoadingId, setAiLoadingId] = useState<string | null>(null);
+  const [reviewMode, setReviewMode] = useState<"settlement" | "analysis">("settlement");
   const abortRef = useRef<AbortController | null>(null);
 
   const visibleTickets = arrivedTickets(shift);
@@ -58,7 +60,8 @@ export function V05App() {
     ? workflowByCase[selected.scenario.id] ?? createOwnerWorkflow(selected.scenario)
     : null;
   const selectedAction = selected ? actionByCase[selected.scenario.id] ?? null : null;
-  const score = useMemo(() => scoreShift(shift), [shift]);
+  const dailySettlement = useMemo(() => buildDailySettlement(shift), [shift]);
+  const postShiftAnalysis = useMemo(() => buildPostShiftAnalysis(shift), [shift]);
   const pageRecorded = selected ? shift.playbook.some((page) => page.sourceCaseId === selected.scenario.id) : false;
   const canTeach = Boolean(selected && selected.status === "completed"
     && selected.chosenAction === selected.scenario.efficientAction
@@ -147,6 +150,13 @@ export function V05App() {
     setDraftByCase({});
     setActionByCase({});
     setAiLoadingId(null);
+    setReviewMode("settlement");
+  }
+
+  if (shift.currentMinute >= shift.endMinute) {
+    return reviewMode === "analysis"
+      ? <PostShiftAnalysisView items={postShiftAnalysis} onStartNextShift={resetShift} />
+      : <DailySettlementView report={dailySettlement} onContinue={() => setReviewMode("analysis")} />;
   }
 
   if (!selected || !workflow) return <main className="v05-shell">当前班次暂无已到达工单。</main>;
@@ -165,14 +175,6 @@ export function V05App() {
           <div className="clock-remaining">距 10:30 还有 {Math.max(0, shift.endMinute - shift.currentMinute)} 分钟</div>
         </div>
       </header>
-
-      <section className="shift-strip" aria-label="本班次经营指标">
-        <div><span>本班已处理</span><strong>{score.completed} 笔</strong><small>当前队列 {visibleTickets.filter((ticket) => ticket.status !== "completed").length} 笔</small></div>
-        <div><span>老板注意力</span><strong>{shift.ownerMinutesSpent} 分钟</strong><small>核验、回复和教学</small></div>
-        <div className="metric-positive"><span>欧拉已省</span><strong>{shift.eulerMinutesSaved} 分钟</strong><small>{score.autonomous} 笔自主办结</small></div>
-        <div><span>SLA</span><strong>{score.completed ? Math.round(score.onTime / score.completed * 100) : 100}%</strong><small>{score.onTime} 笔按时</small></div>
-        <div className={score.projectedProfit < 0 ? "metric-negative" : "metric-positive"}><span>当前交付利润</span><strong>¥{score.projectedProfit}</strong><small>服务费减处置与罚款</small></div>
-      </section>
 
       <div className="shift-progress" aria-hidden="true"><span style={{ width: `${Math.min(100, shift.currentMinute / shift.endMinute * 100)}%` }} /></div>
       <section className="command-row">
