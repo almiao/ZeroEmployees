@@ -88,14 +88,15 @@ export function applySupplementNotice(
   const pagesById = { ...book.pagesById };
   for (const pageId of book.activePageIds) {
     const page = book.pagesById[pageId];
-    if (!page || page.staleReason) continue;
+    if (!page) continue;
     if (!page.option.manualClauseIds?.some((id) => notice.affectedClauseIds.includes(id))) {
       continue;
     }
     changed = true;
     pagesById[pageId] = {
       ...page,
-      staleReason: `${notice.title}已生效：${notice.text}`,
+      manualVersion: SERVICE_MANUAL.version,
+      staleReason: null,
     };
   }
   return changed ? { ...book, pagesById } : book;

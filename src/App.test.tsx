@@ -15,13 +15,14 @@ afterEach(() => {
 });
 
 describe("production app entry", () => {
-  it("launches the V0.4 aftersales outsourcing contract by default", () => {
+  it("launches the V0.5 shift console by default", () => {
     render(<App />);
 
     expect(screen.getByRole("heading", {
-      name: "澜川科技把旗舰手机售后交给了你",
+      name: "澜川售后 · 早班控制台",
     })).toBeTruthy();
-    expect(screen.getByRole("navigation", { name: "合同进度" })).toBeTruthy();
-    expect(screen.queryByText("数字员工验证场")).toBeNull();
+    expect(screen.getByRole("region", { name: "本班次经营指标" })).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "欧拉副驾驶" })).toBeTruthy();
+    expect(screen.queryByText("澜川科技把旗舰手机售后交给了你")).toBeNull();
   });
 });

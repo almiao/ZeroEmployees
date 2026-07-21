@@ -25,7 +25,8 @@ describe("guided teaching dialogue content", () => {
     expect(guidedRestatementFor("t01", "reship_part")).toBe(
       "我理解你先确认标准套装确实缺少充电器，再只补发缺件，避免让客户整机换货。要把这条处理原则记下来吗？",
     );
-    expect(guidedRestatementFor("t05", "remote_guide")).toContain("门厚");
+    expect(guidedRestatementFor("t05", "remote_guide")).toContain("Buds 序列号");
+    expect(guidedRestatementFor("t05", "remote_guide")).not.toContain("门厚");
     expect(guidedRestatementFor("t05", "remote_guide")).not.toContain("正确做法");
   });
 

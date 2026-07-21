@@ -7,8 +7,10 @@ import {
   FileText,
   IdentificationCard,
   MagnifyingGlass,
+  Notebook,
   Package,
   Quotes,
+  Robot,
   Scroll,
   Truck,
   X,
@@ -34,6 +36,7 @@ import {
 } from "./verification";
 import type { EvidenceKind } from "./types";
 import { CASE_MATERIAL_SECTIONS } from "./caseMaterials";
+import { useWorkspaceAccess } from "./workspaceAccess";
 
 const ARTIFACT_ICONS: Readonly<Record<EvidenceKind, ComponentType<{ size?: number; weight?: "duotone" }>>> = {
   customer: FileText,
@@ -186,17 +189,62 @@ export function VerificationWorkbench({
   spec,
   state,
   onChange,
+  orderOperations = [],
+  onExecuteOperation,
+  executeOperationDisabled = true,
+  onUseSuggestedReply,
 }: {
   readonly spec: CaseVerificationSpec;
   readonly state: VerificationState;
   readonly onChange: (updater: (current: VerificationState) => VerificationState) => void;
+  readonly orderOperations?: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly description: string;
+    readonly costLabel: string;
+    readonly disabled: boolean;
+    readonly selected: boolean;
+    readonly onSelect: () => void;
+  }[];
+  readonly onExecuteOperation?: () => void;
+  readonly executeOperationDisabled?: boolean;
+  readonly onUseSuggestedReply?: (reply: string) => void;
 }) {
+  const workspaceAccess = useWorkspaceAccess();
   const [manualOpen, setManualOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"assistant" | "customer_info" | "order_info" | "logistics_info" | "operations" | "service_manual" | "product_manual">("assistant");
+  const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
+  const [replyFeedback, setReplyFeedback] = useState<Readonly<Record<string, "helpful" | "problem">>>({});
+  const [replyCorrections, setReplyCorrections] = useState<Readonly<Record<string, string>>>({});
+  const [submittedCorrections, setSubmittedCorrections] = useState<readonly string[]>([]);
   const manualTriggerRef = useRef<HTMLButtonElement>(null);
   const manualDrawerRef = useRef<HTMLElement>(null);
   const manualCloseRef = useRef<HTMLButtonElement>(null);
   const visibleArtifacts = availableArtifacts(spec, state);
   const openedArtifacts = visibleArtifacts.filter(({ id }) => state.openedArtifactIds.includes(id));
+  const activeMaterialSection = activeTab === "assistant" || activeTab === "operations" || activeTab === "product_manual"
+    ? null
+    : CASE_MATERIAL_SECTIONS.find(({ id }) => id === activeTab) ?? null;
+  const activeSectionArtifacts = activeMaterialSection
+    ? visibleArtifacts.filter(({ kind }) => activeMaterialSection.kinds.includes(kind))
+    : [];
+  const selectedArtifact = openedArtifacts.find(({ id }) => id === selectedArtifactId) ?? null;
+  const displayedArtifact = selectedArtifact && activeSectionArtifacts.some(({ id }) => id === selectedArtifact.id)
+    ? selectedArtifact
+    : activeSectionArtifacts[0] ?? null;
+  const orderArtifact = visibleArtifacts.find(({ kind }) => kind === "order") ?? null;
+  const signedAt = orderArtifact?.fields.find(({ label }) => label.includes("签收"))?.value ?? "待更新";
+  const orderNumber = orderArtifact?.source.match(/\d{5,}/)?.[0] ?? spec.caseId.toUpperCase();
+  const orderItem = orderArtifact?.fields.find(({ label }) => /商品|规格|套装/.test(label))?.value ?? "澜川产品售后订单";
+  const caseSeed = [...spec.caseId].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const orderAmount = 2999 + (caseSeed % 16) * 100;
+  const orderDay = 10 + (caseSeed % 9);
+  const orderHour = 9 + (caseSeed % 11);
+  const customerFollowUps = (spec.followUps ?? []).filter(({ target }) => target === "customer");
+  const contextualFollowUps = (spec.followUps ?? []).filter(({ target }) =>
+    activeTab === "logistics_info"
+        ? target === "logistics"
+        : activeTab === "order_info" && (target === "warehouse" || target === "service_center"));
 
   useEffect(() => {
     if (!manualOpen) return;
@@ -249,150 +297,371 @@ export function VerificationWorkbench({
   }, [manualOpen]);
 
   const onTime = verificationOnTime(spec, state);
+  const suggestedReplies = [
+    "收到，我先核对这笔订单和现有材料，再给您明确的处理方案。",
+    ...(spec.followUps ?? [])
+      .filter(({ target }) => target === "customer")
+      .map(({ label }) => `${label.replace(/^请客户/, "麻烦您")}，这样我可以继续为您核实。`),
+  ];
 
   return (
     <section className="v04-verify-workbench" aria-label="调查与资料">
-      <div className="v04-verify-heading">
-        <div>
-          <h2>调查与资料</h2>
-          <p>查看原始记录，或向客户、物流、仓库和维修中心继续了解情况。</p>
-        </div>
-        <div className="v04-verify-heading-actions">
-          {state.responseTurns > 0 ? (
-            <span
-              className={onTime ? "" : "late"}
-              title="不会限制继续调查；往返过多会影响结案后的响应效率"
+      <nav className="v04-backoffice-tabs" aria-label="公司后台栏目" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "assistant"}
+          onClick={() => setActiveTab("assistant")}
+        >
+          <Robot size={15} weight="duotone" aria-hidden="true" />
+          欧拉助手
+        </button>
+        {CASE_MATERIAL_SECTIONS.map((section) => {
+          const count = section.id === "operations"
+            ? orderOperations.length
+            : section.id === "product_manual"
+              ? SERVICE_MANUAL.models.length
+              : visibleArtifacts.filter(({ kind }) => section.kinds.includes(kind)).length +
+                (section.id === "service_manual" || section.id === "customer_info" || section.id === "logistics_info" ? 1 : 0);
+          return (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === section.id}
+              key={section.id}
+              onClick={() => setActiveTab(section.id)}
             >
-              <ClockCountdown size={14} weight="duotone" aria-hidden="true" />
-              {onTime
-                ? `调查往返 ${state.responseTurns} 次`
-                : `调查往返 ${state.responseTurns} 次，响应偏慢`}
-            </span>
-          ) : null}
-          <button
-            ref={manualTriggerRef}
-            type="button"
-            className="v04-case-manual-trigger"
-            aria-expanded={manualOpen}
-            aria-controls="v04-case-manual-drawer"
-            onClick={() => setManualOpen(true)}
-          >
-            <BookOpen size={15} weight="duotone" aria-hidden="true" />
-            查看服务手册
-          </button>
-        </div>
-      </div>
+              {section.label}
+              <small>{count}</small>
+            </button>
+          );
+        })}
+      </nav>
 
-      {spec.followUps?.length ? (
-        <section className="v04-verify-followups" aria-label="追问取证">
-          <h3><ChatCircleDots size={15} weight="duotone" aria-hidden="true" />澄清与调查</h3>
-          <p>可以直接问客户，也可以向后台、物流或维修中心调取新资料。</p>
-          <div>
-            {spec.followUps.map((followUp) => {
-              const asked = state.askedFollowUpIds.includes(followUp.id);
-              const targetLabel = followUp.target === "customer"
-                ? "向客户澄清"
-                : followUp.target === "logistics"
-                  ? "调取物流记录"
-                  : followUp.target === "warehouse"
-                    ? "查询仓库"
-                    : "查询维修中心";
-              return (
+      <div className="v04-backoffice-tab-panel" role="tabpanel">
+        {activeTab === "assistant" ? (
+          <section className="v04-assistant-workbench" aria-labelledby="v04-assistant-workbench-title">
+            <div className="v04-assistant-heading">
+              <div>
+                <h2 id="v04-assistant-workbench-title">欧拉助手</h2>
+                <p>推荐可直接发送给客户的表达，也保留必要的调查工具。</p>
+              </div>
+              {workspaceAccess ? (
                 <button
+                  ref={workspaceAccess.notebookTriggerRef}
                   type="button"
-                  key={followUp.id}
-                  disabled={asked}
-                  onClick={() => onChange((current) => askFollowUp(spec, current, followUp.id))}
+                  className="v04-assistant-notebook-button"
+                  onClick={workspaceAccess.onToggleNotebook}
+                  aria-expanded={workspaceAccess.notebookOpen}
+                  aria-controls="v04-notebook-drawer"
                 >
-                  <span>{followUp.label}</span>
-                  <small>{asked ? "已完成" : targetLabel}</small>
+                  <Notebook size={16} weight="duotone" aria-hidden="true" />
+                  欧拉的小本本
+                  {workspaceAccess.stalePageCount > 0 ? <span>{workspaceAccess.stalePageCount}</span> : null}
                 </button>
-              );
-            })}
-          </div>
-          {state.askedFollowUpIds.map((followUpId) => {
-            const followUp = spec.followUps?.find(({ id }) => id === followUpId);
-            if (!followUp) return null;
-            const sourceStatement = spec.statements.find(({ followUpIds }) => followUpIds.includes(followUp.id));
-            return (
-              <article className="v04-verify-interview-result" key={followUp.id}>
-                <strong>{followUp.target === "customer" ? `${sourceStatement?.speaker ?? "客户"}回应` : "调查返回"}</strong>
-                <p>{followUp.response}</p>
-                {followUp.revisedStatement ? <blockquote>修正后的陈述：{followUp.revisedStatement}</blockquote> : null}
-              </article>
-            );
-          })}
-        </section>
-      ) : null}
-
-      <div className="v04-deep-evidence-pane">
-          <div className="v04-evidence-heading v04-deep-material-heading">
-            <div>
-              <h2>后台资料</h2>
-              <p>与其他客诉单使用相同目录；调查返回的新记录会进入对应栏目。</p>
+              ) : null}
             </div>
-            <span>{openedArtifacts.length}/{visibleArtifacts.length}</span>
-          </div>
-          <div className="v04-case-material-directory" role="group" aria-label="订单原始件">
-            {CASE_MATERIAL_SECTIONS.map((section) => {
-              const sectionArtifacts = visibleArtifacts.filter(({ kind }) => section.kinds.includes(kind));
-              return (
-                <section key={section.id}>
-                  <h3>{section.label}</h3>
-                  {sectionArtifacts.length ? sectionArtifacts.map((artifact) => {
-                    const Icon = ARTIFACT_ICONS[artifact.kind];
-                    const opened = state.openedArtifactIds.includes(artifact.id);
-                    return (
+
+            <section className="v04-suggested-replies" aria-label="欧拉推荐回复">
+              <h3><ChatCircleDots size={15} weight="duotone" aria-hidden="true" />推荐回复</h3>
+              <div>
+                {suggestedReplies.map((reply, index) => (
+                  <article key={reply} className="v04-recommendation-card">
+                    <div className="v04-recommendation-copy">
+                      <p>{reply}</p>
+                      <details>
+                        <summary>推荐原因与判断路径</summary>
+                        <ol>
+                          <li>{index === 0 ? "先确认已经收到客户诉求，避免直接承诺结果。" : "当前材料不足以完成判断，需要向客户补齐关键事实。"}</li>
+                          <li>{index === 0 ? "说明下一步会核对订单与材料，让客户知道正在推进。" : "只索取本次判断必需的信息，减少重复举证。"}</li>
+                          <li>保留最终处置空间，核实后再给出明确方案。</li>
+                        </ol>
+                      </details>
+                    </div>
+                    <div className="v04-recommendation-actions">
+                      {onUseSuggestedReply ? (
+                        <button type="button" onClick={() => onUseSuggestedReply(reply)}>填入输入框</button>
+                      ) : null}
                       <button
                         type="button"
-                        key={artifact.id}
-                        aria-pressed={opened}
-                        onClick={() => onChange((current) => openArtifact(current, artifact.id))}
-                      >
-                        <Icon size={16} weight="duotone" aria-hidden="true" />
-                        <span><strong>{artifact.source}</strong><small>{opened ? "已打开" : "点击查看原始记录"}</small></span>
-                        {opened ? <Check size={13} weight="bold" aria-label="已打开" /> : null}
-                      </button>
-                    );
-                  }) : <p>暂无记录</p>}
-                </section>
-              );
-            })}
-          </div>
-
-          {openedArtifacts.length ? (
-            <div className="v04-verify-artifacts">
-              {openedArtifacts.map((artifact) => (
-                <article key={artifact.id} className="v04-verify-artifact" aria-label={artifact.source}>
-                  <strong>{artifact.source}</strong>
-                  <dl aria-label={`${artifact.source}的字段`}>
-                    {artifact.fields.map((field) => (
-                      <div key={field.id} className="v04-verify-field">
-                        <dt>{field.label}</dt>
-                        <dd>{field.value}</dd>
+                        aria-pressed={replyFeedback[reply] === "helpful"}
+                        onClick={() => setReplyFeedback((current) => ({ ...current, [reply]: "helpful" }))}
+                      >推荐合适</button>
+                      <button
+                        type="button"
+                        aria-pressed={replyFeedback[reply] === "problem"}
+                        onClick={() => setReplyFeedback((current) => ({ ...current, [reply]: "problem" }))}
+                      >有问题</button>
+                    </div>
+                    {replyFeedback[reply] === "problem" ? (
+                      <div className="v04-recommendation-correction">
+                        <label>
+                          <span>告诉欧拉哪里判断错了，以及下次应该怎么改</span>
+                          <textarea
+                            value={replyCorrections[reply] ?? ""}
+                            onChange={(event) => {
+                              const value = event.currentTarget.value;
+                              setReplyCorrections((current) => ({ ...current, [reply]: value }));
+                            }}
+                            placeholder="例如：已经有完整开箱照，不要再次让客户重复举证；先引用现有照片。"
+                          />
+                        </label>
                         <button
                           type="button"
-                          className="v04-field-citation-action"
-                          aria-pressed={state.activeCitationIds.includes(`field:${field.id}`)}
-                          aria-label={`引用这项记录：${artifact.source} ${field.label} ${field.value}`}
-                          onClick={() => onChange((current) => toggleCitation(spec, current, `field:${field.id}`))}
-                        >
-                          <Quotes size={13} weight="bold" aria-hidden="true" />
-                          引用
-                        </button>
+                          disabled={!(replyCorrections[reply] ?? "").trim()}
+                          onClick={() => setSubmittedCorrections((current) => current.includes(reply) ? current : [...current, reply])}
+                        >提交给欧拉</button>
+                        {submittedCorrections.includes(reply) ? <span role="status">欧拉已记录这条修正</span> : null}
                       </div>
-                    ))}
+                    ) : null}
+                  </article>
+                ))}
+              </div>
+            </section>
+
+            {customerFollowUps.length ? (
+              <section className="v04-context-actions" aria-label="补充沟通建议">
+                <h3>补充沟通建议</h3>
+                <div>{customerFollowUps.map((followUp) => {
+                  const asked = state.askedFollowUpIds.includes(followUp.id);
+                  return <button type="button" key={followUp.id} disabled={asked} onClick={() => onChange((current) => askFollowUp(spec, current, followUp.id))}>
+                    <span>{followUp.label}</span><small>{asked ? "已完成" : "发起沟通"}</small>
+                  </button>;
+                })}</div>
+              </section>
+            ) : null}
+
+            <div className="v04-assistant-status">
+              <span>
+                已查看 {openedArtifacts.length}/{visibleArtifacts.length} 份资料
+              </span>
+              <span className={onTime ? "" : "late"}>
+                <ClockCountdown size={14} weight="duotone" aria-hidden="true" />
+                {state.responseTurns > 0
+                  ? `调查往返 ${state.responseTurns} 次${onTime ? "" : "，响应偏慢"}`
+                  : "尚未发起额外调查"}
+              </span>
+            </div>
+
+            {state.askedFollowUpIds.length ? (
+              <div className="v04-assistant-results" aria-label="调查返回">
+                {state.askedFollowUpIds.map((followUpId) => {
+                  const followUp = spec.followUps?.find(({ id }) => id === followUpId);
+                  if (!followUp) return null;
+                  const sourceStatement = spec.statements.find(({ followUpIds }) => followUpIds.includes(followUp.id));
+                  return (
+                    <article className="v04-verify-interview-result" key={followUp.id}>
+                      <strong>{followUp.target === "customer" ? `${sourceStatement?.speaker ?? "客户"}回应` : "调查返回"}</strong>
+                      <p>{followUp.response}</p>
+                      {followUp.revisedStatement ? <blockquote>修正后的陈述：{followUp.revisedStatement}</blockquote> : null}
+                    </article>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {state.lastResponse ? (
+              <p className="v04-verify-response neutral" role="status">{state.lastResponse}</p>
+            ) : null}
+          </section>
+        ) : activeTab === "operations" ? (
+          <section className="v04-order-operations" aria-labelledby="v04-order-operations-title">
+            <header>
+              <div>
+                <h2 id="v04-order-operations-title">订单操作</h2>
+                <p>固定业务动作。选择后将按对应预算直接执行。</p>
+              </div>
+              <span>{orderOperations.length} 项操作</span>
+            </header>
+            {orderOperations.length ? (
+              <div className="v04-order-operation-list" role="group" aria-label="选择售后动作">
+                {orderOperations.map((operation) => (
+                  <button
+                    type="button"
+                    key={operation.id}
+                    disabled={operation.disabled}
+                    aria-pressed={operation.selected}
+                    aria-label={`${operation.label}，${operation.costLabel}`}
+                    onClick={operation.onSelect}
+                  >
+                    <span><strong>{operation.label}</strong><small>{operation.description}</small></span>
+                    <b>{operation.costLabel}</b>
+                    {operation.selected ? <Check size={15} weight="bold" aria-label="已选择" /> : null}
+                  </button>
+                ))}
+              </div>
+            ) : <p className="v04-verify-empty">当前订单暂无可执行操作。</p>}
+            {onExecuteOperation ? (
+              <div className="v04-order-operation-submit">
+                <span>选择一项可用操作</span>
+                <button type="button" disabled={executeOperationDisabled} onClick={onExecuteOperation}>
+                  <Check size={16} weight="bold" aria-hidden="true" />
+                  确认并执行
+                </button>
+              </div>
+            ) : null}
+          </section>
+        ) : activeTab === "product_manual" ? (
+          <section className="v04-product-manual" aria-labelledby="v04-product-manual-title">
+            <header>
+              <div>
+                <h2 id="v04-product-manual-title">产品手册</h2>
+                <p>查看型号标配、序列号规则与当前产品公告。</p>
+              </div>
+              <span>{SERVICE_MANUAL.models.length} 个型号</span>
+            </header>
+            <div className="v04-product-manual-list">
+              {SERVICE_MANUAL.models.map((model) => (
+                <article key={model.modelId}>
+                  <header>
+                    <IdentificationCard size={18} weight="duotone" aria-hidden="true" />
+                    <div><strong>{model.name}</strong><small>序列号前缀 {model.serialPrefix}</small></div>
+                  </header>
+                  <dl>
+                    <div><dt>标准包装</dt><dd>{model.standardItems.map(({ name }) => name).join("、")}</dd></div>
+                    <div><dt>屏幕标准</dt><dd>{model.deadPixelStandard}</dd></div>
                   </dl>
+                  {model.advisories.map((advisory) => (
+                    <aside key={advisory.id}><strong>{advisory.title}</strong><p>{advisory.text}</p></aside>
+                  ))}
                 </article>
               ))}
             </div>
-          ) : <p className="v04-verify-empty">先打开一份原始记录。每条记录都会保留来源。</p>}
+          </section>
+        ) : activeMaterialSection ? (
+          <section className="v04-material-browser" aria-labelledby={`v04-material-${activeMaterialSection.id}`}>
+            <header>
+              <div>
+                <h2 id={`v04-material-${activeMaterialSection.id}`}>{activeMaterialSection.label}</h2>
+                <p>只展示来源和原始字段，不预判哪条记录更可信。</p>
+              </div>
+              <span>{activeMaterialSection.id === "customer_info"
+                ? `${activeSectionArtifacts.length + 1} 项信息`
+                : activeMaterialSection.id === "logistics_info"
+                  ? `${activeSectionArtifacts.length + 1} 项物流信息`
+                : `${activeSectionArtifacts.length} 份记录`}</span>
+            </header>
+            {activeMaterialSection.id === "service_manual" ? (
+              <button
+                ref={manualTriggerRef}
+                type="button"
+                className="v04-policy-manual-entry"
+                aria-label="服务手册"
+                aria-expanded={manualOpen}
+                aria-controls="v04-case-manual-drawer"
+                onClick={() => setManualOpen(true)}
+              >
+                <BookOpen size={18} weight="duotone" aria-hidden="true" />
+                <span><strong>澜川售后服务手册</strong><small>{SERVICE_MANUAL.version} · 当前生效版本</small></span>
+                <span>查看手册</span>
+              </button>
+            ) : null}
+            {activeMaterialSection.id === "customer_info" ? (
+              <div className="v04-customer-sections">
+                <section>
+                  <h3>基本信息</h3>
+                  <dl className="v04-customer-profile" aria-label="客户基本信息">
+                    <div><dt>客户姓名</dt><dd>{spec.statements[0]?.speaker ?? "当前客户"}</dd></div>
+                    <div><dt>当前联系渠道</dt><dd>售后在线会话</dd></div>
+                    <div><dt>客户身份</dt><dd>订单购买人</dd></div>
+                  </dl>
+                </section>
+                <section>
+                  <h3>历史沟通与服务记录</h3>
+                  <p>{activeSectionArtifacts.some(({ kind }) => kind === "account")
+                    ? "该客户存在历史服务记录，可在下方打开原始记录。"
+                    : "当前账号没有历史售后工单，本次为首次记录。"}</p>
+                </section>
+              </div>
+            ) : null}
+            {activeMaterialSection.id === "order_info" ? (
+              <section className="v04-commerce-order" aria-label="电商订单摘要">
+                <header><div><span>订单编号</span><strong>{orderNumber}</strong></div><b>已支付</b></header>
+                <dl>
+                  <div><dt>下单时间</dt><dd>2026-07-{String(orderDay).padStart(2, "0")} {String(orderHour).padStart(2, "0")}:18</dd></div>
+                  <div><dt>付款时间</dt><dd>2026-07-{String(orderDay).padStart(2, "0")} {String(orderHour).padStart(2, "0")}:19</dd></div>
+                  <div><dt>实付金额</dt><dd>¥{orderAmount.toLocaleString("zh-CN")}.00</dd></div>
+                </dl>
+                <div className="v04-commerce-order-item"><Package size={18} weight="duotone" aria-hidden="true" /><span><strong>{orderItem}</strong><small>数量 ×1 · 售后数量 ×1</small></span></div>
+                {orderArtifact ? <button type="button" onClick={() => {
+                  setSelectedArtifactId(orderArtifact.id);
+                  onChange((current) => openArtifact(current, orderArtifact.id));
+                }}>打开原始订单</button> : null}
+              </section>
+            ) : null}
+            {activeMaterialSection.id === "logistics_info" ? (
+              <section className="v04-logistics-card" aria-label="物流详情">
+                <header><div><span>承运商</span><strong>顺丰速运</strong></div><code>SF{String(caseSeed).padStart(10, "0")}</code></header>
+                <ol>
+                  <li><time>07-{String(orderDay + 1).padStart(2, "0")} 11:20</time><div><strong>商家已发货</strong><p>商品已由仓库复核并交承运商揽收。</p></div></li>
+                  <li><time>07-{String(orderDay + 2).padStart(2, "0")} 07:54</time><div><strong>运输中</strong><p>包裹已到达收件城市配送站点。</p></div></li>
+                  <li><time>{signedAt}</time><div><strong>已签收</strong><p>签收节点以承运商原始记录为准。</p></div></li>
+                </ol>
+              </section>
+            ) : null}
+            {contextualFollowUps.length ? (
+              <section className="v04-context-actions" aria-label={`${activeMaterialSection.label}查询`}>
+                <h3>后台查询</h3>
+                <div>{contextualFollowUps.map((followUp) => {
+                  const asked = state.askedFollowUpIds.includes(followUp.id);
+                  return <button type="button" key={followUp.id} disabled={asked} onClick={() => onChange((current) => askFollowUp(spec, current, followUp.id))}>
+                    <span>{followUp.label}</span><small>{asked ? "已完成" : "执行查询"}</small>
+                  </button>;
+                })}</div>
+              </section>
+            ) : null}
+            {activeSectionArtifacts.length ? <div className="v04-material-browser-layout">
+              <div className="v04-material-record-list" role="group" aria-label={`${activeMaterialSection.label}记录`}>
+                {activeSectionArtifacts.map((artifact) => {
+                  const Icon = ARTIFACT_ICONS[artifact.kind];
+                  const opened = state.openedArtifactIds.includes(artifact.id);
+                  return (
+                    <button
+                      type="button"
+                      key={artifact.id}
+                      className={displayedArtifact?.id === artifact.id ? "active" : ""}
+                      aria-pressed={displayedArtifact?.id === artifact.id}
+                      onClick={() => {
+                        setSelectedArtifactId(artifact.id);
+                        onChange((current) => openArtifact(current, artifact.id));
+                      }}
+                    >
+                      <Icon size={16} weight="duotone" aria-hidden="true" />
+                      <span><strong>{artifact.source}</strong><small>{opened ? "已查看" : "打开原始记录"}</small></span>
+                      {opened ? <Check size={13} weight="bold" aria-label="已查看" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
 
-          {state.lastResponse ? (
-            <p className="v04-verify-response neutral" role="status">
-              {state.lastResponse}
-            </p>
-          ) : null}
+              <div className="v04-material-record-detail">
+                {displayedArtifact ? (
+                  <article className="v04-verify-artifact" aria-label={displayedArtifact.source}>
+                    <strong>{displayedArtifact.source}</strong>
+                    <dl aria-label={`${displayedArtifact.source}的字段`}>
+                      {displayedArtifact.fields.map((field) => (
+                        <div key={field.id} className="v04-verify-field">
+                          <dt>{field.label}</dt>
+                          <dd>{field.value}</dd>
+                          <button
+                            type="button"
+                            className="v04-field-citation-action"
+                            aria-pressed={state.activeCitationIds.includes(`field:${field.id}`)}
+                            aria-label={`引用这项记录：${displayedArtifact.source} ${field.label} ${field.value}`}
+                            onClick={() => onChange((current) => toggleCitation(spec, current, `field:${field.id}`))}
+                          >
+                            <Quotes size={13} weight="bold" aria-hidden="true" />
+                            <span className="v04-visually-hidden">引用</span>
+                          </button>
+                        </div>
+                      ))}
+                    </dl>
+                  </article>
+                ) : null}
+              </div>
+            </div> : null}
+          </section>
+        ) : null}
       </div>
 
       {manualOpen ? (

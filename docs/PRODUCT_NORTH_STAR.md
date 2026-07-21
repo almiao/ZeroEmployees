@@ -4,7 +4,7 @@
 
 建立日期：2026-07-16
 
-最近更新：2026-07-19
+最近更新：2026-07-21
 
 适用范围：产品定位、首作范围、核心系统、内容扩展、验证计划与对外传播
 
@@ -19,17 +19,18 @@
 它不替代详细设计和版本规格，而是它们的上位裁判。当前文档层级为：
 
 1. **本文件：**产品母概念、玩家幻想、架构不变量与扩展走廊；
-2. [V0.4 售后外包设计规格](superpowers/specs/2026-07-17-ai-aftersales-outsourcing-v04-design.md)：当前首作承载、经营循环与验收标准；
-3. [核心反馈循环与统一客服工作台](superpowers/specs/2026-07-19-core-feedback-and-customer-service-workspace-design.md)：当前即时反馈、长期 Build、纵切节奏与所有客服会话的统一界面规范；
-4. [GAME_DESIGN_v3.md](GAME_DESIGN_v3.md)：V0.3 历史验证载体，正文保留用于追溯；
-5. [VALIDATION_SLICE_V0_3.md](VALIDATION_SLICE_V0_3.md)、[V03_CASE_VALIDATION_MATRIX.md](V03_CASE_VALIDATION_MATRIX.md) 与 `src/v03`：V0.3 历史规格、矩阵与实现；
-6. [GAME_ECOSYSTEM_RESEARCH_2026-07.md](GAME_ECOSYSTEM_RESEARCH_2026-07.md)：外部证据与设计建议快照；
-7. `docs/archive/`：历史规格、证伪结果与转向依据。
+2. [V0.5 班次、注意力与 AI 副驾驶设计](superpowers/specs/2026-07-21-v05-shift-attention-clock-and-ai-design.md)：当前可玩纵切、事件时钟、AI 边界与验收标准；
+3. [V0.4 售后外包设计规格](superpowers/specs/2026-07-17-ai-aftersales-outsourcing-v04-design.md)：历史首作承载、经营循环与合同系统；
+4. [核心反馈循环与统一客服工作台](superpowers/specs/2026-07-19-core-feedback-and-customer-service-workspace-design.md)：即时反馈、长期 Build、纵切节奏与客服会话的界面规范；
+5. [GAME_DESIGN_v3.md](GAME_DESIGN_v3.md)：V0.3 历史验证载体，正文保留用于追溯；
+6. [VALIDATION_SLICE_V0_3.md](VALIDATION_SLICE_V0_3.md)、[V03_CASE_VALIDATION_MATRIX.md](V03_CASE_VALIDATION_MATRIX.md) 与 `src/v03`：V0.3 历史规格、矩阵与实现；
+7. [GAME_ECOSYSTEM_RESEARCH_2026-07.md](GAME_ECOSYSTEM_RESEARCH_2026-07.md)：外部证据与设计建议快照；
+8. `docs/archive/`：历史规格、证伪结果与转向依据。
 
 若文档之间冲突：
 
 - **为什么做、产品最终是什么：**以本文件为准；
-- **当前首作打算怎样实现：**以 V0.4 售后外包设计规格为准；
+- **当前首作打算怎样实现：**以 V0.5 班次、注意力与 AI 副驾驶设计为准；
 - **V0.3 当时测试了什么：**以 `VALIDATION_SLICE_V0_3.md` 为准；
 - **代码现在实际怎样运行：**以测试与当前源码为准；
 - **历史结论是否成立：**以对应 findings / transition 的证据边界为准。
@@ -44,7 +45,20 @@
 
 ---
 
-## 0.1 2026-07-18 当前承载更新
+## 0.2 2026-07-21 当前承载更新
+
+V0.5 保留 V0.4 的售后外包业务、作者化案例、实时手册、自然语言小本本与确定性因果，重新实现时间、注意力和 AI 接入：
+
+- **班次时钟：**09:00 至 10:30 的事件时钟；阅读、切页和网络等待不走时，核验、处置、教学与欧拉后台执行按明示分钟推进；
+- **注意力：**不再表现为抽象点数，而是老板亲自投入分钟、等待老板的异常量和欧拉替老板省下的分钟；
+- **即时反馈：**工单结果、SLA、处置成本、交付利润与节省时间随动作立即更新；
+- **长期 Build：**代表案例教学会在同一班次解锁后续同类常规单的自治，同时保留安全、身份和历史冲突红线；
+- **AI 接入：**在线模型只做事实压缩、下一项核对、建议与来源引用，必须读取当前工单和实时手册；权限门槛与真实结果继续由确定性引擎控制；
+- **当前实现：**`src/v05`；V0.4 冻结在 `src/v04` 并由 `docs/archive/V04_FINAL_2026-07-21.md` 记录归档边界。
+
+此前 V0.4 的合同全流程仍是完整经营层资产，但不再是默认入口。V0.5 当前优先验证：班次取舍是否成立、AI 协作是否可信、教学是否能同时产生即时和长期杠杆。
+
+## 0.1 2026-07-18 历史承载更新
 
 V0.4 保留“一个人经营一家由 AI 运转的公司”、判断力生产、授权、追责和扩张等北极星约束，但明确替代了上一版的当前首作假设：
 

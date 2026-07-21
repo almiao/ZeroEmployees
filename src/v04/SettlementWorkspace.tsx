@@ -247,12 +247,12 @@ function runLine(run: CaseRun): string | null {
   return `${scenario.customer} · ${scenario.title}：${ACTION_LABELS[run.action]}，甲方支出 ${money(run.dispositionSpend)}`;
 }
 
-function experienceUsed(game: V04GameState, run: CaseRun): string {
+function experienceUsed(run: CaseRun): string {
   if (run.authorizationUses.some(({ mode }) => mode === "owner")) {
     return "这笔由老板亲自接管，没有调用欧拉的小本本。";
   }
-  if (!run.recalledPageId) return "欧拉当时没有找到可引用的经验。";
-  return game.notebook.pagesById[run.recalledPageId]?.sentence ?? "当时引用的经验已经归档。";
+  if (!run.recalledPageId) return "欧拉当时没有形成可自主执行的处理依据。";
+  return "欧拉参考当时的小本本、实时服务手册和本单记录；具体经验自然检索尚未接入。";
 }
 
 function authorizationUsed(run: CaseRun): string {
@@ -369,7 +369,7 @@ function FinalReport({ game, dispatch }: {
     <section className="v04-final-report" aria-labelledby="v04-final-title">
       <div className="v04-workspace-header">
         <div>
-          <p className="v04-kicker"><FlagCheckered size={18} weight="duotone" aria-hidden="true" />松岚售后运营 · 最终经营报告</p>
+          <p className="v04-kicker"><FlagCheckered size={18} weight="duotone" aria-hidden="true" />澜川售后运营 · 最终经营报告</p>
           <h1 id="v04-final-title">{endingLabel(game)}</h1>
           <p>这不是一个抽象评分，而是本局合同交付、甲方预算和公司现金共同形成的经营结论。</p>
         </div>
@@ -443,7 +443,7 @@ function FinalReport({ game, dispatch }: {
           return (
             <article key={run.scenarioId}>
               <h3>{scenario.customer} · {scenario.title}</h3>
-              <p><strong>当时采用的经验</strong>{experienceUsed(game, run)}</p>
+              <p><strong>当时采用的处理依据</strong>{experienceUsed(run)}</p>
               <p><strong>执行时的工具与权限</strong>{authorizationUsed(run)}</p>
               <p><strong>客户结果</strong>{run.summary}</p>
               <p><strong>合同与资金影响</strong>{financialImpact(game, run, scenario)}</p>
@@ -479,7 +479,7 @@ export function SettlementWorkspace({ game, dispatch }: {
         <div>
           <p className="v04-kicker">
             {passed ? <CheckCircle size={18} weight="fill" aria-hidden="true" /> : <WarningCircle size={18} weight="fill" aria-hidden="true" />}
-            松岚售后运营 · 合同验收
+            澜川售后运营 · 合同验收
           </p>
           <SettlementHeading id="v04-settlement-title">甲方阶段验收</SettlementHeading>
           <p>{settlement.terminated ? "甲方依据重大事故与交付结果终止合同。" : passed ? "甲方确认本期达到合同要求。" : "甲方暂未通过本期验收，需先处理未达标事项。"}</p>

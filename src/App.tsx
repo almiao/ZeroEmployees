@@ -1,4 +1,4 @@
-import { V04App } from "./v04/V04App";
-import "./v04/styles.css";
+import { V05App } from "./v05/V05App";
+import "./v05/styles.css";
 
-export default V04App;
+export default V05App;

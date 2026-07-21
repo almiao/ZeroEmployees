@@ -8,7 +8,7 @@ import { TRIAL_CASES } from "./scenarios";
 import { ServiceFlowWorkspace } from "./ServiceFlowWorkspace";
 import { VerificationWorkbench } from "./VerificationWorkbench";
 import { initialVerification, type VerificationState } from "./verification";
-import { verificationSpecFor } from "./verificationContent";
+import { verificationSpecFor, verificationSpecForScenario } from "./verificationContent";
 
 function broadTrial(): V04GameState {
   let game = gameReducer(createGame("service-recovery"), { type: "start" });
@@ -79,6 +79,38 @@ function OwnerContinuationHarness() {
   );
 }
 
+function reviewChecksTrial(): V04GameState {
+  let game = gameReducer(createGame("review-checks"), { type: "start" });
+  game = gameReducer(game, { type: "skip_guided_teaching", caseId: "t01" });
+  game = gameReducer(game, { type: "skip_guided_teaching", caseId: "t05" });
+  return gameReducer(game, { type: "take_over", caseId: "t03", action: "price_protect" });
+}
+
+function ReviewChecksHarness() {
+  const [game, setGame] = useState(reviewChecksTrial);
+  const run = game.trialRuns.find(({ scenarioId }) => scenarioId === "t03")!;
+  const scenario = TRIAL_CASES.find(({ id }) => id === "t03")!;
+  return (
+    <ServiceFlowWorkspace
+      title="测试工作台"
+      intro="测试复盘核对项"
+      runs={[run]}
+      scenarios={[scenario]}
+      notebook={game.notebook}
+      onTakeOver={() => undefined}
+      onRecover={() => undefined}
+      getTakeoverAvailability={(caseId, action) => takeoverAvailability(game, caseId, action)}
+      getRecoveryAvailability={(caseId, action) => takeoverAvailability(game, caseId, action, true)}
+      onSaveExperience={(caseId, requiredChecks) => setGame((current) => gameReducer(current, {
+        type: "save_review_experience",
+        caseId,
+        requiredChecks,
+      }))}
+      onFinish={() => undefined}
+    />
+  );
+}
+
 afterEach(cleanup);
 
 function NaturalInvestigationHarness() {
@@ -98,17 +130,47 @@ describe("natural investigation workbench", () => {
     render(<NaturalInvestigationHarness />);
 
     const desk = screen.getByRole("region", { name: "调查与资料" });
-    expect(within(desk).getByRole("button", { name: /查询背标序列号的激活状态/ })).toBeTruthy();
-    expect(within(desk).getByRole("group", { name: "订单原始件" })).toBeTruthy();
+    expect(within(desk).getByRole("tablist", { name: "公司后台栏目" })).toBeTruthy();
+    expect(within(desk).getByRole("tab", { name: /客户信息/ })).toBeTruthy();
+    expect(within(desk).getByRole("tab", { name: /订单信息/ })).toBeTruthy();
     expect(within(desk).queryByText("本单核验项")).toBeNull();
     expect(within(desk).queryByText("支持陈述")).toBeNull();
     expect(within(desk).queryByText("信息不一致")).toBeNull();
     expect(within(desk).queryByText("证据不足")).toBeNull();
     expect(within(desk).queryByRole("region", { name: "核验记录" })).toBeNull();
 
-    const materials = within(desk).getByRole("group", { name: "订单原始件" });
+    fireEvent.click(within(desk).getByRole("tab", { name: /订单信息/ }));
+    expect(within(desk).getByRole("button", { name: /查询背标序列号的激活状态/ })).toBeTruthy();
+    const materials = within(desk).getByRole("group", { name: "订单信息记录" });
     fireEvent.click(within(materials).getAllByRole("button")[0]);
     expect(within(desk).getAllByRole("button", { name: /引用这项记录/ }).length).toBeGreaterThan(0);
+  });
+
+  it("keeps generic Buds records scoped to the current case without authored conclusions", () => {
+    const scenario = TRIAL_CASES.find(({ id }) => id === "t05")!;
+    const spec = verificationSpecForScenario(scenario);
+    const serialized = JSON.stringify(spec);
+
+    expect(serialized).toContain("Buds");
+    expect(serialized).not.toContain("门厚");
+    expect(serialized).not.toContain("核对要点");
+  });
+});
+
+describe("review teaching checks", () => {
+  it("can uncheck an authored item and save without crashing", () => {
+    render(<ReviewChecksHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "立即显示本单" }));
+
+    const teaching = screen.getByRole("region", { name: "欧拉询问如何自动处理同类订单" });
+    const checkbox = within(teaching).getByRole("checkbox", { name: "主板没有腐蚀" });
+    expect((checkbox as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(checkbox);
+    expect((checkbox as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(within(teaching).getByRole("button", { name: "写进小本本" }));
+
+    expect(screen.queryByRole("region", { name: "欧拉询问如何自动处理同类订单" }))
+      .toBeNull();
   });
 });
 
@@ -116,7 +178,8 @@ function citeWorkbenchClauses(desk: HTMLElement, clauses: readonly string[]) {
   expect(within(desk).queryByRole("navigation", { name: "手册条款目录" })).toBeNull();
   expect(within(desk).queryByRole("region", { name: "澜川售后服务手册" })).toBeNull();
 
-  fireEvent.click(within(desk).getByRole("button", { name: "为本单引用条款" }));
+  fireEvent.click(within(desk).getByRole("tab", { name: /服务手册/ }));
+  fireEvent.click(within(desk).getByRole("button", { name: "服务手册" }));
   const manual = screen.getByRole("dialog");
   for (const clause of clauses) {
     fireEvent.click(within(manual).getByRole("button", {
@@ -140,21 +203,24 @@ describe("live customer recovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "立即显示本单" }));
 
     expect(screen.getAllByText("客户拒绝方案，待继续处理").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/匹配到经验/)).toBeNull();
+    expect(screen.queryByText(/浸液标争议要核对/)).toBeNull();
     expect(screen.getByRole("region", { name: "老板纠正欧拉并继续处理" })).toBeTruthy();
     const badReply = screen.getByRole("button", {
       name: "我先按照片里的旧机 IMEI 补一条数据线。",
     });
     fireEvent.click(badReply);
 
-    const evidence = screen.getByRole("group", { name: "订单调查材料" });
-    const recover = screen.getByRole("button", { name: /核对订单与证据/ });
-    expect(recover.hasAttribute("disabled")).toBe(true);
-    for (const button of within(evidence).getAllByRole("button")) fireEvent.click(button);
-    expect(recover.hasAttribute("disabled")).toBe(true);
+    const desk = screen.getByRole("region", { name: "调查与资料" });
+    expect(screen.queryByRole("group", { name: "订单调查材料" })).toBeNull();
+    fireEvent.click(within(desk).getByRole("tab", { name: /订单操作/ }));
+    const recover = within(desk).getByRole("button", { name: /核验或远程指导/ });
+    expect(recover.hasAttribute("disabled")).toBe(false);
     const reply = "我先按 IMEI 对齐两台 X7 和订单，再给缺件的新机补发正确接口的数据线。";
     sendNaturalReply(reply);
     expect(recover.hasAttribute("disabled")).toBe(false);
     fireEvent.click(recover);
+    fireEvent.click(within(desk).getByRole("button", { name: "确认并执行" }));
     fireEvent.click(screen.getByRole("button", { name: "立即显示本单" }));
 
     const chat = screen.getByRole("region", { name: "孙乐彤实时售后会话" });
@@ -178,12 +244,15 @@ describe("live customer recovery", () => {
       "我缺的不是这 50 元。课程资料装不下，明天下午我必须拿到 256G。",
     )).toBeTruthy();
 
-    const continueButton = within(continuation).getByRole("button", { name: /召回错件并重新发货/ });
-    expect(continueButton.hasAttribute("disabled")).toBe(true);
+    const desk = within(continuation).getByRole("region", { name: "调查与资料" });
+    fireEvent.click(within(desk).getByRole("tab", { name: /订单操作/ }));
+    const continueButton = within(desk).getByRole("button", { name: /补发配件或重新发货/ });
+    expect(continueButton.hasAttribute("disabled")).toBe(false);
     const reply = "订单是 256G，背标是 128G，设备未激活；我会同步召回错件并加急发出正确容量。";
     sendNaturalReply(reply);
     expect(continueButton.hasAttribute("disabled")).toBe(false);
     fireEvent.click(continueButton);
+    fireEvent.click(within(desk).getByRole("button", { name: "确认并执行" }));
     fireEvent.click(screen.getByRole("button", { name: "立即显示本单" }));
 
     const chat = screen.getByRole("region", { name: "周启明实时售后会话" });

@@ -250,9 +250,24 @@ function matchesNotebookPage(
   // JSON.stringify omits own properties whose value is undefined. The notebook
   // writer deliberately materializes these two optional keys, so compare a
   // canonical form while retaining exact-key checks for every other field.
+  const editableReviewChecks = typeof actual.id === "string" &&
+    actual.id.startsWith("page-review-");
+  if (editableReviewChecks) {
+    const actualChecks = actual.option.requiredChecks;
+    const expectedChecks = expected.option.requiredChecks;
+    if (expectedChecks === undefined) {
+      if (actualChecks !== undefined) return false;
+    } else if (!Array.isArray(actualChecks) ||
+        actualChecks.some((check) => typeof check !== "string" || !expectedChecks.includes(check)) ||
+        new Set(actualChecks).size !== actualChecks.length) {
+      return false;
+    }
+  }
+
   const canonicalize = (page: Record<string, unknown>): Record<string, unknown> => {
     if (!isRecord(page.option)) return page;
     const option = { ...page.option };
+    if (editableReviewChecks) option.requiredChecks = expected.option.requiredChecks;
     if (option.requiredChecks === undefined) delete option.requiredChecks;
     if (option.manualClauseIds === undefined) delete option.manualClauseIds;
     return { ...page, option, staleReason: null };

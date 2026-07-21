@@ -4,7 +4,6 @@ import {
   GearSix,
   MagnifyingGlass,
   Notebook,
-  UserFocus,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -12,7 +11,6 @@ import { reviewExperienceOptionFor, type TakeoverAvailability } from "./game";
 import { PrimaryButton, SecondaryButton } from "./components";
 import { CustomerServiceChat } from "./CustomerServiceChat";
 import { VerificationWorkbench } from "./VerificationWorkbench";
-import { naturalCaseSource } from "./scenarios";
 import { operatingModelForRuns } from "./simulation";
 import {
   activeCitations,
@@ -22,12 +20,12 @@ import {
   toggleCitation,
   type VerificationState,
 } from "./verification";
-import { verificationSpecFor } from "./verificationContent";
+import { verificationSpecForScenario } from "./verificationContent";
+import { standardOrderOperations } from "./orderOperations";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
   AuthorityState,
-  CaseRoute,
   CaseRun,
   CustomerServiceLine,
   NotebookVersion,
@@ -119,13 +117,6 @@ function permissionText(run: CaseRun): string {
     const cap = use.authorityCap === null ? "未使用自主额度" : `执行时自主额度 ${currency(use.authorityCap)}`;
     return `${tool}执行“${ACTION_LABELS[use.action]}” ${currency(use.cost)}，${cap}`;
   }).join("；");
-}
-
-function takeoverCommand(scenario: AftersalesCaseDefinition, route: CaseRoute): string {
-  if (scenario.id === "t03" && route.action === "price_protect") {
-    return "亲自按现状补偿 80 元，保留现机";
-  }
-  return `亲自${ACTION_LABELS[route.action]}`;
 }
 
 function ReviewBatch({
@@ -360,14 +351,13 @@ function CaseTrace({
   readonly onAudit: () => void;
   readonly onTakeOver: (
     action: AftersalesAction,
-    ownerReply: string,
+    ownerReply?: string,
     verificationState?: VerificationState,
   ) => void;
   readonly getTakeoverAvailability: (action: AftersalesAction) => TakeoverAvailability;
   readonly onSaveExperience: ((caseId: ReviewExperienceCaseId) => void) | undefined;
 }) {
   const backRef = useRef<HTMLButtonElement>(null);
-  const recalledPage = run.recalledPageId ? notebook.pagesById[run.recalledPageId] : null;
   const reviewOption = reviewExperienceOptionFor(scenario, run.action);
   const reviewWindowUsed = notebook.usedTeachingWindows.includes(`review-${run.scenarioId}`);
   const isAutonomous = run.status === "completed" && run.authorizationUses.length > 0 &&
@@ -388,10 +378,11 @@ function CaseTrace({
     : [];
   const [replyDraft, setReplyDraft] = useState("");
   const [sentReply, setSentReply] = useState<string | null>(null);
+  const [selectedTakeoverAction, setSelectedTakeoverAction] = useState<AftersalesAction | null>(null);
   const [verification, setVerification] = useState<VerificationState>(() => initialVerification());
-  const verificationSpec = verificationSpecFor(scenario.id);
-  const citations = verificationSpec ? activeCitations(verificationSpec, verification) : [];
-  const comparison = verificationSpec ? citationComparison(verificationSpec, verification) : null;
+  const verificationSpec = verificationSpecForScenario(scenario);
+  const citations = activeCitations(verificationSpec, verification);
+  const comparison = citationComparison(verificationSpec, verification);
   const pendingOwnerLine: readonly CustomerServiceLine[] = run.status === "owner_pending" && sentReply
     ? [{ speaker: "owner", text: sentReply }]
     : [];
@@ -408,8 +399,23 @@ function CaseTrace({
     setSelectedEulerLine(null);
     setReplyDraft("");
     setSentReply(null);
+    setSelectedTakeoverAction(null);
     setVerification(initialVerification());
   }, [run.scenarioId]);
+  const takeoverOrderOperations = run.status === "owner_pending"
+    ? standardOrderOperations({
+      scenario,
+      selectedAction: selectedTakeoverAction,
+      getAvailability: getTakeoverAvailability,
+      onSelect: setSelectedTakeoverAction,
+    })
+    : [];
+  const executeTakeoverOperation = () => {
+    if (!selectedTakeoverAction) return;
+    onTakeOver(selectedTakeoverAction, sentReply ?? undefined, verification);
+    setSelectedTakeoverAction(null);
+    setSentReply(null);
+  };
 
   return (
     <div className="v04-case-trace">
@@ -473,12 +479,16 @@ function CaseTrace({
             />
           </section>
           <section>
-            <h2>想起哪页经验</h2>
-            <p>{recalledPage?.sentence ?? "没有找到匹配这笔售后的经验。"}</p>
+            <h2>使用什么处理依据</h2>
+            <p>{isAutonomous
+              ? "欧拉参考当时的小本本、实时服务手册和本单记录。具体经验自然检索尚未接入。"
+              : isOwnerHandled ? "这笔由老板查看本单记录后亲自处理。" : "当前没有形成可自主执行的处理依据。"}</p>
           </section>
           <section>
             <h2>为什么这样处理</h2>
-            <p>{run.rationale}</p>
+            <p>{isAutonomous
+              ? "当前记录只确认使用了小本本、实时服务手册与已开放权限，不展示未经可靠检索证明的具体经验归因。"
+              : run.rationale}</p>
           </section>
           <section>
             <h2>使用什么权限</h2>
@@ -519,7 +529,9 @@ function CaseTrace({
               <h3>完整处置轨迹</h3>
               <ol>
                 <li>读取客户陈述与已有记录</li>
-                <li>{recalledPage ? `调用来自 ${recalledPage.sourceCaseIds.map(naturalCaseSource).join("；")} 的经验` : "未找到可调用经验"}</li>
+                <li>{isAutonomous
+                  ? "参考当时的小本本、实时服务手册与本单记录"
+                  : isOwnerHandled ? "老板亲自判断" : "未形成可自主执行的处理依据"}</li>
                 <li>{permissionText(run)}</li>
                 <li>{run.summary}</li>
               </ol>
@@ -563,48 +575,15 @@ function CaseTrace({
           ) : null}
 
           {run.status === "owner_pending" ? (
-            <section className="v04-takeover" aria-label="亲自接管这笔售后">
-              <div>
-                <UserFocus size={20} weight="duotone" aria-hidden="true" />
-                <h3>亲自接管</h3>
-              </div>
-              <p>先在左侧会话用自己的话回复客户，再选择一条已核定的处置路线。</p>
-              {verificationSpec ? (
-                <VerificationWorkbench
-                  spec={verificationSpec}
-                  state={verification}
-                  onChange={(updater) => setVerification((current) => updater(current))}
-                />
-              ) : null}
-              <div>
-                {scenario.routes.map((route) => {
-                  const availability = getTakeoverAvailability(route.action);
-                  const reason = availability.reason ??
-                    (!sentReply ? "请先回复客户" : null);
-                  return (
-                    <button
-                      type="button"
-                      disabled={!availability.allowed || reason !== null}
-                      key={route.action}
-                      onClick={() => {
-                        if (sentReply) {
-                          onTakeOver(
-                            route.action,
-                            sentReply,
-                            verificationSpec ? verification : undefined,
-                          );
-                        }
-                      }}
-                      aria-label={`${takeoverCommand(scenario, route)}，甲方预算 ${currency(route.cost)}，亲自接管${reason ? `，${reason}` : ""}`}
-                    >
-                      <span>{takeoverCommand(scenario, route)}</span>
-                      <small>甲方预算 {currency(route.cost)} · 本单仍依赖老板</small>
-                      {reason ? <small className="v04-takeover-reason">{reason}</small> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
+            <VerificationWorkbench
+              spec={verificationSpec}
+              state={verification}
+              onChange={(updater) => setVerification((current) => updater(current))}
+              orderOperations={takeoverOrderOperations}
+              executeOperationDisabled={!selectedTakeoverAction}
+              onExecuteOperation={executeTakeoverOperation}
+              onUseSuggestedReply={setReplyDraft}
+            />
           ) : null}
         </aside>
       </div>

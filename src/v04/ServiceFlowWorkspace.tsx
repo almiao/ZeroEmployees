@@ -8,7 +8,6 @@ import {
   UserFocus,
 } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
-import { CaseEvidenceWorkbench, evidenceRecordsFor } from "./CaseEvidenceWorkbench";
 import { CustomerServiceChat } from "./CustomerServiceChat";
 import { VerificationWorkbench } from "./VerificationWorkbench";
 import {
@@ -19,7 +18,8 @@ import {
   toggleCitation,
   type VerificationState,
 } from "./verification";
-import { verificationSpecFor } from "./verificationContent";
+import { verificationSpecForScenario } from "./verificationContent";
+import { standardOrderOperations } from "./orderOperations";
 import { PrimaryButton, SecondaryButton } from "./components";
 import { reviewExperienceOptionFor } from "./game";
 import { metricsForRuns, operatingModelForRuns } from "./simulation";
@@ -27,7 +27,6 @@ import type {
   AftersalesAction,
   AftersalesCaseDefinition,
   CaseRun,
-  EvidenceKind,
   NotebookVersion,
   CustomerServiceLine,
 } from "./types";
@@ -131,25 +130,21 @@ function operationalSteps(
   run: CaseRun,
   notebook: NotebookVersion,
 ): readonly string[] {
-  const verificationSpec = verificationSpecFor(scenario.id);
-  const evidenceSteps = verificationSpec
-    ? verificationSpec.artifacts
-      .filter(({ revealedByFollowUpId }) => !revealedByFollowUpId)
-      .map(({ kind, source }) => `读取${EVIDENCE_LABELS[kind] ?? "原始件"}：${source}`)
-    : evidenceRecordsFor(scenario).map((record) =>
-      `核对${EVIDENCE_LABELS[record.kind] ?? record.label}：${record.finding}`);
-  const recalled = run.recalledPageId ? notebook.pagesById[run.recalledPageId] : null;
-  const learnedCheckSteps = recalled?.option.requiredChecks?.map((check, index, checks) =>
-    `执行小本本核对 ${index + 1}/${checks.length}：${check}`) ?? [];
+  const verificationSpec = verificationSpecForScenario(scenario);
+  const evidenceSteps = verificationSpec.artifacts
+    .filter(({ revealedByFollowUpId }) => !revealedByFollowUpId)
+    .map(({ kind, source }) => `读取${EVIDENCE_LABELS[kind] ?? "原始件"}：${source}`);
+  const usedNotebook = Boolean(run.recalledPageId && notebook.pagesById[run.recalledPageId]);
   const auditStep = run.qualityAuditPassed === undefined
     ? []
     : [run.qualityAuditPassed
         ? `甲方质检通过：处理依据与手册 ${run.citedClauseIds?.join("、") || "依据"} 完整`
-        : `甲方质检击穿：${run.rationale}`];
+        : "甲方质检未通过：本单记录中的核对依据不完整，具体缺项请在结案反馈中查看"];
   return [
     ...evidenceSteps,
-    recalled ? `匹配到经验：“${recalled.sentence}”` : "没有找到能直接套用的经验",
-    ...learnedCheckSteps,
+    usedNotebook
+      ? "欧拉参考当前小本本与实时服务手册处理本单"
+      : "当前小本本没有形成可自主执行的处理依据",
     run.status === "owner_pending"
       ? "检查后发现超出经验或权限，暂停操作并请老板判断"
       : ownerHandled(run)
@@ -205,9 +200,6 @@ export function ServiceFlowWorkspace({
   const [caseIndex, setCaseIndex] = useState(0);
   const [flowStep, setFlowStep] = useState(() => reduceMotion ? Number.MAX_SAFE_INTEGER : 0);
   const [autoRoutine, setAutoRoutine] = useState(false);
-  const [reviewedEvidenceByCase, setReviewedEvidenceByCase] = useState<
-    Readonly<Record<string, readonly EvidenceKind[]>>
-  >({});
   const [verificationByCase, setVerificationByCase] = useState<
     Readonly<Record<string, VerificationState>>
   >({});
@@ -220,6 +212,12 @@ export function ServiceFlowWorkspace({
   >({});
   const [replyDraftByCase, setReplyDraftByCase] = useState<Readonly<Record<string, string>>>({});
   const [sentReplyByCase, setSentReplyByCase] = useState<Readonly<Record<string, string>>>({});
+  const [selectedTakeoverActionByCase, setSelectedTakeoverActionByCase] = useState<
+    Readonly<Record<string, AftersalesAction>>
+  >({});
+  const [selectedRecoveryActionByCase, setSelectedRecoveryActionByCase] = useState<
+    Readonly<Record<string, AftersalesAction>>
+  >({});
   const currentRun = runs[caseIndex] ?? null;
   const currentScenario = currentRun
     ? scenarios.find(({ id }) => id === currentRun.scenarioId) ?? null
@@ -265,10 +263,7 @@ export function ServiceFlowWorkspace({
   const operating = operatingModelForRuns(shownRuns);
   const metrics = metricsForRuns(shownRuns);
   const allDone = currentDone && caseIndex === runs.length - 1;
-  const reviewedEvidence = currentScenario
-    ? reviewedEvidenceByCase[currentScenario.id] ?? []
-    : [];
-  const verificationSpec = currentScenario ? verificationSpecFor(currentScenario.id) : null;
+  const verificationSpec = currentScenario ? verificationSpecForScenario(currentScenario) : null;
   const verification = verificationSpec && currentScenario
     ? verificationByCase[currentScenario.id] ?? initialVerification()
     : null;
@@ -288,6 +283,12 @@ export function ServiceFlowWorkspace({
     : null;
   const replyDraft = currentScenario ? replyDraftByCase[currentScenario.id] ?? "" : "";
   const sentReply = currentScenario ? sentReplyByCase[currentScenario.id] ?? null : null;
+  const selectedTakeoverAction = currentScenario
+    ? selectedTakeoverActionByCase[currentScenario.id] ?? null
+    : null;
+  const selectedRecoveryAction = currentScenario
+    ? selectedRecoveryActionByCase[currentScenario.id] ?? null
+    : null;
   const failedAttemptLines = autonomousFailure && currentScenario && lastAttempt
     ? currentScenario.routes.find(({ action }) => action === lastAttempt.action)
       ?.outcomeTranscript.filter(({ speaker }) => speaker === "vera").map(({ text }) => text) ?? []
@@ -314,6 +315,67 @@ export function ServiceFlowWorkspace({
   const selectedReviewChecks = reviewOption
     ? selectedReviewChecksByCase[currentRun.scenarioId] ?? reviewOption.requiredChecks ?? []
     : [];
+  const takeoverOrderOperations = currentRun?.status === "owner_pending" && currentScenario
+    ? standardOrderOperations({
+      scenario: currentScenario,
+      selectedAction: selectedTakeoverAction,
+      getAvailability: (action) => getTakeoverAvailability(currentRun.scenarioId, action),
+      onSelect: (action) => setSelectedTakeoverActionByCase((current) => ({
+        ...current,
+        [currentScenario.id]: action,
+      })),
+    })
+    : [];
+  const executeTakeoverOperation = () => {
+    if (!selectedTakeoverAction || !currentRun || !currentScenario) return;
+    onTakeOver(
+      currentRun.scenarioId,
+      selectedTakeoverAction,
+      sentReply ?? undefined,
+      verification ?? undefined,
+    );
+    setSelectedTakeoverActionByCase((current) => {
+      const next = { ...current };
+      delete next[currentScenario.id];
+      return next;
+    });
+    setSentReplyByCase((current) => {
+      const next = { ...current };
+      delete next[currentScenario.id];
+      return next;
+    });
+  };
+  const recoveryOrderOperations = unresolvedCase && continuationAnchor && currentRun && currentScenario
+    ? standardOrderOperations({
+      scenario: currentScenario,
+      selectedAction: selectedRecoveryAction,
+      getAvailability: (action) => getRecoveryAvailability(currentRun.scenarioId, action),
+      onSelect: (action) => setSelectedRecoveryActionByCase((current) => ({
+        ...current,
+        [currentScenario.id]: action,
+      })),
+    })
+    : [];
+  const executeRecoveryOperation = () => {
+    if (!selectedRecoveryAction || !continuationAnchor || !currentRun || !currentScenario) return;
+    onRecover(
+      currentRun.scenarioId,
+      selectedRecoveryAction,
+      continuationAnchor,
+      sentReply ?? undefined,
+      verification ?? undefined,
+    );
+    setSelectedRecoveryActionByCase((current) => {
+      const next = { ...current };
+      delete next[currentScenario.id];
+      return next;
+    });
+    setSentReplyByCase((current) => {
+      const next = { ...current };
+      delete next[currentScenario.id];
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!currentScenario || currentDone || reduceMotion) return;
@@ -502,19 +564,11 @@ export function ServiceFlowWorkspace({
                     current[currentScenario.id] ?? initialVerification(),
                   ),
                 }))}
+                orderOperations={takeoverOrderOperations}
+                executeOperationDisabled={!selectedTakeoverAction}
+                onExecuteOperation={executeTakeoverOperation}
               />
-            ) : (
-              <CaseEvidenceWorkbench
-                scenario={currentScenario}
-                reviewedKinds={reviewedEvidence}
-                onReview={(kind) => setReviewedEvidenceByCase((current) => ({
-                  ...current,
-                  [currentScenario.id]: current[currentScenario.id]?.includes(kind)
-                    ? current[currentScenario.id]
-                    : [...(current[currentScenario.id] ?? []), kind],
-                }))}
-              />
-            )
+            ) : null
           ) : (
             <section className="v04-operation-log" aria-live="polite" aria-label="当前处理步骤">
               <h2>欧拉的处理记录</h2>
@@ -578,98 +632,15 @@ export function ServiceFlowWorkspace({
                           current[currentScenario.id] ?? initialVerification(),
                         ),
                       }))}
+                      orderOperations={recoveryOrderOperations}
+                      executeOperationDisabled={!selectedRecoveryAction}
+                      onExecuteOperation={executeRecoveryOperation}
                     />
-                  ) : (
-                    <CaseEvidenceWorkbench
-                      scenario={currentScenario}
-                      reviewedKinds={reviewedEvidence}
-                      onReview={(kind) => setReviewedEvidenceByCase((current) => ({
-                        ...current,
-                        [currentScenario.id]: current[currentScenario.id]?.includes(kind)
-                          ? current[currentScenario.id]
-                          : [...(current[currentScenario.id] ?? []), kind],
-                      }))}
-                    />
-                  )}
-                  <div className="v04-correction-routes">
-                    {currentScenario.routes.filter(({ action }) => action !== lastAttempt?.action)
-                      .map((route) => {
-                        const availability = getRecoveryAvailability(currentRun.scenarioId, route.action);
-                        const reason = availability.reason ??
-                          (!sentReply ? "请先在左侧会话回复客户" : null);
-                        return (
-                          <button
-                            type="button"
-                            disabled={!availability.allowed || reason !== null}
-                            key={route.action}
-                            onClick={() => {
-                              if (!sentReply) return;
-                              onRecover(
-                                currentRun.scenarioId,
-                                route.action,
-                                continuationAnchor,
-                                sentReply,
-                                verification ?? undefined,
-                              );
-                              setSentReplyByCase((current) => {
-                                const next = { ...current };
-                                delete next[currentScenario.id];
-                                return next;
-                              });
-                            }}
-                          >
-                            <span>{ACTION_LABELS[route.action]}</span>
-                            <small>{currency(route.cost)}{reason ? `，${reason}` : ""}</small>
-                          </button>
-                        );
-                      })}
-                  </div>
+                  ) : null}
                 </>
               ) : autonomousFailure ? (
                 <p>点击左侧欧拉本次处置中的一条蓝色回复，告诉她问题出在哪里。</p>
               ) : <p>客户还没有给出明确反馈，请继续当前会话。</p>}
-            </section>
-          ) : null}
-
-          {currentDone && currentRun.status === "owner_pending" ? (
-            <section className="v04-inline-takeover" aria-label="老板接管当前订单">
-              <div>
-                <UserFocus size={18} weight="duotone" aria-hidden="true" />
-                <h2>老板接管</h2>
-              </div>
-              <p>先在左侧用自己的话回复客户，再选择退款、换货、维修等售后动作。</p>
-              <div>
-                {currentScenario.routes.map((route) => {
-                  const availability = getTakeoverAvailability(currentRun.scenarioId, route.action);
-                  const reason = availability.reason ??
-                    (!sentReply ? "请先在左侧会话回复客户" : null);
-                  return (
-                    <button
-                      type="button"
-                      disabled={!availability.allowed || reason !== null}
-                      key={route.action}
-                      aria-label={`${ACTION_LABELS[route.action]}，甲方预算 ${currency(route.cost)}${reason ? `，${reason}` : ""}`}
-                      onClick={() => {
-                        if (!sentReply) return;
-                        onTakeOver(
-                          currentRun.scenarioId,
-                          route.action,
-                          sentReply,
-                          verification ?? undefined,
-                        );
-                        setSentReplyByCase((current) => {
-                          const next = { ...current };
-                          delete next[currentScenario.id];
-                          return next;
-                        });
-                      }}
-                    >
-                      <span>{ACTION_LABELS[route.action]}</span>
-                      <small>{currency(route.cost)}{reason ? `，${reason}` : ""}</small>
-                    </button>
-                  );
-                })}
-              </div>
             </section>
           ) : null}
 
@@ -684,21 +655,24 @@ export function ServiceFlowWorkspace({
               {reviewOption.requiredChecks?.length ? (
                 <fieldset className="v04-teaching-checks">
                   <legend>下次我需要核对哪几项？</legend>
-                  <p>只会执行你写进小本本的项目；漏教的边界可能在回声单里击穿。</p>
+                  <p>只会执行你写进小本本的项目；遗漏的核对项可能在后续相似订单中暴露。</p>
                   {reviewOption.requiredChecks.map((check) => (
                     <label key={check}>
                       <input
                         type="checkbox"
                         checked={selectedReviewChecks.includes(check)}
-                        onChange={(event) => setSelectedReviewChecksByCase((current) => {
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setSelectedReviewChecksByCase((current) => {
                           const previous = current[currentRun.scenarioId] ?? reviewOption.requiredChecks ?? [];
                           return {
                             ...current,
-                            [currentRun.scenarioId]: event.currentTarget.checked
+                            [currentRun.scenarioId]: checked
                               ? [...new Set([...previous, check])]
                               : previous.filter((candidate) => candidate !== check),
                           };
-                        })}
+                          });
+                        }}
                       />
                       <span>{check}</span>
                     </label>

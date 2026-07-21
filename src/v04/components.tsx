@@ -23,6 +23,7 @@ import {
 } from "./simulation";
 import type { V04GameState } from "./game";
 import type { CaseRun, NotebookVersion } from "./types";
+import { WorkspaceAccessProvider } from "./workspaceAccess";
 import { ManualReader } from "./VerificationWorkbench";
 
 const PROGRESS = ["试运营", "扩张", "全量结算"] as const;
@@ -395,8 +396,13 @@ export function AppFrame({
 }) {
   const notebookTriggerRef = useRef<HTMLButtonElement>(null);
   const [manualOpen, setManualOpen] = useState(false);
+  const [workspaceNotebookAvailable, setWorkspaceNotebookAvailable] = useState(false);
   const stalePageCount = game.notebook.activePageIds.filter((pageId) =>
     Boolean(game.notebook.pagesById[pageId]?.staleReason)).length;
+
+  useEffect(() => {
+    setWorkspaceNotebookAvailable(Boolean(document.querySelector(".v04-verify-workbench")));
+  }, [game.stage, children]);
 
   return (
     <div className="v04-shell">
@@ -426,7 +432,7 @@ export function AppFrame({
             <DownloadSimple size={19} weight="bold" aria-hidden="true" />
             导出经营记录
           </button>
-          <button
+          {!workspaceNotebookAvailable ? <button
             className="v04-notebook-toggle"
             ref={notebookTriggerRef}
             type="button"
@@ -437,7 +443,7 @@ export function AppFrame({
             <Notebook size={19} weight="duotone" aria-hidden="true" />
             欧拉的小本本
             {stalePageCount > 0 ? <span>{stalePageCount} 条待复核</span> : null}
-          </button>
+          </button> : null}
         </div>
       </header>
       {exportStatus ? (
@@ -471,7 +477,14 @@ export function AppFrame({
           <button type="button" onClick={onToggleNotebook}>打开小本本复核</button>
         </div>
       ) : null}
-      <main className="v04-main">{children}</main>
+      <WorkspaceAccessProvider value={{
+        notebookOpen,
+        onToggleNotebook,
+        notebookTriggerRef,
+        stalePageCount,
+      }}>
+        <main className="v04-main">{children}</main>
+      </WorkspaceAccessProvider>
       <NotebookDrawer
         open={notebookOpen}
         book={game.notebook}

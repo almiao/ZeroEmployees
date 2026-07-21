@@ -159,6 +159,20 @@ describe("V0.4 persistence", () => {
     expectDeepFrozen(loaded);
   });
 
+  it("roundtrips an authored subset of review checks", () => {
+    let game = broadTrialReview("review-check-subset");
+    game = gameReducer(game, {
+      type: "save_review_experience",
+      caseId: "t03",
+      requiredChecks: ["主板没有腐蚀"],
+    });
+
+    const loaded = loadGame(serializeGame(game, SAVED_AT));
+    expect(loaded).toEqual(game);
+    expect(loaded?.notebook.pagesById["page-review-t03"].option.requiredChecks)
+      .toEqual(["主板没有腐蚀"]);
+  });
+
   it("accepts every reducer-produced persistence boundary", () => {
     const welcome = createGame("welcome");
     const teaching = gameReducer(welcome, { type: "start" });
@@ -203,37 +217,25 @@ describe("V0.4 persistence", () => {
     }
   });
 
-  it("roundtrips the applied manual supplement and its acknowledged page", () => {
+  it("roundtrips a live manual supplement without making experience stale", () => {
     const expanded = gameReducer(passTrial("supplement-roundtrip"), {
       type: "expand_with_cash",
     });
-    const stalePage = expanded.notebook.pagesById["page-review-t03"];
+    const updatedPage = expanded.notebook.pagesById["page-review-t03"];
 
-    expect(stalePage.staleReason).toContain("补充通知 2026-07：浸液争议复核已生效");
+    expect(updatedPage.staleReason).toBeNull();
     expect(loadGame(serializeGame(expanded, SAVED_AT))).toEqual(expanded);
-
-    const acknowledged = gameReducer(expanded, {
-      type: "acknowledge_supplement",
-      pageId: "page-review-t03",
-    });
-    expect(acknowledged.notebook.pagesById["page-review-t03"].staleReason).toBeNull();
-    expect(loadGame(serializeGame(acknowledged, SAVED_AT))).toEqual(acknowledged);
   });
 
-  it("only accepts the applied notice reason on an affected page after expansion", () => {
+  it("rejects stale manual markers because Euler uses the live manual", () => {
     const trial = passTrial("supplement-whitelist-trial");
     const expanded = gameReducer(trial, { type: "expand_with_cash" });
-    const appliedReason = expanded.notebook.pagesById["page-review-t03"].staleReason;
-    expect(appliedReason).not.toBeNull();
 
     expect(loadMutation(expanded, (state) => {
       state.notebook.pagesById["page-review-t03"].staleReason = "伪造的补充通知";
     })).toBeNull();
     expect(loadMutation(expanded, (state) => {
-      state.notebook.pagesById["page-guided-t01-broad"].staleReason = appliedReason;
-    })).toBeNull();
-    expect(loadMutation(trial, (state) => {
-      state.notebook.pagesById["page-review-t03"].staleReason = appliedReason;
+      state.notebook.pagesById["page-guided-t01-broad"].staleReason = "旧规则";
     })).toBeNull();
   });
 

@@ -2,7 +2,6 @@ import { CheckCircle, ChatCenteredText, Notebook, SkipForward } from "@phosphor-
 import { useEffect, useState } from "react";
 import { PrimaryButton, SecondaryButton } from "./components";
 import { CustomerServiceChat } from "./CustomerServiceChat";
-import { CaseEvidenceWorkbench } from "./CaseEvidenceWorkbench";
 import { VerificationWorkbench } from "./VerificationWorkbench";
 import {
   composeGuidedOption,
@@ -19,20 +18,23 @@ import {
   toggleCitation,
   type VerificationState,
 } from "./verification";
-import { verificationSpecFor } from "./verificationContent";
+import { verificationSpecForScenario } from "./verificationContent";
+import { standardOrderOperations } from "./orderOperations";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
   CaseRun,
-  EvidenceKind,
   GuidedTeachingChoices,
   CustomerServiceLine,
 } from "./types";
 
 const ACTION_LABELS: Readonly<Partial<Record<AftersalesAction, string>>> = {
-  remote_guide: "先远程指导安装",
-  reship_part: "只补发缺少的配件",
-  replace: "直接安排整机换新",
+  remote_guide: "远程指导",
+  reship_part: "补发配件",
+  replace: "订单换新",
+  price_protect: "报销固定费用",
+  repair: "安排维修",
+  return: "订单退货",
 };
 
 function money(value: number): string {
@@ -63,7 +65,7 @@ export function TeachingWorkspace({
   readonly run: CaseRun | null;
   readonly onApprove: (
     action: AftersalesAction,
-    ownerReply: string,
+    ownerReply?: string,
     verificationState?: VerificationState,
   ) => void;
   readonly onConfirm: (choices: GuidedTeachingChoices) => void;
@@ -72,7 +74,6 @@ export function TeachingWorkspace({
   const [selectedAction, setSelectedAction] = useState<AftersalesAction | null>(null);
   const [critiqueId, setCritiqueId] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
-  const [reviewedEvidence, setReviewedEvidence] = useState<readonly EvidenceKind[]>([]);
   const [verification, setVerification] = useState<VerificationState>(initialVerification);
   const [replyDraft, setReplyDraft] = useState("");
   const [sentReply, setSentReply] = useState<string | null>(null);
@@ -81,7 +82,6 @@ export function TeachingWorkspace({
     setSelectedAction(null);
     setCritiqueId(null);
     setAnswers({});
-    setReviewedEvidence([]);
     setVerification(initialVerification());
     setReplyDraft("");
     setSentReply(null);
@@ -96,9 +96,9 @@ export function TeachingWorkspace({
         examples: guidedBoundaryExamples(scenario.id, choices),
       }
     : null;
-  const verificationSpec = verificationSpecFor(scenario.id);
-  const citations = verificationSpec ? activeCitations(verificationSpec, verification) : [];
-  const comparison = verificationSpec ? citationComparison(verificationSpec, verification) : null;
+  const verificationSpec = verificationSpecForScenario(scenario);
+  const citations = activeCitations(verificationSpec, verification);
+  const comparison = citationComparison(verificationSpec, verification);
   const completedRoute = run
     ? scenario.routes.find(({ action }) => action === run.action) ?? null
     : null;
@@ -122,6 +122,16 @@ export function TeachingWorkspace({
       ? [openingLine, { speaker: "owner", text: sentReply }]
       : [openingLine];
   const resolved = Boolean(run?.satisfied && !run.repeatCase && !run.majorIncident);
+  const orderOperations = standardOrderOperations({
+    scenario,
+    selectedAction,
+    onSelect: setSelectedAction,
+  });
+  const executeSelectedOperation = () => selectedAction && onApprove(
+    selectedAction,
+    sentReply ?? undefined,
+    verification,
+  );
 
   return (
     <section className="v04-teaching" aria-labelledby="v04-teaching-case-title">
@@ -151,7 +161,7 @@ export function TeachingWorkspace({
             ? resolved ? "本次客户问题已解决" : "当前方案未解决问题，客户仍在等待"
             : sentReply
               ? "回复已进入会话；现在从右侧选择售后动作"
-              : "用自己的话回复客户。Enter 发送，Shift+Enter 换行"}
+              : "回复客户为可选操作，也可以直接从右侧处理订单"}
           composer={!run && !sentReply ? {
             value: replyDraft,
             placeholder: "说明你核对到了什么、准备怎样继续处理…",
@@ -175,67 +185,33 @@ export function TeachingWorkspace({
             setVerification((current) => toggleCitation(verificationSpec, current, citationId)) : undefined}
         />
 
-        <section className="v04-correction" aria-labelledby="v04-correction-title">
-          <div className="v04-panel-heading">
+        <section
+          className={`v04-correction${run ? "" : " is-decision"}`}
+          aria-labelledby={run ? "v04-correction-title" : undefined}
+          aria-label={run ? undefined : "订单处理后台"}
+        >
+          {run ? <div className="v04-panel-heading">
             <Notebook size={20} weight="duotone" aria-hidden="true" />
             <div>
-              <h2 id="v04-correction-title">{run
-                ? "本单处理结果"
-                : "你来决定怎么处理这笔真实订单"}</h2>
-              <p>{run
-                ? "先看客户、成本、时效与质检结果，再决定是否把这次判断教给欧拉。"
-                : "这是合同里的真实订单，处置结果会影响客户满意度和甲方预算。"}</p>
+              <h2 id="v04-correction-title">本单处理结果</h2>
+              <p>先看客户、成本、时效与质检结果，再决定是否把这次判断教给欧拉。</p>
             </div>
-          </div>
+          </div> : null}
 
           {!run ? (
-            <>
-              {verificationSpec ? (
+            <div className="v04-decision-workspace">
+              <div className="v04-decision-workspace-content">
                 <VerificationWorkbench
                   spec={verificationSpec}
                   state={verification}
                   onChange={(updater) => setVerification((current) => updater(current))}
+                  orderOperations={orderOperations}
+                  executeOperationDisabled={!selectedAction}
+                  onExecuteOperation={executeSelectedOperation}
+                  onUseSuggestedReply={setReplyDraft}
                 />
-              ) : (
-                <CaseEvidenceWorkbench
-                  scenario={scenario}
-                  reviewedKinds={reviewedEvidence}
-                  onReview={(kind) => setReviewedEvidence((current) =>
-                    current.includes(kind) ? current : [...current, kind])}
-                />
-              )}
-              <div className="v04-guided-actions" role="group" aria-label="选择售后动作">
-                {scenario.routes.map((route) => {
-                  const reason = !sentReply ? "请先在会话中回复客户" : null;
-                  return (
-                    <button
-                      type="button"
-                      key={route.action}
-                      disabled={reason !== null}
-                      aria-pressed={selectedAction === route.action}
-                      aria-label={`${ACTION_LABELS[route.action] ?? route.summary}，甲方预算 ${money(route.cost)}${reason ? `，${reason}` : ""}`}
-                      onClick={() => setSelectedAction(route.action)}
-                    >
-                      <span>{ACTION_LABELS[route.action] ?? route.summary}</span>
-                      <small>甲方预算 {money(route.cost)}{reason ? ` · ${reason}` : ""}</small>
-                    </button>
-                  );
-                })}
               </div>
-              <div className="v04-action-row">
-                <PrimaryButton
-                  disabled={!selectedAction || !sentReply}
-                  onClick={() => selectedAction && sentReply && onApprove(
-                    selectedAction,
-                    sentReply,
-                    verificationSpec ? verification : undefined,
-                  )}
-                >
-                  <CheckCircle size={19} weight="bold" aria-hidden="true" />
-                  确认并执行
-                </PrimaryButton>
-              </div>
-            </>
+            </div>
           ) : (
             <>
               <section className={`v04-guided-result ${run.satisfied ? "is-success" : "is-warning"}`} aria-label="订单处理结果">

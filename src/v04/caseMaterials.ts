@@ -1,7 +1,7 @@
 import type { EvidenceKind } from "./types";
 
 export interface CaseMaterialSection {
-  readonly id: "customer_order" | "product_service" | "fulfillment" | "policy";
+  readonly id: "customer_info" | "order_info" | "logistics_info" | "operations" | "service_manual" | "product_manual";
   readonly label: string;
   readonly kinds: readonly EvidenceKind[];
 }
@@ -11,8 +11,10 @@ export interface CaseMaterialSection {
  * 避免玩家把“页面长得不一样”误当成案件线索。
  */
 export const CASE_MATERIAL_SECTIONS: readonly CaseMaterialSection[] = [
-  { id: "customer_order", label: "客户与订单", kinds: ["customer", "order"] },
-  { id: "product_service", label: "产品与设备", kinds: ["device", "photo"] },
-  { id: "fulfillment", label: "履约与售后", kinds: ["logistics", "account"] },
-  { id: "policy", label: "政策依据", kinds: ["policy"] },
+  { id: "customer_info", label: "客户信息", kinds: ["customer", "account"] },
+  { id: "order_info", label: "订单信息", kinds: ["order", "photo", "device"] },
+  { id: "logistics_info", label: "物流信息", kinds: ["logistics"] },
+  { id: "operations", label: "订单操作", kinds: [] },
+  { id: "service_manual", label: "服务手册", kinds: ["policy"] },
+  { id: "product_manual", label: "产品手册", kinds: [] },
 ];

@@ -5,6 +5,8 @@
  * finding/tone；玩家与欧拉都通过 verification.ts 的同一套规则生成 flags。
  */
 
+import { evidenceRecordsFor } from "./CaseEvidenceWorkbench";
+import type { AftersalesCaseDefinition } from "./types";
 import type { CaseVerificationSpec } from "./verification";
 import { assertVerificationSpec } from "./verification";
 
@@ -26,7 +28,7 @@ const T01_SPEC: CaseVerificationSpec = {
       { id: "t01-reason-scope", kind: "scope", label: "缺件范围需要澄清", detail: "客户一次主张缺少两件物品，需要逐件确认包装层与槽位。" },
       { id: "t01-reason-proof", kind: "provenance", label: "开箱材料需要核实", detail: "补发前需要确认照片来自本次签收后的完整包装。" },
     ],
-    followUpIds: ["t01-ask-full-box", "t01-ask-courier"],
+    followUpIds: ["t01-ask-full-box"],
     findingIds: ["t01-photo-after-delivery", "t01-confirmed-missing-charger"],
   }],
   responseEfficiencyTarget: 3,
@@ -96,13 +98,6 @@ const T01_SPEC: CaseVerificationSpec = {
       approach: "clarify",
       responseKind: "corrected",
       revisedStatement: "数据线已经找到，目前确认缺少氮化镓充电器。",
-    },
-    {
-      id: "t01-ask-courier",
-      label: "向快递员确认箱体重量",
-      target: "logistics",
-      response: "站点只保留包裹总重，没有逐件称重记录，未提供新的判断依据。",
-      turnCost: 1,
     },
   ],
   missResponse: "这两项之间没有足以支持缺件判断的关系。",
@@ -752,6 +747,53 @@ const SPECS_BY_CASE: ReadonlyMap<string, CaseVerificationSpec> = new Map(
 
 export function verificationSpecFor(caseId: string): CaseVerificationSpec | null {
   return SPECS_BY_CASE.get(caseId) ?? null;
+}
+
+const GENERIC_SPECS = new Map<string, CaseVerificationSpec>();
+
+/**
+ * 所有客服界面共用同一套后台。深度案例使用作者化核验关系，普通案例则把
+ * 已有订单资料适配成同样的原始件结构，避免退回旧版“后台资料”布局。
+ */
+export function verificationSpecForScenario(
+  scenario: AftersalesCaseDefinition,
+): CaseVerificationSpec {
+  const authored = verificationSpecFor(scenario.id);
+  if (authored) return authored;
+  const cached = GENERIC_SPECS.get(scenario.id);
+  if (cached) return cached;
+
+  const opening = scenario.transcript.find(({ speaker }) => speaker === "customer")
+    ?? scenario.transcript[0];
+  const spec: CaseVerificationSpec = {
+    caseId: scenario.id,
+    statements: opening ? [{
+      id: `${scenario.id}-statement`,
+      speaker: scenario.customer,
+      quote: opening.text,
+      reasons: [],
+      followUpIds: [],
+      findingIds: [],
+    }] : [],
+    artifacts: evidenceRecordsFor(scenario).map((record) => ({
+      id: `${scenario.id}-${record.kind}`,
+      kind: record.kind,
+      source: record.source,
+      fields: [
+        {
+          id: `${scenario.id}-${record.kind}-record`,
+          label: record.label,
+          value: record.detail,
+        },
+      ],
+    })),
+    findings: [],
+    decoys: [],
+    missResponse: "这两项资料暂未形成需要单独标记的核验关系。",
+    routeRequirements: {},
+  };
+  GENERIC_SPECS.set(scenario.id, spec);
+  return spec;
 }
 
 export function deepCaseIds(): readonly string[] {

@@ -11,6 +11,7 @@ import {
   type V04GameState,
 } from "./game";
 import { INITIAL_TRIAL_AUTHORITY, REQUIRED_TOOL_BY_ACTION } from "./notebook";
+import { SERVICE_MANUAL } from "./manual";
 import { FULL_ONE_CASES, FULL_TWO_CASES, TRIAL_CASES } from "./scenarios";
 import { metricsForRuns } from "./simulation";
 import type { AftersalesAction, CaseRun, ContractSettlement } from "./types";
@@ -305,12 +306,8 @@ describe("V0.4 contract game", () => {
     expect(game.stage).toBe("full_one_review");
     expect(game.company.cash).toBe(cashBeforeExpansion - 600);
     expect(game.authority).toEqual(FULL_AUTHORITY);
-    expect(game.notebook.pagesById["page-review-t03"]?.staleReason).toMatch(/浸液争议复核/);
-    game = gameReducer(game, {
-      type: "acknowledge_supplement",
-      pageId: "page-review-t03",
-    });
     expect(game.notebook.pagesById["page-review-t03"]?.staleReason).toBeNull();
+    expect(game.notebook.pagesById["page-review-t03"]?.manualVersion).toBe(SERVICE_MANUAL.version);
     game = gameReducer(game, { type: "submit_full_one" });
     expect(game.stage).toBe("full_two_review");
     game = gameReducer(game, { type: "submit_full_two" });
@@ -440,7 +437,7 @@ describe("V0.4 contract game", () => {
       .toThrow("当前阶段不能关闭售后单");
   });
 
-  it("requires visible unique audits and a pending authored takeover route", () => {
+  it("requires visible unique audits and lets the owner try non-authored operations", () => {
     let game = teachBroadTrial("session-audit-takeover");
     expect(() => gameReducer(game, { type: "deep_audit", caseId: "t03" })).toThrow(
       "请先打开这笔售后",
@@ -450,9 +447,20 @@ describe("V0.4 contract game", () => {
     expect(() => gameReducer(game, { type: "deep_audit", caseId: "t03" })).toThrow(
       "这笔售后已经深查过",
     );
-    expect(() =>
-      gameReducer(game, { type: "take_over", caseId: "t03", action: "remote_guide" }),
-    ).toThrow("这笔售后没有这种处置方案");
+    let fallbackGame = teachBroadTrial("session-fallback-takeover");
+    const fallbackBudget = fallbackGame.trialBudgetRemaining;
+    fallbackGame = gameReducer(fallbackGame, {
+      type: "take_over",
+      caseId: "t03",
+      action: "remote_guide",
+    });
+    expect(fallbackGame.trialBudgetRemaining).toBe(fallbackBudget - 10);
+    expect(fallbackGame.trialRuns.find(({ scenarioId }) => scenarioId === "t03")).toMatchObject({
+      status: "completed",
+      action: "remote_guide",
+      satisfied: false,
+      repeatCase: true,
+    });
 
     const beforeRuns = game.trialRuns;
     const beforeBudget = game.trialBudgetRemaining;
@@ -734,10 +742,6 @@ describe("V0.4 contract game", () => {
     game = gameReducer(game, { type: "submit_trial" });
     expect(game.trialSettlement?.passed).toBe(true);
     game = gameReducer(game, { type: "expand_with_cash" });
-    game = gameReducer(game, {
-      type: "acknowledge_supplement",
-      pageId: "page-review-t03",
-    });
     expect(game.fullOneRuns.find(({ scenarioId }) => scenarioId === "f04")?.status).toBe(
       "owner_pending",
     );

@@ -1,6 +1,10 @@
-import { ArrowRight, ClipboardText } from "@phosphor-icons/react";
+import { ArrowRight, ClipboardText, FileText } from "@phosphor-icons/react";
 import { useEffect, useReducer, useRef, useState, type Dispatch } from "react";
-import { TRIAL_CONTRACT } from "./contracts";
+import {
+  CLIENT_NAME,
+  TRIAL_CONTRACT,
+  TRIAL_CONTRACT_NUMBER,
+} from "./contracts";
 import { AppFrame, Ledger, PrimaryButton } from "./components";
 import {
   FULL_AUTHORITY,
@@ -17,6 +21,7 @@ import { FULL_ONE_CASES, FULL_TWO_CASES, TRIAL_CASES } from "./scenarios";
 import { SettlementWorkspace } from "./SettlementWorkspace";
 import { TeachingWorkspace } from "./TeachingWorkspace";
 import { downloadGameExport, persistCommittedGame, restoreGame } from "./telemetry";
+import { TrialContractDocument } from "./TrialContractDocument";
 import type { AftersalesCaseDefinition, CaseRun, GameStage } from "./types";
 
 const PERSISTENCE_WARNING =
@@ -27,79 +32,111 @@ function money(value: number): string {
 }
 
 function Welcome({ onStart }: { readonly onStart: () => void }) {
-  return (
-    <section className="v04-welcome" aria-labelledby="v04-welcome-title">
-      <div className="v04-contract-brief">
-        <p className="v04-kicker">
-          <ClipboardText size={18} weight="duotone" aria-hidden="true" />
-          8 笔售后 · 试运营委托
-        </p>
-        <h1 id="v04-welcome-title">澜川科技把旗舰手机售后交给了你</h1>
-        <p className="v04-contract-lead">
-          X7 发售期叠加大促，浸液、错发与退货争议正在涌入。你先亲自处理 2 笔复杂客诉并教欧拉怎样用手册，随后让她接手剩余订单。
-        </p>
-        <div className="v04-contract-parties" aria-label="合同双方">
-          <div>
-            <span>委托方</span>
-            <strong>澜川科技</strong>
-          </div>
-          <div>
-            <span>承接方</span>
-            <strong>零员工公司</strong>
-          </div>
-          <div>
-            <span>数字同事</span>
-            <strong>欧拉</strong>
-          </div>
-        </div>
-        <PrimaryButton className="v04-sign-button" onClick={onStart}>
-          签下试运营合同
-          <ArrowRight size={19} weight="bold" aria-hidden="true" />
-        </PrimaryButton>
-      </div>
+  const [contractOpen, setContractOpen] = useState(false);
+  const contractTriggerRef = useRef<HTMLButtonElement>(null);
 
-      <section className="v04-contract-terms" aria-labelledby="v04-contract-terms-title">
-        <div className="v04-section-heading">
-          <span>SL-T-001</span>
-          <h2 id="v04-contract-terms-title">本期合同账本</h2>
+  return (
+    <>
+      <section className="v04-welcome" aria-labelledby="v04-welcome-title">
+        <div className="v04-contract-brief">
+          <p className="v04-kicker">
+            <ClipboardText size={18} weight="duotone" aria-hidden="true" />
+            8 笔售后 · 试运营委托
+          </p>
+          <h1 id="v04-welcome-title">{CLIENT_NAME}把旗舰手机售后交给了你</h1>
+          <p className="v04-contract-lead">
+            X7 发售期叠加大促，浸液、错发与退货争议正在涌入。你先亲自处理 2 笔复杂客诉并教欧拉怎样用手册，随后让她接手剩余订单。
+          </p>
+          <div className="v04-contract-parties" aria-label="合同双方">
+            <div>
+              <span>委托方</span>
+              <strong>{CLIENT_NAME}</strong>
+            </div>
+            <div>
+              <span>承接方</span>
+              <strong>零员工公司</strong>
+            </div>
+            <div>
+              <span>履约工具</span>
+              <strong>数字同事欧拉</strong>
+            </div>
+          </div>
+          <PrimaryButton className="v04-sign-button" onClick={onStart}>
+            签下试运营合同
+            <ArrowRight size={19} weight="bold" aria-hidden="true" />
+          </PrimaryButton>
         </div>
-        <Ledger
-          caption="试运营合同金额"
-          rows={[
-            {
-              label: "甲方处置预算",
-              value: money(TRIAL_CONTRACT.dispositionBudget),
-              note: "专款用于补件、换新、维修等售后处置，不计入公司收入。",
-            },
-            {
-              label: "合同服务费",
-              value: money(TRIAL_CONTRACT.serviceFee),
-              note: "完成本期交付后确认，是零员工公司的经营收入。",
-              tone: "healthy",
-            },
-            {
-              label: "履约运营成本",
-              value: money(TRIAL_CONTRACT.operatingCost),
-              note: "由公司承担，结算时计入本期经营结果。",
-            },
-          ]}
-        />
-        <dl className="v04-contract-targets">
-          <div>
-            <dt>按时结案</dt>
-            <dd>{TRIAL_CONTRACT.onTimeTarget}/{TRIAL_CONTRACT.caseCount}</dd>
+
+        <section className="v04-contract-terms" aria-labelledby="v04-contract-terms-title">
+          <div className="v04-section-heading">
+            <span>{TRIAL_CONTRACT_NUMBER}</span>
+            <h2 id="v04-contract-terms-title">试运营合同摘要</h2>
           </div>
-          <div>
-            <dt>满意客户</dt>
-            <dd>{TRIAL_CONTRACT.satisfactionTarget}/{TRIAL_CONTRACT.caseCount}</dd>
+          <div className="v04-contract-summary-scope">
+            <p><span>服务范围</span><strong>{TRIAL_CONTRACT.caseCount} 笔指定手机售后</strong></p>
+            <p><span>合同期限</span><strong>签署后至试运营验收</strong></p>
           </div>
-          <div>
-            <dt>重大事故</dt>
-            <dd>0 次</dd>
+          <Ledger
+            caption="试运营合同金额"
+            rows={[
+              {
+                label: "甲方处置预算",
+                value: money(TRIAL_CONTRACT.dispositionBudget),
+                note: "专款用于补件、换新、维修等售后处置，不计入公司收入。",
+              },
+              {
+                label: "合同服务费",
+                value: money(TRIAL_CONTRACT.serviceFee),
+                note: "完成本期交付后确认，是零员工公司的经营收入。",
+                tone: "healthy",
+              },
+              {
+                label: "履约运营成本",
+                value: money(TRIAL_CONTRACT.operatingCost),
+                note: "由公司承担，结算时计入本期经营结果。",
+              },
+            ]}
+          />
+          <dl className="v04-contract-targets">
+            <div>
+              <dt>按时结案</dt>
+              <dd>至少 {TRIAL_CONTRACT.onTimeTarget}/{TRIAL_CONTRACT.caseCount}</dd>
+            </div>
+            <div>
+              <dt>满意客户</dt>
+              <dd>至少 {TRIAL_CONTRACT.satisfactionTarget}/{TRIAL_CONTRACT.caseCount}</dd>
+            </div>
+            <div>
+              <dt>重大事故</dt>
+              <dd>0 次</dd>
+            </div>
+          </dl>
+          <div className="v04-contract-summary-risk" aria-label="合同结算要点">
+            <h3>结算要点</h3>
+            <ul>
+              <li>质量达标奖励 ¥150，预算支出不超过 ¥600 再奖励 ¥150。</li>
+              <li>时效或满意度未达标，每项扣 ¥200；每次重大事故扣 ¥300。</li>
+              <li>满意客户低于 4/8 仅确认 40% 服务费；两次重大事故终止合同。</li>
+            </ul>
           </div>
-        </dl>
+          <button
+            ref={contractTriggerRef}
+            className="v04-button v04-button-secondary v04-contract-document-trigger"
+            type="button"
+            onClick={() => setContractOpen(true)}
+            aria-expanded={contractOpen}
+          >
+            <FileText size={18} weight="duotone" aria-hidden="true" />
+            查看完整合同
+          </button>
+        </section>
       </section>
-    </section>
+      <TrialContractDocument
+        open={contractOpen}
+        onClose={() => setContractOpen(false)}
+        triggerRef={contractTriggerRef}
+      />
+    </>
   );
 }
 

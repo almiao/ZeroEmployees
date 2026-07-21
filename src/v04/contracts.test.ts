@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyCashExpansion,
   applyLoanExpansion,
+  CLIENT_NAME,
   EXPANSION_COST,
   EXPANSION_LOAN_PRINCIPAL,
   EXPANSION_LOAN_REPAYMENT,
@@ -9,13 +10,16 @@ import {
   INITIAL_COMPANY,
   settleContract,
   TRIAL_CONTRACT,
+  TRIAL_CONTRACT_NUMBER,
 } from "./contracts";
 
 describe("V0.4 contract constants", () => {
   it("keeps client disposition budgets separate from company cash", () => {
     expect(INITIAL_COMPANY).toEqual({ cash: 800, loanBalance: 0 });
+    expect(CLIENT_NAME).toBe("澜川科技");
+    expect(TRIAL_CONTRACT_NUMBER).toBe("LC-AF-T-001");
     expect(TRIAL_CONTRACT).toEqual({
-      id: "songlan-trial",
+      id: "lanchuan-trial",
       phase: "trial",
       caseCount: 8,
       dispositionBudget: 700,
@@ -31,7 +35,7 @@ describe("V0.4 contract constants", () => {
       incidentPenalty: 300,
     });
     expect(FULL_CONTRACT).toEqual({
-      id: "songlan-full",
+      id: "lanchuan-full",
       phase: "full",
       caseCount: 16,
       dispositionBudget: 5000,

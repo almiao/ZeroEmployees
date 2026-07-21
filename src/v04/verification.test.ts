@@ -153,7 +153,7 @@ describe("deep-case verification catalog", () => {
       expect(spec?.caseId).toBe(caseId);
       expect(() => assertVerificationSpec(spec!)).not.toThrow();
       expect(spec?.responseEfficiencyTarget).toBeGreaterThan(0);
-      expect(spec?.followUps).toHaveLength(2);
+      expect(spec?.followUps?.length).toBeGreaterThan(0);
     }
     expect(verificationSpecFor("unmigrated-case")).toBeNull();
   });

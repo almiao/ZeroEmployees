@@ -6,12 +6,14 @@ import type {
 } from "./types";
 
 export const INITIAL_COMPANY: CompanyState = { cash: 800, loanBalance: 0 };
+export const CLIENT_NAME = "澜川科技";
+export const TRIAL_CONTRACT_NUMBER = "LC-AF-T-001";
 export const EXPANSION_COST = 600;
 export const EXPANSION_LOAN_PRINCIPAL = 500;
 export const EXPANSION_LOAN_REPAYMENT = 650;
 
 export const TRIAL_CONTRACT: ContractDefinition = {
-  id: "songlan-trial",
+  id: "lanchuan-trial",
   phase: "trial",
   caseCount: 8,
   dispositionBudget: 700,
@@ -28,7 +30,7 @@ export const TRIAL_CONTRACT: ContractDefinition = {
 };
 
 export const FULL_CONTRACT: ContractDefinition = {
-  id: "songlan-full",
+  id: "lanchuan-full",
   phase: "full",
   caseCount: 16,
   dispositionBudget: 5000,

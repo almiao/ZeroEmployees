@@ -141,7 +141,9 @@ export function CustomerServiceChat({
           <strong>{customer}</strong>
           <span>{subject}</span>
         </div>
-        <span className="v04-service-chat-status">{status}</span>
+        <span className={`v04-service-chat-status${status.includes("等待老板") ? " is-owner-pending" : ""}`}>
+          {status}
+        </span>
       </div>
 
       <div className="v04-service-chat-channel">
@@ -213,7 +215,7 @@ export function CustomerServiceChat({
                     aria-label={`${citationActive ? "取消引用" : "引用"}客户消息：${citationRef.quote}`}
                   >
                     <Quotes size={13} weight="bold" aria-hidden="true" />
-                    {citationActive ? "已引用" : "引用"}
+                    <span className="v04-visually-hidden">{citationActive ? "已引用" : "引用"}</span>
                   </button>
                 ) : null}
               </div>

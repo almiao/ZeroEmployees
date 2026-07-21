@@ -2,7 +2,7 @@
 
 这里保存已经停止作为当前设计目标、但对后续决策仍有价值的验证规格与结论。归档设计可能仍对应仓库中最近一份可玩快照;“归档”不自动表示它经过外部试玩或已经被证伪。归档文件不是当前需求,不得从中直接恢复功能或沿用通过标准。
 
-产品最高层方向见 [`../PRODUCT_NORTH_STAR.md`](../PRODUCT_NORTH_STAR.md)；当前首作方案见 [`../GAME_DESIGN_v3.md`](../GAME_DESIGN_v3.md)；当前验证规格见 [`../VALIDATION_SLICE_V0_3.md`](../VALIDATION_SLICE_V0_3.md)；当前可玩实现是 `src/v03`。
+产品最高层方向见 [`../PRODUCT_NORTH_STAR.md`](../PRODUCT_NORTH_STAR.md)；当前 V0.5 规格见 [`../superpowers/specs/2026-07-21-v05-shift-attention-clock-and-ai-design.md`](../superpowers/specs/2026-07-21-v05-shift-attention-clock-and-ai-design.md)；当前可玩实现是 `src/v05`。
 
 ## V0
 
@@ -27,6 +27,11 @@
 - [`VALIDATION_SLICE_V0_2_2.md`](VALIDATION_SLICE_V0_2_2.md):一页小本本、真实范围分支、独立值班、事故补句和隔离未见预测的实施规格。
 - [`V0_2_2_TRANSITION.md`](V0_2_2_TRANSITION.md):一次作者自测的证据边界、3/4 未见预测信号、角色风险，以及转向 V0.3 多轮双页冲突的理由。
 - `src/v022` 是历史可玩快照。它完成了单页确定性闭环，但没有经过符合条件的外部目标玩家验证。
+
+## V0.4
+
+- [`V04_FINAL_2026-07-21.md`](V04_FINAL_2026-07-21.md)：V0.4 的最终能力、已知边界、冻结范围与迁移到 V0.5 的依据。
+- `src/v04` 是历史可玩快照，并继续提供作者化案例、实时手册和确定性结算给 V0.5 只读复用。
 
 ## 归档使用规则
 

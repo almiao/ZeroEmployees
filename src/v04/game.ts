@@ -38,6 +38,7 @@ import {
   type VerificationState,
 } from "./verification";
 import { verificationSpecFor } from "./verificationContent";
+import { resolveOrderRoute } from "./orderOperations";
 import type {
   AftersalesAction,
   AftersalesCaseDefinition,
@@ -670,8 +671,7 @@ function approveGuidedAction(
     throw new Error("这笔订单已经完成处置");
   }
   const scenario = guidedScenario(caseId);
-  const route = scenario.routes.find((candidate) => candidate.action === action);
-  if (!route) throw new Error("这笔订单没有这种处置方案");
+  const route = resolveOrderRoute(scenario, action);
   if (route.cost > state.trialBudgetRemaining) throw new Error("甲方处置预算不足");
   return applyIncidentFreeze(deepFreeze({
     ...state,
@@ -896,10 +896,7 @@ export function takeoverAvailability(
     return { allowed: false, reason: "这笔售后已经结案" };
   }
 
-  const route = scenario.routes.find((candidate) => candidate.action === action);
-  if (!route) {
-    return { allowed: false, reason: "这笔售后没有这种处置方案" };
-  }
+  const route = resolveOrderRoute(scenario, action);
 
   const trial = batch.runField === "trialRuns";
   const contractBudget = trial
@@ -933,7 +930,7 @@ function takeOver(
   }
   const batch = currentBatch(state);
   const scenario = visibleCase(state, caseId);
-  const route = scenario.routes.find((candidate) => candidate.action === action)!;
+  const route = resolveOrderRoute(scenario, action);
   const runs = batch.runs.map((run) =>
     run.scenarioId === caseId
       ? manualRun(scenario, route, ownerReply, verificationState)
@@ -962,12 +959,10 @@ function recoverCase(
     throw new Error("这笔售后已经解决或当前不能继续处理");
   }
   if (!correctionAnchor.trim()) throw new Error("请先点出欧拉哪句话有问题");
-  if (action === previous.action) throw new Error("请选择不同的处置方案解决客户问题");
-
   const availability = takeoverAvailability(state, caseId, action, true);
   if (!availability.allowed) throw new Error(availability.reason ?? "当前无法继续处理");
   const scenario = visibleCase(state, caseId);
-  const route = scenario.routes.find((candidate) => candidate.action === action)!;
+  const route = resolveOrderRoute(scenario, action);
   const reply = normalizedOwnerReply(ownerReply);
   const deepCase = deepCaseResolution(caseId, action, verificationState);
   const ownerUses = route.steps.map((step) => ({
@@ -1095,13 +1090,13 @@ function expand(state: V04GameState, mode: "cash" | "loan"): V04GameState {
   }
   assertValidStateNumbers(state);
   const company = mode === "cash" ? applyCashExpansion(state.company) : applyLoanExpansion(state.company);
+  const notebook = applySupplementNotice(state.notebook, "notice-2026-07-lci");
   const simulation = simulateBatch({
     scenarios: FULL_ONE_CASES,
-    notebook: state.notebook,
+    notebook,
     authority: FULL_AUTHORITY,
     budgetRemaining: state.fullBudgetRemaining,
   });
-  const notebook = applySupplementNotice(state.notebook, "notice-2026-07-lci");
   return applyIncidentFreeze(
     deepFreeze({
       ...state,
