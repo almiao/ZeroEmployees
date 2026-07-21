@@ -55,6 +55,8 @@ export interface ShiftTicket {
   readonly outcome: string | null;
   readonly satisfied: boolean | null;
   readonly onTime: boolean | null;
+  readonly repeatCase: boolean | null;
+  readonly majorIncident: boolean | null;
   readonly dispositionSpend: number;
 }
 

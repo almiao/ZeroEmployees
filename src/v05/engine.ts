@@ -53,6 +53,8 @@ function settleTicket(ticket: ShiftTicket, route: CaseRoute, minute: number, han
     outcome: route.summary,
     satisfied: route.satisfied,
     onTime,
+    repeatCase: route.repeatCase,
+    majorIncident: route.majorIncident,
     dispositionSpend: route.cost,
   };
 }
@@ -83,6 +85,8 @@ export function createInitialShift(): ShiftState {
         outcome: null,
         satisfied: null,
         onTime: null,
+        repeatCase: null,
+        majorIncident: null,
         dispositionSpend: 0,
       };
     }),
