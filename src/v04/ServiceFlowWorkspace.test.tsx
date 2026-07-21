@@ -142,6 +142,19 @@ function SuggestedReplyHarness() {
 }
 
 describe("natural investigation workbench", () => {
+  it("keeps service history as a peer of customer information", () => {
+    render(<NaturalInvestigationHarness />);
+    const desk = screen.getByRole("region", { name: "调查与资料" });
+
+    fireEvent.click(within(desk).getByRole("tab", { name: /客户信息/ }));
+    expect(within(desk).getByText("基本信息")).toBeTruthy();
+    expect(within(desk).queryByText("历史沟通与服务记录")).toBeNull();
+
+    fireEvent.click(within(desk).getByRole("tab", { name: /服务记录/ }));
+    expect(within(desk).getByRole("region", { name: "历史沟通与服务记录" })).toBeTruthy();
+    expect(within(desk).getByText("当前账号没有历史售后工单，本次为首次记录。")).toBeTruthy();
+  });
+
   it("uses caller-provided current-turn replies when supplied", () => {
     render(<SuggestedReplyHarness />);
 

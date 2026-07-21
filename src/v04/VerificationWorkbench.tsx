@@ -219,7 +219,7 @@ export function VerificationWorkbench({
 }) {
   const workspaceAccess = useWorkspaceAccess();
   const [manualOpen, setManualOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"assistant" | "customer_info" | "order_info" | "logistics_info" | "operations" | "service_manual" | "product_manual">("assistant");
+  const [activeTab, setActiveTab] = useState<"assistant" | "customer_info" | "service_history" | "order_info" | "logistics_info" | "operations" | "service_manual" | "product_manual">("assistant");
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
   const [replyFeedback, setReplyFeedback] = useState<Readonly<Record<string, "helpful" | "problem">>>({});
   const [replyCorrections, setReplyCorrections] = useState<Readonly<Record<string, string>>>({});
@@ -336,7 +336,7 @@ export function VerificationWorkbench({
             : section.id === "product_manual"
               ? SERVICE_MANUAL.models.length
               : visibleArtifacts.filter(({ kind }) => section.kinds.includes(kind)).length +
-                (section.id === "service_manual" || section.id === "customer_info" || section.id === "logistics_info" ? 1 : 0);
+                (section.id === "service_manual" || section.id === "customer_info" || section.id === "service_history" || section.id === "logistics_info" ? 1 : 0);
           return (
             <button
               type="button"
@@ -551,6 +551,8 @@ export function VerificationWorkbench({
               </div>
               <span>{activeMaterialSection.id === "customer_info"
                 ? `${activeSectionArtifacts.length + 1} 项信息`
+                : activeMaterialSection.id === "service_history"
+                  ? `${activeSectionArtifacts.length + 1} 项记录`
                 : activeMaterialSection.id === "logistics_info"
                   ? `${activeSectionArtifacts.length + 1} 项物流信息`
                 : `${activeSectionArtifacts.length} 份记录`}</span>
@@ -580,13 +582,15 @@ export function VerificationWorkbench({
                     <div><dt>客户身份</dt><dd>订单购买人</dd></div>
                   </dl>
                 </section>
-                <section>
-                  <h3>历史沟通与服务记录</h3>
-                  <p>{activeSectionArtifacts.some(({ kind }) => kind === "account")
-                    ? "该客户存在历史服务记录，可在下方打开原始记录。"
-                    : "当前账号没有历史售后工单，本次为首次记录。"}</p>
-                </section>
               </div>
+            ) : null}
+            {activeMaterialSection.id === "service_history" ? (
+              <section className="v04-service-history" aria-label="历史沟通与服务记录">
+                <h3>历史沟通与服务记录</h3>
+                <p>{activeSectionArtifacts.length
+                  ? "该客户存在历史服务记录，可在下方打开原始记录。"
+                  : "当前账号没有历史售后工单，本次为首次记录。"}</p>
+              </section>
             ) : null}
             {activeMaterialSection.id === "order_info" ? (
               <section className="v04-commerce-order" aria-label="电商订单摘要">
