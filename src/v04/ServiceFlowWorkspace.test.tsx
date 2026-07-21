@@ -125,7 +125,31 @@ function NaturalInvestigationHarness() {
   );
 }
 
+function SuggestedReplyHarness() {
+  const spec = verificationSpecFor("t02")!;
+  const [state, setState] = useState<VerificationState>(initialVerification);
+  return (
+    <VerificationWorkbench
+      spec={spec}
+      state={state}
+      onChange={(updater) => setState((current) => updater(current))}
+      suggestedReplies={[{
+        reply: "我先核对订单版本和当前已经提交的材料。",
+        purpose: "避免在事实不足时提前承诺最终方案。",
+      }]}
+    />
+  );
+}
+
 describe("natural investigation workbench", () => {
+  it("uses caller-provided current-turn replies when supplied", () => {
+    render(<SuggestedReplyHarness />);
+
+    expect(screen.getByText("我先核对订单版本和当前已经提交的材料。")).toBeTruthy();
+    expect(screen.getByText("避免在事实不足时提前承诺最终方案。")).toBeTruthy();
+    expect(screen.queryByText("收到，我先核对这笔订单和现有材料，再给您明确的处理方案。")).toBeNull();
+  });
+
   it("offers real investigation and source citation without verification tasks", () => {
     render(<NaturalInvestigationHarness />);
 

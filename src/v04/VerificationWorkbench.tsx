@@ -185,6 +185,11 @@ export function ManualReader({
   );
 }
 
+export interface WorkbenchSuggestedReply {
+  readonly reply: string;
+  readonly purpose: string;
+}
+
 export function VerificationWorkbench({
   spec,
   state,
@@ -193,6 +198,7 @@ export function VerificationWorkbench({
   onExecuteOperation,
   executeOperationDisabled = true,
   onUseSuggestedReply,
+  suggestedReplies: providedSuggestedReplies,
 }: {
   readonly spec: CaseVerificationSpec;
   readonly state: VerificationState;
@@ -209,6 +215,7 @@ export function VerificationWorkbench({
   readonly onExecuteOperation?: () => void;
   readonly executeOperationDisabled?: boolean;
   readonly onUseSuggestedReply?: (reply: string) => void;
+  readonly suggestedReplies?: readonly WorkbenchSuggestedReply[];
 }) {
   const workspaceAccess = useWorkspaceAccess();
   const [manualOpen, setManualOpen] = useState(false);
@@ -297,12 +304,19 @@ export function VerificationWorkbench({
   }, [manualOpen]);
 
   const onTime = verificationOnTime(spec, state);
-  const suggestedReplies = [
-    "收到，我先核对这笔订单和现有材料，再给您明确的处理方案。",
+  const defaultSuggestedReplies: readonly WorkbenchSuggestedReply[] = [
+    {
+      reply: "收到，我先核对这笔订单和现有材料，再给您明确的处理方案。",
+      purpose: "先确认已经收到客户诉求，避免直接承诺结果。",
+    },
     ...(spec.followUps ?? [])
       .filter(({ target }) => target === "customer")
-      .map(({ label }) => `${label.replace(/^请客户/, "麻烦您")}，这样我可以继续为您核实。`),
+      .map(({ label }) => ({
+        reply: `${label.replace(/^请客户/, "麻烦您")}，这样我可以继续为您核实。`,
+        purpose: "当前材料不足以完成判断，只索取本次判断必需的信息。",
+      })),
   ];
+  const suggestedReplies = providedSuggestedReplies ?? defaultSuggestedReplies;
 
   return (
     <section className="v04-verify-workbench" aria-label="调查与资料">
@@ -366,13 +380,13 @@ export function VerificationWorkbench({
               <h3><ChatCircleDots size={15} weight="duotone" aria-hidden="true" />推荐回复</h3>
               <div>
                 {suggestedReplies.map((reply, index) => (
-                  <article key={reply} className="v04-recommendation-card">
+                  <article key={reply.reply} className="v04-recommendation-card">
                     <div className="v04-recommendation-copy">
-                      <p>{reply}</p>
+                      <p>{reply.reply}</p>
                       <details>
                         <summary>推荐原因与判断路径</summary>
                         <ol>
-                          <li>{index === 0 ? "先确认已经收到客户诉求，避免直接承诺结果。" : "当前材料不足以完成判断，需要向客户补齐关键事实。"}</li>
+                          <li>{reply.purpose}</li>
                           <li>{index === 0 ? "说明下一步会核对订单与材料，让客户知道正在推进。" : "只索取本次判断必需的信息，减少重复举证。"}</li>
                           <li>保留最终处置空间，核实后再给出明确方案。</li>
                         </ol>
@@ -380,38 +394,38 @@ export function VerificationWorkbench({
                     </div>
                     <div className="v04-recommendation-actions">
                       {onUseSuggestedReply ? (
-                        <button type="button" onClick={() => onUseSuggestedReply(reply)}>填入输入框</button>
+                        <button type="button" onClick={() => onUseSuggestedReply(reply.reply)}>填入输入框</button>
                       ) : null}
                       <button
                         type="button"
-                        aria-pressed={replyFeedback[reply] === "helpful"}
-                        onClick={() => setReplyFeedback((current) => ({ ...current, [reply]: "helpful" }))}
+                        aria-pressed={replyFeedback[reply.reply] === "helpful"}
+                        onClick={() => setReplyFeedback((current) => ({ ...current, [reply.reply]: "helpful" }))}
                       >推荐合适</button>
                       <button
                         type="button"
-                        aria-pressed={replyFeedback[reply] === "problem"}
-                        onClick={() => setReplyFeedback((current) => ({ ...current, [reply]: "problem" }))}
+                        aria-pressed={replyFeedback[reply.reply] === "problem"}
+                        onClick={() => setReplyFeedback((current) => ({ ...current, [reply.reply]: "problem" }))}
                       >有问题</button>
                     </div>
-                    {replyFeedback[reply] === "problem" ? (
+                    {replyFeedback[reply.reply] === "problem" ? (
                       <div className="v04-recommendation-correction">
                         <label>
                           <span>告诉欧拉哪里判断错了，以及下次应该怎么改</span>
                           <textarea
-                            value={replyCorrections[reply] ?? ""}
+                            value={replyCorrections[reply.reply] ?? ""}
                             onChange={(event) => {
                               const value = event.currentTarget.value;
-                              setReplyCorrections((current) => ({ ...current, [reply]: value }));
+                              setReplyCorrections((current) => ({ ...current, [reply.reply]: value }));
                             }}
                             placeholder="例如：已经有完整开箱照，不要再次让客户重复举证；先引用现有照片。"
                           />
                         </label>
                         <button
                           type="button"
-                          disabled={!(replyCorrections[reply] ?? "").trim()}
-                          onClick={() => setSubmittedCorrections((current) => current.includes(reply) ? current : [...current, reply])}
+                          disabled={!(replyCorrections[reply.reply] ?? "").trim()}
+                          onClick={() => setSubmittedCorrections((current) => current.includes(reply.reply) ? current : [...current, reply.reply])}
                         >提交给欧拉</button>
-                        {submittedCorrections.includes(reply) ? <span role="status">欧拉已记录这条修正</span> : null}
+                        {submittedCorrections.includes(reply.reply) ? <span role="status">欧拉已记录这条修正</span> : null}
                       </div>
                     ) : null}
                   </article>
