@@ -8,6 +8,22 @@ export type ShiftTicketStatus =
 
 export type CopilotUrgency = "normal" | "urgent" | "critical";
 
+export interface CopilotFact {
+  readonly id: string;
+  readonly source: "customer" | "vera" | "owner" | "system" | "order" | "logistics" | "photo" | "device" | "account" | "policy";
+  readonly text: string;
+}
+
+export interface CopilotTurnSuggestion {
+  readonly replyDraft: string;
+  readonly replyPurpose: string;
+  readonly nextCheck: string;
+  readonly manualClauseId: string;
+  readonly citedFactIds: readonly string[];
+  readonly source: "ai" | "local_fallback";
+  readonly model?: string;
+}
+
 export interface CopilotPlan {
   readonly summary: string;
   readonly urgency: CopilotUrgency;
@@ -85,4 +101,3 @@ export interface ShiftScore {
   readonly dispositionSpend: number;
   readonly projectedProfit: number;
 }
-
