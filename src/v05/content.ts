@@ -1,7 +1,7 @@
 import { SERVICE_MANUAL } from "../v04/manual";
 import { TRIAL_CASES } from "../v04/scenarios";
 import type { AftersalesAction, AftersalesCaseDefinition } from "../v04/types";
-import type { CopilotPlan, PlaybookPage, ShiftTicketProfile } from "./types";
+import type { PlaybookPage, ShiftTicketProfile } from "./types";
 
 export const SHIFT_START_LABEL = "09:00";
 export const SHIFT_END_MINUTE = 90;
@@ -73,24 +73,6 @@ export function formatShiftTime(minute: number): string {
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
-export function localPlanFor(scenario: AftersalesCaseDefinition, profile: ShiftTicketProfile): CopilotPlan {
-  const factIds = scenario.transcript.map((_, index) => `${scenario.id}-fact-${index + 1}`);
-  const urgency = scenario.flags.includes("safety_risk")
-    ? "critical"
-    : profile.dueAt - profile.arrivesAt <= 20 ? "urgent" : "normal";
-  return {
-    summary: `${scenario.customer}反馈“${scenario.title}”，当前资料已按来源整理。`,
-    urgency,
-    nextCheck: profile.recommendedCheck,
-    recommendedAction: scenario.efficientAction,
-    manualClauseId: profile.manualClauseId,
-    rationale: "这是离线值守建议。请以当前工单事实和实时手册原文完成最终判断。",
-    citedFactIds: factIds.slice(-2),
-    source: "local_fallback",
-  };
-}
-
 export function makePlaybookPage(caseId: string, draft: NonNullable<ShiftTicketProfile["teachablePage"]>): PlaybookPage {
   return { ...draft, id: `page-${caseId}`, sourceCaseId: caseId };
 }
-

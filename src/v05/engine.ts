@@ -1,6 +1,6 @@
-import { SHIFT_CASES, SHIFT_END_MINUTE, SHIFT_PROFILES, localPlanFor, makePlaybookPage } from "./content";
+import { SHIFT_CASES, SHIFT_END_MINUTE, SHIFT_PROFILES, makePlaybookPage } from "./content";
 import type { AftersalesAction, CaseRoute } from "../v04/types";
-import type { CopilotPlan, PlaybookPage, ShiftEvent, ShiftScore, ShiftState, ShiftTicket } from "./types";
+import type { PlaybookPage, ShiftEvent, ShiftScore, ShiftState, ShiftTicket } from "./types";
 
 function event(state: ShiftState, tone: ShiftEvent["tone"], title: string, detail: string, minute = state.currentMinute): ShiftState {
   return {
@@ -77,7 +77,6 @@ export function createInitialShift(): ShiftState {
         scenario,
         profile,
         status: profile.arrivesAt === 0 ? "queued" : "incoming",
-        plan: null,
         completedAt: null,
         chosenAction: null,
         handledBy: null,
@@ -101,13 +100,6 @@ export function arrivedTickets(state: ShiftState): readonly ShiftTicket[] {
   return state.tickets.filter((ticket) => ticket.status !== "incoming");
 }
 
-export function setCopilotPlan(state: ShiftState, caseId: string, plan: CopilotPlan): ShiftState {
-  return {
-    ...state,
-    tickets: state.tickets.map((ticket) => ticket.scenario.id === caseId ? { ...ticket, plan } : ticket),
-  };
-}
-
 export function runEulerCycle(state: ShiftState): ShiftState {
   if (state.currentMinute >= state.endMinute) return state;
   const minutes = 3;
@@ -120,19 +112,18 @@ export function runEulerCycle(state: ShiftState): ShiftState {
     ...next,
     tickets: next.tickets.map((ticket) => {
       if (ticket.status !== "queued") return ticket;
-      const plan = ticket.plan ?? localPlanFor(ticket.scenario, ticket.profile);
       const page = matchingPlaybook(ticket, next.playbook);
       if (!page) {
         handoffs += 1;
-        return { ...ticket, plan, status: "owner_attention" as const };
+        return { ...ticket, status: "owner_attention" as const };
       }
       const route = routeFor(ticket, page.action);
       if (!route) {
         handoffs += 1;
-        return { ...ticket, plan, status: "owner_attention" as const };
+        return { ...ticket, status: "owner_attention" as const };
       }
       autonomous += 1;
-      return settleTicket({ ...ticket, plan }, route, next.currentMinute, "euler");
+      return settleTicket(ticket, route, next.currentMinute, "euler");
     }),
   };
   if (autonomous > 0) {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivedTickets, createInitialShift, ownerResolve, runEulerCycle, setCopilotPlan, teachFromCase } from "./engine";
-import { localPlanFor } from "./content";
+import { arrivedTickets, createInitialShift, ownerResolve, runEulerCycle, teachFromCase } from "./engine";
 
 describe("V0.5 shift engine", () => {
   it("keeps future complaints internal until their arrival event", () => {
@@ -13,13 +12,11 @@ describe("V0.5 shift engine", () => {
     expect(arrivedTickets(advanced).map((ticket) => ticket.scenario.id)).toEqual(["t01", "t02"]);
   });
 
-  it("does not advance game time while reading or receiving an AI plan", () => {
+  it("does not retain a final-action copilot plan in shift ticket state", () => {
     const state = createInitialShift();
-    const ticket = state.tickets[0];
-    const planned = setCopilotPlan(state, ticket.scenario.id, localPlanFor(ticket.scenario, ticket.profile));
 
-    expect(planned.currentMinute).toBe(0);
-    expect(planned.tickets[0].plan?.manualClauseId).toBe("3.1");
+    expect(state.currentMinute).toBe(0);
+    expect(state.tickets[0]).not.toHaveProperty("plan");
   });
 
   it("advances only the declared Euler cycle and hands unknown work to the owner", () => {

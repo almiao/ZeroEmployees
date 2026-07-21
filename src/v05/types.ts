@@ -6,8 +6,6 @@ export type ShiftTicketStatus =
   | "owner_attention"
   | "completed";
 
-export type CopilotUrgency = "normal" | "urgent" | "critical";
-
 export interface CopilotFact {
   readonly id: string;
   readonly source: "customer" | "vera" | "owner" | "system" | "order" | "logistics" | "photo" | "device" | "account" | "policy";
@@ -19,18 +17,6 @@ export interface CopilotTurnSuggestion {
   readonly replyPurpose: string;
   readonly nextCheck: string;
   readonly manualClauseId: string;
-  readonly citedFactIds: readonly string[];
-  readonly source: "ai" | "local_fallback";
-  readonly model?: string;
-}
-
-export interface CopilotPlan {
-  readonly summary: string;
-  readonly urgency: CopilotUrgency;
-  readonly nextCheck: string;
-  readonly recommendedAction: AftersalesAction;
-  readonly manualClauseId: string;
-  readonly rationale: string;
   readonly citedFactIds: readonly string[];
   readonly source: "ai" | "local_fallback";
   readonly model?: string;
@@ -63,7 +49,6 @@ export interface ShiftTicket {
   readonly scenario: AftersalesCaseDefinition;
   readonly profile: ShiftTicketProfile;
   readonly status: ShiftTicketStatus;
-  readonly plan: CopilotPlan | null;
   readonly completedAt: number | null;
   readonly chosenAction: AftersalesAction | null;
   readonly handledBy: "owner" | "euler" | null;

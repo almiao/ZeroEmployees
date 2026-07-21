@@ -1,7 +1,7 @@
 import { SERVICE_MANUAL } from "../v04/manual";
 import type { AftersalesCaseDefinition } from "../v04/types";
-import { localPlanFor, manualClause } from "./content";
-import type { CopilotFact, CopilotPlan, CopilotTurnSuggestion, PlaybookPage, ShiftTicketProfile } from "./types";
+import { manualClause } from "./content";
+import type { CopilotFact, CopilotTurnSuggestion, PlaybookPage, ShiftTicketProfile } from "./types";
 
 export const COPILOT_ENDPOINT = "/api/v05/copilot";
 
@@ -113,29 +113,4 @@ export async function requestCopilotSuggestion(
   } catch {
     return fallback;
   }
-}
-
-/** Temporary adapter for the pre-workbench V0.5 screen. */
-export async function requestCopilotPlan(
-  scenario: AftersalesCaseDefinition,
-  profile: ShiftTicketProfile,
-  playbook: readonly PlaybookPage[],
-  signal: AbortSignal,
-  fetcher: typeof fetch = fetch,
-): Promise<CopilotPlan> {
-  const facts: readonly CopilotFact[] = scenario.transcript.map((line, index) => ({
-    id: `${scenario.id}-fact-${index + 1}`,
-    source: line.speaker,
-    text: line.text,
-  }));
-  const suggestion = await requestCopilotSuggestion(scenario, profile, playbook, facts, signal, fetcher);
-  return {
-    ...localPlanFor(scenario, profile),
-    summary: suggestion.replyDraft,
-    nextCheck: suggestion.nextCheck,
-    manualClauseId: suggestion.manualClauseId,
-    citedFactIds: suggestion.citedFactIds,
-    source: suggestion.source,
-    model: suggestion.model,
-  };
 }
