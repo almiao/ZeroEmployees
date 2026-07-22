@@ -66,6 +66,7 @@ npm run build
 - [`docs/archive/V0_FINDINGS.md`](docs/archive/V0_FINDINGS.md)：V0 自测证据、六点反馈和停止旧盲测的决定。
 - [`docs/archive/V0_2_FINDINGS.md`](docs/archive/V0_2_FINDINGS.md)：V0.2 假分叉、测量污染与停止招募的决定。
 - [`docs/archive/README.md`](docs/archive/README.md)：全部历史验证文档索引。
+- [`docs/cases/aftersales-v1/index.md`](docs/cases/aftersales-v1/index.md)：固定的 12 个售后案例基线，包含事实、证据、视觉素材、结果路线、风险和审计标准。
 
 V0.4 的历史源码和测试位于 `archive/v04/src/`，不独立启动运行；默认 TypeScript 只编译 `src/`，Vitest 排除 `archive/**`。
 
