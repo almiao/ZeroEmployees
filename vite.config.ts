@@ -1375,6 +1375,7 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: "node",
       include: ["src/**/*.test.{ts,tsx}"],
+      exclude: ["archive/**"],
     },
   };
 });

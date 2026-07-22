@@ -1,4 +1,4 @@
-import type { AftersalesCaseDefinition, CustomerServiceLine } from "../v04/types";
+import type { AftersalesCaseDefinition, CustomerServiceLine } from "../shared/aftersales/types";
 import type { ShiftTicketProfile } from "./types";
 import { DeepSeekError, deepSeekErrorFromResponse, normalizeDeepSeekError } from "./deepseekErrors";
 import { aiTraceHeaders, createAiTraceId, responseTraceId } from "./aiTrace";

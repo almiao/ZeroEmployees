@@ -1,6 +1,6 @@
 import { SHIFT_CASES, SHIFT_END_MINUTE, SHIFT_PROFILES, makePlaybookPage } from "./content";
-import type { AftersalesAction, CaseRoute } from "../v04/types";
-import { resolveOrderRoute } from "../v04/orderOperations";
+import type { AftersalesAction, CaseRoute } from "../shared/aftersales/types";
+import { resolveOrderRoute } from "../shared/aftersales/orderOperations";
 import type { PlaybookPage, ShiftEvent, ShiftScore, ShiftState, ShiftTicket } from "./types";
 
 function event(state: ShiftState, tone: ShiftEvent["tone"], title: string, detail: string, minute = state.currentMinute): ShiftState {

@@ -1,6 +1,6 @@
-import { SERVICE_MANUAL } from "../v04/manual";
-import { TRIAL_CASES } from "../v04/scenarios";
-import type { AftersalesAction, AftersalesCaseDefinition } from "../v04/types";
+import { SERVICE_MANUAL } from "../shared/aftersales/manual";
+import { TRIAL_CASES } from "../shared/aftersales/scenarios";
+import type { AftersalesAction, AftersalesCaseDefinition } from "../shared/aftersales/types";
 import type { PlaybookPage, ShiftTicketProfile } from "./types";
 
 export const SHIFT_START_LABEL = "09:00";

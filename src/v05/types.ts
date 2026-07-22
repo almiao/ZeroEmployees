@@ -1,4 +1,4 @@
-import type { AftersalesAction, AftersalesCaseDefinition } from "../v04/types";
+import type { AftersalesAction, AftersalesCaseDefinition } from "../shared/aftersales/types";
 
 export type ShiftTicketStatus =
   | "incoming"

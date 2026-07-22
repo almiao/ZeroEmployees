@@ -2,9 +2,9 @@
 
 > **一个人，经营一家由 AI 运转的公司。**
 
-《零员工公司》是一款 AI 一人公司叙事经营游戏。当前可玩版 V0.4《欧拉的第一班》让玩家经营一家面向中国家电数码品牌的 AI 原生售后运营外包公司：先教欧拉处理具体售后，再配置她能调用的工具、自主金额与请示边界，最后为规模化交付的利润、事故和客户结果负责。
+《零员工公司》是一款 AI 一人公司叙事经营游戏。当前可玩版是 V0.5《欧拉的第一班》：玩家经营一家面向中国家电数码品牌的 AI 原生售后运营外包公司，在班次时钟、SLA 和多轮客诉中教欧拉处理具体售后，再配置她能调用的工具、自主金额与请示边界，最后为交付利润、事故和客户结果负责。
 
-V0.4 是一局 30–45 分钟的本地确定性切片，不是生产客服系统，也不使用运行时生成式 AI 决定客户真相、工具结果或经营结算。当前方向与完整规则见 [`docs/superpowers/specs/2026-07-17-ai-aftersales-outsourcing-v04-design.md`](docs/superpowers/specs/2026-07-17-ai-aftersales-outsourcing-v04-design.md)。
+V0.5 是本地确定性规则与受控 AI 对话组成的可玩纵切，不是生产客服系统，也不使用运行时生成式 AI 决定客户真相、工具结果或经营结算。V0.4 的完整设计与实现已归档到 [`archive/v04/src/`](archive/v04/src/) 和 [`docs/archive/V04_FINAL_2026-07-21.md`](docs/archive/V04_FINAL_2026-07-21.md)，仅供源码、测试和设计历史查阅。
 
 ## 当前经营循环
 
@@ -30,7 +30,7 @@ npm install
 npm run dev
 ```
 
-打开终端显示的本地地址。当前生产入口加载 `src/v05/V05App.tsx`。V0.5 的欧拉建议与客户角色对话通过 Vite 开发服务代理到 DeepSeek，API key 不会进入浏览器代码。复制 `.env.example` 为 `.env` 后配置：
+打开终端显示的本地地址。当前生产入口加载 `src/v05/V05App.tsx`；V0.5 仍需的售后能力位于 `src/shared/aftersales/`，归档目录不参与默认构建或测试。V0.5 的欧拉建议与客户角色对话通过 Vite 开发服务代理到 DeepSeek，API key 不会进入浏览器代码。复制 `.env.example` 为 `.env` 后配置：
 
 ```dotenv
 DEEPSEEK_BASE_URL=https://api.deepseek.com
@@ -66,6 +66,8 @@ npm run build
 - [`docs/archive/V0_FINDINGS.md`](docs/archive/V0_FINDINGS.md)：V0 自测证据、六点反馈和停止旧盲测的决定。
 - [`docs/archive/V0_2_FINDINGS.md`](docs/archive/V0_2_FINDINGS.md)：V0.2 假分叉、测量污染与停止招募的决定。
 - [`docs/archive/README.md`](docs/archive/README.md)：全部历史验证文档索引。
+
+V0.4 的历史源码和测试位于 `archive/v04/src/`，不独立启动运行；默认 TypeScript 只编译 `src/`，Vitest 排除 `archive/**`。
 
 V0、V0.2、V0.2.1、V0.2.2 与 V0.3 的旧玩家入口分别保存在 `src/v0/V0App.tsx`、`src/v02/V02App.tsx`、`src/v021/V021App.tsx`、`src/v022/V022App.tsx` 和 `src/v03/V03App.tsx`。这些路径保留历史实现，不是当前默认入口。
 

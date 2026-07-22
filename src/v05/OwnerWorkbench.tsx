@@ -1,10 +1,10 @@
 import { ArrowRight, BookOpenText, Brain, Sparkle } from "@phosphor-icons/react";
-import { CustomerServiceChat, type CustomerServiceComposer } from "../v04/CustomerServiceChat";
-import { VerificationWorkbench, type WorkbenchTab } from "../v04/VerificationWorkbench";
-import type { VerificationState } from "../v04/verification";
-import { standardOrderOperations } from "../v04/orderOperations";
-import { verificationSpecForScenario } from "../v04/verificationContent";
-import type { AftersalesAction } from "../v04/types";
+import { CustomerServiceChat, type CustomerServiceComposer } from "../shared/aftersales/CustomerServiceChat";
+import { VerificationWorkbench, type WorkbenchTab } from "../shared/aftersales/VerificationWorkbench";
+import type { VerificationState } from "../shared/aftersales/verification";
+import { standardOrderOperations } from "../shared/aftersales/orderOperations";
+import { verificationSpecForScenario } from "../shared/aftersales/verificationContent";
+import type { AftersalesAction } from "../shared/aftersales/types";
 import { ACTION_LABELS } from "./content";
 import type { PlaybookPage, ShiftTicket } from "./types";
 import type { OwnerWorkflowState } from "./ownerWorkflow";

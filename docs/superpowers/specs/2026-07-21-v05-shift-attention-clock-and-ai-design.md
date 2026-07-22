@@ -270,10 +270,11 @@ incoming
 |---|---|
 | V0.5 入口与 UI | `src/v05/V05App.tsx`、`src/v05/styles.css` |
 | 时钟、队列、自治与结算 | `src/v05/engine.ts` |
-| 班次内容与实时手册映射 | `src/v05/content.ts`、`src/v04/manual.ts` |
+| 班次内容与实时手册映射 | `src/v05/content.ts`、`src/shared/aftersales/manual.ts` |
 | AI 请求、校验与失败处理 | `src/v05/copilot.ts`、`src/v05/customerAi.ts`、`vite.config.ts` |
 | 状态定义 | `src/v05/types.ts` |
-| 历史 V0.4 | `src/v04/`，冻结保留 |
+| 活动售后共享层 | `src/shared/aftersales/`，供 V0.5 复用的只读案例、手册、核验与工作台能力 |
+| 历史 V0.4 | `archive/v04/src/`，源码、测试和设计历史冻结保留，不独立运行 |
 
 ## 12. 验收标准
 

@@ -1,6 +1,6 @@
-import { SERVICE_MANUAL } from "../v04/manual";
-import { standardOrderOperationContext } from "../v04/orderOperations";
-import type { AftersalesCaseDefinition } from "../v04/types";
+import { SERVICE_MANUAL } from "../shared/aftersales/manual";
+import { standardOrderOperationContext } from "../shared/aftersales/orderOperations";
+import type { AftersalesCaseDefinition } from "../shared/aftersales/types";
 import { manualClause } from "./content";
 import { DeepSeekError, deepSeekErrorFromResponse, normalizeDeepSeekError } from "./deepseekErrors";
 import { aiTraceHeaders, createAiTraceId, responseTraceId } from "./aiTrace";

@@ -9,8 +9,8 @@ import {
   Lightning,
   ShieldCheck,
 } from "@phosphor-icons/react";
-import type { VerificationState } from "../v04/verification";
-import { resolveOrderRoute } from "../v04/orderOperations";
+import type { VerificationState } from "../shared/aftersales/verification";
+import { resolveOrderRoute } from "../shared/aftersales/orderOperations";
 import { requestCopilotSuggestion } from "./copilot";
 import { requestCustomerAiReply } from "./customerAi";
 import { formatDeepSeekError } from "./deepseekErrors";
@@ -28,7 +28,7 @@ import { OwnerWorkbench } from "./OwnerWorkbench";
 import { DailySettlementView, PostShiftAnalysisView } from "./ShiftReview";
 import { buildDailySettlement, buildPostShiftAnalysis } from "./shiftReport";
 import type { OwnerWorkflowState } from "./ownerWorkflow";
-import type { AftersalesAction } from "../v04/types";
+import type { AftersalesAction } from "../shared/aftersales/types";
 import type { ShiftTicket } from "./types";
 
 const STATUS_LABELS = {

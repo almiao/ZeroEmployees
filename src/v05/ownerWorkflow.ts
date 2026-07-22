@@ -1,11 +1,11 @@
-import type { AftersalesCaseDefinition, ChatAttachmentKind, CustomerServiceLine, EvidenceKind } from "../v04/types";
+import type { AftersalesCaseDefinition, ChatAttachmentKind, CustomerServiceLine, EvidenceKind } from "../shared/aftersales/types";
 import {
   askFollowUp,
   availableArtifacts,
   initialVerification,
   type VerificationState,
-} from "../v04/verification";
-import { verificationSpecForScenario } from "../v04/verificationContent";
+} from "../shared/aftersales/verification";
+import { verificationSpecForScenario } from "../shared/aftersales/verificationContent";
 import type { CopilotFact, CopilotTurnSuggestion } from "./types";
 
 export interface OwnerWorkflowState {
