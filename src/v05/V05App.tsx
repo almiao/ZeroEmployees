@@ -194,7 +194,7 @@ export function V05App() {
     void generateCustomerReply(selected, workflow.conversation);
   }
 
-  async function askEuler() {
+  async function askEuler(feedback?: string, previousReply?: string) {
     if (!selected || !workflow || selected.status === "completed" || customerLoadingId) return;
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -202,6 +202,9 @@ export function V05App() {
     setAiLoadingId(selected.scenario.id);
     const caseId = selected.scenario.id;
     setAiErrorByCase((current) => ({ ...current, [caseId]: null }));
+    if (feedback?.trim()) {
+      setWorkflow(caseId, (current) => ({ ...current, suggestion: null }));
+    }
     try {
       const suggestion = await requestCopilotSuggestion(
         selected.scenario,
@@ -217,6 +220,8 @@ export function V05App() {
           openedArtifactIds: workflow.verification.openedArtifactIds,
           askedFollowUpIds: workflow.verification.askedFollowUpIds,
           citedClauseIds: workflow.verification.citedClauseIds,
+          previousReply: previousReply?.trim() || null,
+          replyFeedback: feedback?.trim() || null,
         },
       );
       if (controller.signal.aborted) return;

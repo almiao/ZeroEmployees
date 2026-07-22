@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
@@ -94,11 +94,19 @@ describe("production app entry", () => {
     expect(screen.queryByRole("button", { name: /请客户补拍整套包装与盒贴/ })).toBeNull();
   });
 
-  it("uses only revealed facts for a current-turn suggestion that can fill the composer", async () => {
+  it("uses only revealed facts for a current-turn suggestion that can be edited or sent directly", async () => {
     let requestedCase: { readonly facts: readonly { readonly id: string; readonly text: string }[] } | null = null;
     vi.stubGlobal("fetch", vi.fn(async (_input, init) => {
       if (String(_input) === "/api/v05/deepseek-status") {
         return new Response(JSON.stringify({ provider: "deepseek", model: "deepseek-test" }), { status: 200 });
+      }
+      if (String(_input) === "/api/v05/customer") {
+        const request = JSON.parse(String(init?.body));
+        return new Response(JSON.stringify({
+          inputHash: request.inputHash,
+          model: "test-customer-model",
+          reply: { text: "好的，请核对后告诉我下一步怎么处理。" },
+        }), { status: 200 });
       }
       const request = JSON.parse(String(init?.body));
       requestedCase = request.case;
@@ -126,11 +134,44 @@ describe("production app entry", () => {
     expect(assistantPanel?.contains(summary)).toBe(true);
     expect(requestedCase).not.toBeNull();
     expect(JSON.stringify(requestedCase)).not.toContain("数据线在附件袋");
-    fireEvent.click(screen.getByRole("button", { name: "填入输入框" }));
+    expect(screen.queryByRole("button", { name: "推荐合适" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "编辑回复" }));
     await waitFor(() => expect((screen.getByRole("textbox", { name: "你回复" }) as HTMLTextAreaElement).value).toBe("我先核对订单版本和当前已经提交的材料。"));
-    fireEvent.click(screen.getByRole("button", { name: "选择并前往确认" }));
-    expect(screen.getByRole("tab", { name: /订单操作/ }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("button", { name: /补发配件或重新发货，甲方预算/ }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "直接回复" }));
+    expect(await screen.findByText("好的，请核对后告诉我下一步怎么处理。")).toBeTruthy();
+  });
+
+  it("regenerates the current reply from a problem described in the dialog", async () => {
+    let copilotCalls = 0;
+    let receivedFeedback: string | null = null;
+    let previousReply: string | null = null;
+    vi.stubGlobal("fetch", vi.fn(async (input, init) => {
+      if (String(input) === "/api/v05/deepseek-status") {
+        return new Response(JSON.stringify({ provider: "deepseek", model: "deepseek-test" }), { status: 200 });
+      }
+      const request = JSON.parse(String(init?.body));
+      copilotCalls += 1;
+      receivedFeedback = request.turn.replyFeedback;
+      previousReply = request.turn.previousReply;
+      return copilotResponse(
+        init,
+        copilotCalls === 1
+          ? "请重新提供一张开箱照片。"
+          : "我会先使用您已经提交的开箱照片核对，不需要重复上传。",
+      );
+    }));
+    render(<App />);
+
+    expect(await screen.findByText("请重新提供一张开箱照片。")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "指出这条回复有问题" }));
+    const dialog = screen.getByRole("dialog", { name: "这条回复哪里需要改？" });
+    const feedback = within(dialog).getByRole("textbox", { name: "问题描述" });
+    fireEvent.change(feedback, { target: { value: "不要重复索取已经提交的照片。" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "重新生成回复" }));
+
+    expect(await screen.findByText("我会先使用您已经提交的开箱照片核对，不需要重复上传。")).toBeTruthy();
+    expect(receivedFeedback).toBe("不要重复索取已经提交的照片。");
+    expect(previousReply).toBe("请重新提供一张开箱照片。");
   });
 
   it("lets the owner select every order operation without opening prerequisite material", async () => {

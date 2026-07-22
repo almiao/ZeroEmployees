@@ -9,10 +9,12 @@ import {
   MagnifyingGlass,
   Notebook,
   Package,
+  PencilSimple,
   Quotes,
   Robot,
   Scroll,
   Truck,
+  WarningCircle,
   X,
 } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
@@ -200,6 +202,9 @@ export function VerificationWorkbench({
   onExecuteOperation,
   executeOperationDisabled = true,
   onUseSuggestedReply,
+  onDirectSuggestedReply,
+  directSuggestedReplyDisabled = false,
+  onRegenerateSuggestedReply,
   suggestedReplies: providedSuggestedReplies,
   allowAuthoredCustomerFollowUps = true,
   assistantSummary,
@@ -221,6 +226,9 @@ export function VerificationWorkbench({
   readonly onExecuteOperation?: () => void;
   readonly executeOperationDisabled?: boolean;
   readonly onUseSuggestedReply?: (reply: string) => void;
+  readonly onDirectSuggestedReply?: (reply: string) => void;
+  readonly directSuggestedReplyDisabled?: boolean;
+  readonly onRegenerateSuggestedReply?: (reply: string, feedback: string) => void;
   readonly suggestedReplies?: readonly WorkbenchSuggestedReply[];
   readonly allowAuthoredCustomerFollowUps?: boolean;
   readonly assistantSummary?: ReactNode;
@@ -235,6 +243,8 @@ export function VerificationWorkbench({
   const [replyFeedback, setReplyFeedback] = useState<Readonly<Record<string, "helpful" | "problem">>>({});
   const [replyCorrections, setReplyCorrections] = useState<Readonly<Record<string, string>>>({});
   const [submittedCorrections, setSubmittedCorrections] = useState<readonly string[]>([]);
+  const [problemReply, setProblemReply] = useState<WorkbenchSuggestedReply | null>(null);
+  const [problemFeedback, setProblemFeedback] = useState("");
   const manualTriggerRef = useRef<HTMLButtonElement>(null);
   const manualDrawerRef = useRef<HTMLElement>(null);
   const manualCloseRef = useRef<HTMLButtonElement>(null);
@@ -421,19 +431,53 @@ export function VerificationWorkbench({
                       </details>
                     </div>
                     <div className="v04-recommendation-actions">
-                      {onUseSuggestedReply ? (
+                      {onDirectSuggestedReply ? (
+                        <button
+                          type="button"
+                          disabled={directSuggestedReplyDisabled}
+                          onClick={() => onDirectSuggestedReply(reply.reply)}
+                        >直接回复</button>
+                      ) : onUseSuggestedReply ? (
                         <button type="button" onClick={() => onUseSuggestedReply(reply.reply)}>填入输入框</button>
                       ) : null}
-                      <button
-                        type="button"
-                        aria-pressed={replyFeedback[reply.reply] === "helpful"}
-                        onClick={() => setReplyFeedback((current) => ({ ...current, [reply.reply]: "helpful" }))}
-                      >推荐合适</button>
-                      <button
-                        type="button"
-                        aria-pressed={replyFeedback[reply.reply] === "problem"}
-                        onClick={() => setReplyFeedback((current) => ({ ...current, [reply.reply]: "problem" }))}
-                      >有问题</button>
+                      {onDirectSuggestedReply && onUseSuggestedReply ? (
+                        <button
+                          type="button"
+                          className="v04-icon-button v04-recommendation-icon-action"
+                          onClick={() => onUseSuggestedReply(reply.reply)}
+                          aria-label="编辑回复"
+                          title="编辑回复"
+                        >
+                          <PencilSimple size={16} weight="bold" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      {onRegenerateSuggestedReply ? (
+                        <button
+                          type="button"
+                          className="v04-icon-button v04-recommendation-icon-action"
+                          onClick={() => {
+                            setProblemReply(reply);
+                            setProblemFeedback("");
+                          }}
+                          aria-label="指出这条回复有问题"
+                          title="指出这条回复有问题"
+                        >
+                          <WarningCircle size={16} weight="bold" aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-pressed={replyFeedback[reply.reply] === "helpful"}
+                          onClick={() => setReplyFeedback((current) => ({ ...current, [reply.reply]: "helpful" }))}
+                        >推荐合适</button>
+                      )}
+                      {!onRegenerateSuggestedReply ? (
+                        <button
+                          type="button"
+                          aria-pressed={replyFeedback[reply.reply] === "problem"}
+                          onClick={() => setReplyFeedback((current) => ({ ...current, [reply.reply]: "problem" }))}
+                        >有问题</button>
+                      ) : null}
                     </div>
                     {replyFeedback[reply.reply] === "problem" ? (
                       <div className="v04-recommendation-correction">
@@ -710,6 +754,69 @@ export function VerificationWorkbench({
           </section>
         ) : null}
       </div>
+
+      {problemReply && onRegenerateSuggestedReply ? (
+        <div className="v04-modal-layer">
+          <button
+            className="v04-drawer-scrim"
+            type="button"
+            tabIndex={-1}
+            aria-label="关闭问题反馈对话框"
+            onClick={() => setProblemReply(null)}
+          />
+          <section
+            className="v04-suggestion-feedback-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="v04-suggestion-feedback-title"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setProblemReply(null);
+            }}
+          >
+            <header>
+              <div>
+                <WarningCircle size={19} weight="duotone" aria-hidden="true" />
+                <div>
+                  <h2 id="v04-suggestion-feedback-title">这条回复哪里需要改？</h2>
+                  <p>告诉欧拉问题，重新生成本轮回复。</p>
+                </div>
+              </div>
+              <button
+                className="v04-icon-button"
+                type="button"
+                onClick={() => setProblemReply(null)}
+                aria-label="关闭问题反馈对话框"
+                title="关闭"
+              >
+                <X size={18} weight="bold" aria-hidden="true" />
+              </button>
+            </header>
+            <label>
+              <span>问题描述</span>
+              <textarea
+                autoFocus
+                value={problemFeedback}
+                onChange={(event) => setProblemFeedback(event.currentTarget.value)}
+                placeholder="例如：不要重复索取已经提交的照片，先基于现有材料回复。"
+                maxLength={500}
+              />
+            </label>
+            <footer>
+              <button type="button" onClick={() => setProblemReply(null)}>取消</button>
+              <button
+                type="button"
+                disabled={!problemFeedback.trim()}
+                onClick={() => {
+                  const reply = problemReply;
+                  const feedback = problemFeedback.trim();
+                  setProblemReply(null);
+                  onRegenerateSuggestedReply(reply.reply, feedback);
+                }}
+              >重新生成回复</button>
+            </footer>
+          </section>
+        </div>
+      ) : null}
 
       {manualOpen ? (
         <div className="v04-modal-layer">

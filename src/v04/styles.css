@@ -4353,6 +4353,47 @@ button.v04-service-message-bubble[aria-pressed="true"] {
 
 .v04-suggested-replies button:hover { border-color: var(--v04-cobalt); background: var(--v04-blue-soft); }
 
+.v04-recommendation-icon-action {
+  width: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 1px solid var(--v04-line-strong);
+  border-radius: 5px;
+  background: var(--v04-surface-soft);
+  color: var(--v04-cobalt-dark);
+}
+
+.v04-recommendation-icon-action:hover { border-color: var(--v04-cobalt); background: var(--v04-blue-soft); }
+
+.v04-suggestion-feedback-dialog {
+  width: min(460px, calc(100vw - 32px));
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--v04-line-strong);
+  border-radius: 7px;
+  background: var(--v04-surface);
+  box-shadow: 0 18px 48px rgba(23, 26, 24, 0.2);
+}
+
+.v04-suggestion-feedback-dialog > header,
+.v04-suggestion-feedback-dialog > footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.v04-suggestion-feedback-dialog > header > div { min-width: 0; display: flex; align-items: flex-start; gap: 8px; }
+.v04-suggestion-feedback-dialog > header h2 { margin: 0; font-size: 0.84rem; }
+.v04-suggestion-feedback-dialog > header p { margin: 3px 0 0; color: var(--v04-muted); font-size: 0.62rem; }
+.v04-suggestion-feedback-dialog > label { display: grid; gap: 6px; color: var(--v04-ink-soft); font-size: 0.63rem; font-weight: 750; }
+.v04-suggestion-feedback-dialog textarea { min-height: 104px; padding: 9px; border: 1px solid var(--v04-line-strong); border-radius: 5px; background: var(--v04-surface-soft); color: var(--v04-ink); font: inherit; font-size: 0.68rem; line-height: 1.5; resize: vertical; }
+.v04-suggestion-feedback-dialog footer { justify-content: flex-end; }
+.v04-suggestion-feedback-dialog footer button { min-height: 32px; padding: 6px 11px; border: 1px solid var(--v04-line-strong); border-radius: 5px; background: var(--v04-surface-soft); color: var(--v04-cobalt-dark); font-size: 0.63rem; font-weight: 750; cursor: pointer; }
+.v04-suggestion-feedback-dialog footer button:last-child { border-color: var(--v04-cobalt); background: var(--v04-cobalt); color: #fff; }
+.v04-suggestion-feedback-dialog footer button:disabled { cursor: not-allowed; opacity: .55; }
+
 .v04-customer-profile {
   margin: 0;
   padding: 9px 10px;
@@ -5673,6 +5714,7 @@ form.v04-service-chat-composer {
   .v04-commerce-order > dl,
   .v04-context-actions > div { grid-template-columns: 1fr; }
   .v04-recommendation-correction { grid-template-columns: 1fr; }
+  .v04-suggestion-feedback-dialog { top: 12px; right: 10px; left: 10px; width: auto; transform: none; }
 
   .v04-manual-index {
     max-height: 190px;

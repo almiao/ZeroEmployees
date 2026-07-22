@@ -39,7 +39,7 @@ export function OwnerWorkbench({
   readonly onComposerChange: (value: string) => void;
   readonly onSubmitReply: (value: string) => void;
   readonly onVerificationChange: (updater: (current: VerificationState) => VerificationState) => void;
-  readonly onAskEuler: () => void;
+  readonly onAskEuler: (feedback?: string, previousReply?: string) => void;
   readonly onRetryCustomer: () => void;
   readonly onSelectAction: (action: AftersalesAction) => void;
   readonly selectedAction: AftersalesAction | null;
@@ -81,7 +81,7 @@ export function OwnerWorkbench({
   const assistantSummary = aiError ? (
     <div className="v05-ai-error" role="alert">
       <span>{aiError}</span>
-      <button type="button" onClick={onAskEuler}>重试 DeepSeek</button>
+      <button type="button" onClick={() => onAskEuler()}>重试 DeepSeek</button>
     </div>
   ) : suggestion ? (
     <section className="v05-ai-brief" aria-label="欧拉本轮建议" aria-live="polite">
@@ -138,7 +138,7 @@ export function OwnerWorkbench({
             <span className="eyebrow">CURRENT TURN COPILOT</span>
             <strong><Brain size={16} weight="duotone" aria-hidden="true" />欧拉推荐本轮回复、核验与订单动作</strong>
           </div>
-          <button type="button" onClick={onAskEuler} disabled={aiLoading || customerAiLoading || ticket.status === "completed"}>
+          <button type="button" onClick={() => onAskEuler()} disabled={aiLoading || customerAiLoading || ticket.status === "completed"}>
             <Sparkle size={15} weight="fill" aria-hidden="true" />
             {aiLoading ? "读取已揭示事实…" : suggestion ? "重新分析本轮" : "分析当前回合"}
           </button>
@@ -149,6 +149,9 @@ export function OwnerWorkbench({
           onChange={onVerificationChange}
           suggestedReplies={suggestedReplies}
           onUseSuggestedReply={onComposerChange}
+          onDirectSuggestedReply={onSubmitReply}
+          directSuggestedReplyDisabled={composer.disabled}
+          onRegenerateSuggestedReply={(reply, feedback) => onAskEuler(feedback, reply)}
           orderOperations={operations}
           executeOperationDisabled={ticket.status === "completed" || !selectedAction}
           onExecuteOperation={onExecuteOperation}

@@ -15,6 +15,8 @@ export interface CopilotRuntimeContext {
   readonly openedArtifactIds: readonly string[];
   readonly askedFollowUpIds: readonly string[];
   readonly citedClauseIds: readonly string[];
+  readonly previousReply: string | null;
+  readonly replyFeedback: string | null;
 }
 
 function stableHash(value: string): string {
@@ -38,6 +40,8 @@ export function buildCopilotRequest(
     openedArtifactIds: [],
     askedFollowUpIds: [],
     citedClauseIds: [],
+    previousReply: null,
+    replyFeedback: null,
   },
 ) {
   const clause = manualClause(profile.manualClauseId);
