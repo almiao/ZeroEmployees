@@ -55,4 +55,4 @@
 
 ## 文件索引
 
-完整组合、风险覆盖和文件链接见 [`index.md`](index.md)。单案结构、结算接口与量级总表见 [`CASE_DESIGN.md`](CASE_DESIGN.md)；跨案例组合条件与最终剧情见 [`consequences/README.md`](consequences/README.md)。
+完整组合、风险覆盖和文件链接见 [`index.md`](index.md)。新增 case 的作者契约见 [`../CASE_TEMPLATE.md`](../CASE_TEMPLATE.md)，通用收班结算与表现见 [`CASE_SETTLEMENT_DESIGN.md`](CASE_SETTLEMENT_DESIGN.md)，跨案例组合条件与最终剧情见 [`consequences/README.md`](consequences/README.md)，合同级数值见 [`../../economy/AFTERSALES_CONTRACT_CONFIG.md`](../../economy/AFTERSALES_CONTRACT_CONFIG.md)。每个具体 case 自己保存结果匹配条件、处置账目、影响量、预警和审计依据。

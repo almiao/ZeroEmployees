@@ -2,7 +2,7 @@
 
 这 12 个案例由 4 个常规案例和 8 个风险型案例组成。下表中的作者分类只用于内容设计与覆盖检查，不得直接显示给玩家。
 
-单案结构、量级和结算接口见 [`CASE_DESIGN.md`](CASE_DESIGN.md)；跨案例触发与最终剧情见 [`consequences/README.md`](consequences/README.md)。案例事实保持冻结，剧情层只读取稳定结果 ID。
+新增 case 的完整结构见 [`../CASE_TEMPLATE.md`](../CASE_TEMPLATE.md)；收班结算与表现规则见 [`CASE_SETTLEMENT_DESIGN.md`](CASE_SETTLEMENT_DESIGN.md)；跨案例触发与最终剧情见 [`consequences/README.md`](consequences/README.md)；合同级数值见 [`../../economy/AFTERSALES_CONTRACT_CONFIG.md`](../../economy/AFTERSALES_CONTRACT_CONFIG.md)。案例事实保持冻结，剧情层只读取具体结果产生的风险事实和剧情标签。
 
 | ID | 客户与主题 | 作者分类 | 风险覆盖 | 文件 |
 |---|---|---|---|---|
