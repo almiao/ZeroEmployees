@@ -108,6 +108,32 @@ export interface StandardOrderOperation {
   readonly onSelect: () => void;
 }
 
+export interface StandardOrderOperationContext {
+  readonly id: string;
+  readonly label: string;
+  readonly action: AftersalesAction;
+  readonly description: string;
+  readonly cost: number;
+}
+
+export function standardOrderOperationContext(
+  scenario: AftersalesCaseDefinition,
+): readonly StandardOrderOperationContext[] {
+  return STANDARD_OPERATIONS.map((operation) => {
+    const authoredRoute = operation.actions
+      .map((action) => scenario.routes.find((candidate) => candidate.action === action))
+      .find((candidate): candidate is CaseRoute => Boolean(candidate));
+    const route = authoredRoute ?? resolveOrderRoute(scenario, operation.fallbackAction);
+    return {
+      id: operation.id,
+      label: operation.label,
+      action: route.action,
+      description: `${ROUTE_LABELS[route.action]}：${ROUTE_DESCRIPTIONS[route.action]}`,
+      cost: route.cost,
+    };
+  });
+}
+
 export function standardOrderOperations({
   scenario,
   selectedAction,
@@ -119,22 +145,18 @@ export function standardOrderOperations({
   readonly getAvailability?: (action: AftersalesAction) => OperationAvailability;
   readonly onSelect: (action: AftersalesAction) => void;
 }): readonly StandardOrderOperation[] {
-  return STANDARD_OPERATIONS.map((operation) => {
-    const authoredRoute = operation.actions
-      .map((action) => scenario.routes.find((candidate) => candidate.action === action))
-      .find((candidate): candidate is CaseRoute => Boolean(candidate));
-    const route = authoredRoute ?? resolveOrderRoute(scenario, operation.fallbackAction);
-    const availability = getAvailability?.(route.action) ?? { allowed: true, reason: null };
+  return standardOrderOperationContext(scenario).map((operation) => {
+    const availability = getAvailability?.(operation.action) ?? { allowed: true, reason: null };
     const unavailableReason = availability.reason;
 
     return {
       id: operation.id,
       label: operation.label,
-      description: `${ROUTE_LABELS[route.action]}：${ROUTE_DESCRIPTIONS[route.action]}${unavailableReason ? ` 当前不可执行：${unavailableReason}` : ""}`,
-      costLabel: `甲方预算 ¥${route.cost.toLocaleString("zh-CN")}`,
+      description: `${operation.description}${unavailableReason ? ` 当前不可执行：${unavailableReason}` : ""}`,
+      costLabel: `甲方预算 ¥${operation.cost.toLocaleString("zh-CN")}`,
       disabled: !availability.allowed,
-      selected: selectedAction === route.action,
-      onSelect: () => availability.allowed && onSelect(route.action),
+      selected: selectedAction === operation.action,
+      onSelect: () => availability.allowed && onSelect(operation.action),
     };
   });
 }

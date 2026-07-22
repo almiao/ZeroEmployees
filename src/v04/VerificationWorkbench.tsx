@@ -15,7 +15,7 @@ import {
   Truck,
   X,
 } from "@phosphor-icons/react";
-import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
   SERVICE_MANUAL,
   clauseById,
@@ -190,6 +190,8 @@ export interface WorkbenchSuggestedReply {
   readonly purpose: string;
 }
 
+export type WorkbenchTab = "assistant" | "customer_info" | "service_history" | "order_info" | "logistics_info" | "operations" | "service_manual" | "product_manual";
+
 export function VerificationWorkbench({
   spec,
   state,
@@ -199,6 +201,10 @@ export function VerificationWorkbench({
   executeOperationDisabled = true,
   onUseSuggestedReply,
   suggestedReplies: providedSuggestedReplies,
+  allowAuthoredCustomerFollowUps = true,
+  assistantSummary,
+  activeTab: controlledActiveTab,
+  onActiveTabChange,
 }: {
   readonly spec: CaseVerificationSpec;
   readonly state: VerificationState;
@@ -216,10 +222,15 @@ export function VerificationWorkbench({
   readonly executeOperationDisabled?: boolean;
   readonly onUseSuggestedReply?: (reply: string) => void;
   readonly suggestedReplies?: readonly WorkbenchSuggestedReply[];
+  readonly allowAuthoredCustomerFollowUps?: boolean;
+  readonly assistantSummary?: ReactNode;
+  readonly activeTab?: WorkbenchTab;
+  readonly onActiveTabChange?: (tab: WorkbenchTab) => void;
 }) {
   const workspaceAccess = useWorkspaceAccess();
   const [manualOpen, setManualOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"assistant" | "customer_info" | "service_history" | "order_info" | "logistics_info" | "operations" | "service_manual" | "product_manual">("assistant");
+  const [internalActiveTab, setInternalActiveTab] = useState<WorkbenchTab>("assistant");
+  const activeTab = controlledActiveTab ?? internalActiveTab;
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null);
   const [replyFeedback, setReplyFeedback] = useState<Readonly<Record<string, "helpful" | "problem">>>({});
   const [replyCorrections, setReplyCorrections] = useState<Readonly<Record<string, string>>>({});
@@ -227,6 +238,11 @@ export function VerificationWorkbench({
   const manualTriggerRef = useRef<HTMLButtonElement>(null);
   const manualDrawerRef = useRef<HTMLElement>(null);
   const manualCloseRef = useRef<HTMLButtonElement>(null);
+  const selectedOperationRef = useRef<HTMLButtonElement>(null);
+  const selectTab = (tab: WorkbenchTab) => {
+    if (controlledActiveTab === undefined) setInternalActiveTab(tab);
+    onActiveTabChange?.(tab);
+  };
   const visibleArtifacts = availableArtifacts(spec, state);
   const openedArtifacts = visibleArtifacts.filter(({ id }) => state.openedArtifactIds.includes(id));
   const activeMaterialSection = activeTab === "assistant" || activeTab === "operations" || activeTab === "product_manual"
@@ -247,7 +263,9 @@ export function VerificationWorkbench({
   const orderAmount = 2999 + (caseSeed % 16) * 100;
   const orderDay = 10 + (caseSeed % 9);
   const orderHour = 9 + (caseSeed % 11);
-  const customerFollowUps = (spec.followUps ?? []).filter(({ target }) => target === "customer");
+  const customerFollowUps = allowAuthoredCustomerFollowUps
+    ? (spec.followUps ?? []).filter(({ target }) => target === "customer")
+    : [];
   const contextualFollowUps = (spec.followUps ?? []).filter(({ target }) =>
     activeTab === "logistics_info"
         ? target === "logistics"
@@ -303,13 +321,21 @@ export function VerificationWorkbench({
     };
   }, [manualOpen]);
 
+  const selectedOperationId = orderOperations.find(({ selected }) => selected)?.id ?? null;
+  useEffect(() => {
+    if (activeTab !== "operations" || !selectedOperationId) return;
+    const selectedButton = selectedOperationRef.current;
+    if (typeof selectedButton?.scrollIntoView === "function") selectedButton.scrollIntoView({ block: "nearest" });
+    selectedButton?.focus({ preventScroll: true });
+  }, [activeTab, selectedOperationId]);
+
   const onTime = verificationOnTime(spec, state);
   const defaultSuggestedReplies: readonly WorkbenchSuggestedReply[] = [
     {
       reply: "收到，我先核对这笔订单和现有材料，再给您明确的处理方案。",
       purpose: "先确认已经收到客户诉求，避免直接承诺结果。",
     },
-    ...(spec.followUps ?? [])
+    ...(allowAuthoredCustomerFollowUps ? spec.followUps ?? [] : [])
       .filter(({ target }) => target === "customer")
       .map(({ label }) => ({
         reply: `${label.replace(/^请客户/, "麻烦您")}，这样我可以继续为您核实。`,
@@ -325,7 +351,7 @@ export function VerificationWorkbench({
           type="button"
           role="tab"
           aria-selected={activeTab === "assistant"}
-          onClick={() => setActiveTab("assistant")}
+          onClick={() => selectTab("assistant")}
         >
           <Robot size={15} weight="duotone" aria-hidden="true" />
           欧拉助手
@@ -343,7 +369,7 @@ export function VerificationWorkbench({
               role="tab"
               aria-selected={activeTab === section.id}
               key={section.id}
-              onClick={() => setActiveTab(section.id)}
+              onClick={() => selectTab(section.id)}
             >
               {section.label}
               <small>{count}</small>
@@ -375,6 +401,8 @@ export function VerificationWorkbench({
                 </button>
               ) : null}
             </div>
+
+            {assistantSummary}
 
             <section className="v04-suggested-replies" aria-label="欧拉推荐回复">
               <h3><ChatCircleDots size={15} weight="duotone" aria-hidden="true" />推荐回复</h3>
@@ -447,7 +475,7 @@ export function VerificationWorkbench({
 
             <div className="v04-assistant-status">
               <span>
-                已查看 {openedArtifacts.length}/{visibleArtifacts.length} 份资料
+                欧拉可读取 {visibleArtifacts.length} 份资料 · 你已查看 {openedArtifacts.length}/{visibleArtifacts.length}
               </span>
               <span className={onTime ? "" : "late"}>
                 <ClockCountdown size={14} weight="duotone" aria-hidden="true" />
@@ -493,6 +521,7 @@ export function VerificationWorkbench({
                   <button
                     type="button"
                     key={operation.id}
+                    ref={operation.selected ? selectedOperationRef : undefined}
                     disabled={operation.disabled}
                     aria-pressed={operation.selected}
                     aria-label={`${operation.label}，${operation.costLabel}`}

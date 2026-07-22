@@ -1,5 +1,6 @@
 import { SHIFT_CASES, SHIFT_END_MINUTE, SHIFT_PROFILES, makePlaybookPage } from "./content";
 import type { AftersalesAction, CaseRoute } from "../v04/types";
+import { resolveOrderRoute } from "../v04/orderOperations";
 import type { PlaybookPage, ShiftEvent, ShiftScore, ShiftState, ShiftTicket } from "./types";
 
 function event(state: ShiftState, tone: ShiftEvent["tone"], title: string, detail: string, minute = state.currentMinute): ShiftState {
@@ -143,8 +144,7 @@ export function ownerResolve(state: ShiftState, caseId: string, action: Aftersal
   if (state.currentMinute >= state.endMinute) return state;
   const ticket = state.tickets.find((item) => item.scenario.id === caseId);
   if (!ticket || ticket.status === "incoming" || ticket.status === "completed") return state;
-  const route = routeFor(ticket, action);
-  if (!route) return state;
+  const route = resolveOrderRoute(ticket.scenario, action);
   const minute = state.currentMinute + ticket.profile.ownerMinutes;
   let next: ShiftState = {
     ...state,

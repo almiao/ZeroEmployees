@@ -47,6 +47,8 @@ export interface CustomerServiceComposer {
   readonly placeholder?: string;
   readonly disabled?: boolean;
   readonly error?: string | null;
+  readonly retryLabel?: string;
+  readonly onRetry?: () => void;
   readonly maxLength?: number;
   readonly onChange: (value: string) => void;
   readonly onSubmit: (value: string) => void;
@@ -66,6 +68,7 @@ export function CustomerServiceChat({
   selectableAgentLines,
   footerNote,
   pendingLabel,
+  pendingSide = "agent",
   composer,
   citationMessages,
   activeCitations = [],
@@ -86,6 +89,7 @@ export function CustomerServiceChat({
   readonly selectableAgentLines?: readonly string[];
   readonly footerNote: string;
   readonly pendingLabel?: string;
+  readonly pendingSide?: "agent" | "customer";
   readonly composer?: CustomerServiceComposer;
   readonly citationMessages?: readonly VerifiableMessageRef[];
   readonly activeCitations?: readonly EvidenceCitation[];
@@ -223,8 +227,8 @@ export function CustomerServiceChat({
           );
         })}
         {pendingLabel ? (
-          <li className="outgoing v04-service-message-pending" aria-live="polite">
-            <span className="v04-service-message-author">{agentLabel}</span>
+          <li className={`${pendingSide === "customer" ? "incoming" : "outgoing"} v04-service-message-pending`} aria-live="polite">
+            <span className="v04-service-message-author">{pendingSide === "customer" ? customer : agentLabel}</span>
             <p className="v04-service-message-bubble">
               <span>{pendingLabel}</span>
               <span className="v04-typing-indicator" aria-hidden="true">
@@ -289,7 +293,12 @@ export function CustomerServiceChat({
             <button type="submit" disabled={!composerCanSubmit}>发送</button>
             {footerNote ? <p id={composerHintId}>{footerNote}</p> : null}
             {composer.error ? (
-              <p id={composerErrorId} role="alert">{composer.error}</p>
+              <div className="v04-service-chat-error">
+                <p id={composerErrorId} role="alert">{composer.error}</p>
+                {composer.onRetry ? (
+                  <button type="button" onClick={composer.onRetry}>{composer.retryLabel ?? "重试"}</button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </form>

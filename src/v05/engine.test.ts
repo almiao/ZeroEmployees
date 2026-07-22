@@ -62,6 +62,18 @@ describe("V0.5 shift engine", () => {
     expect(ticket?.outcome).toContain("不必要的整机成本");
   });
 
+  it("executes a standard order operation without a verification prerequisite", () => {
+    const state = ownerResolve(createInitialShift(), "t01", "verify");
+    const ticket = state.tickets.find((item) => item.scenario.id === "t01");
+
+    expect(ticket).toMatchObject({
+      status: "completed",
+      chosenAction: "verify",
+      handledBy: "owner",
+      dispositionSpend: 30,
+    });
+  });
+
   it("does not allow free work after the shift has ended", () => {
     const ended = { ...createInitialShift(), currentMinute: 90 };
     expect(runEulerCycle(ended)).toBe(ended);

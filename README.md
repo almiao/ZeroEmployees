@@ -30,7 +30,19 @@ npm install
 npm run dev
 ```
 
-打开终端显示的本地地址。当前生产入口加载 `src/v04/V04App.tsx`。
+打开终端显示的本地地址。当前生产入口加载 `src/v05/V05App.tsx`。V0.5 的欧拉建议与客户角色对话通过 Vite 开发服务代理到 DeepSeek，API key 不会进入浏览器代码。复制 `.env.example` 为 `.env` 后配置：
+
+```dotenv
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-v4-pro
+DEEPSEEK_API_KEY=你的密钥
+```
+
+欧拉只接收当前已揭示事实、当前手册条款、标准订单动作的唯一 `operationId` 与小本本边界，并通过 DeepSeek strict Function Calling 调用只读的 `propose_service_turn` 返回回复、核验和动作建议。内部 action 不进入模型上下文，工具调用也不会执行订单操作。客户 AI 只接收基础售后环境、自己的角色与目标、当前聊天记录，并通过严格的 `reply_as_customer` 工具返回自然语言。两者都不接收作者化结局，也没有规则式或作者回复降级：DeepSeek 未配置时游戏不会进入班次，回合请求失败时会停在原处并要求重试。
+
+每次 AI 请求都会生成可回传的 `traceId`，浏览器错误信息会显示该编号，服务端同时把不含 API key、原始聊天与完整回复的结构化事件写入 `.logs/v05-ai.jsonl`。这让模型拒绝、超时、契约校验失败与业务结果可以沿同一条 trace 定位。
+
+上下文边界与小本本引用机制见 [`docs/V05_AI_CONTEXT_DESIGN.md`](docs/V05_AI_CONTEXT_DESIGN.md)。
 
 ## 检查
 

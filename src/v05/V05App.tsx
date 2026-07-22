@@ -1,16 +1,20 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowClockwise,
   BookOpenText,
+  Brain,
   CheckCircle,
   Clock,
   Coins,
   Lightning,
   ShieldCheck,
 } from "@phosphor-icons/react";
-import { routeUnlocked, type VerificationState } from "../v04/verification";
-import { verificationSpecForScenario } from "../v04/verificationContent";
+import type { VerificationState } from "../v04/verification";
+import { resolveOrderRoute } from "../v04/orderOperations";
 import { requestCopilotSuggestion } from "./copilot";
+import { requestCustomerAiReply } from "./customerAi";
+import { formatDeepSeekError } from "./deepseekErrors";
+import { requestDeepSeekStatus, type DeepSeekStatus } from "./deepseekStatus";
 import { ACTION_LABELS, formatShiftTime } from "./content";
 import {
   arrivedTickets,
@@ -19,12 +23,13 @@ import {
   runEulerCycle,
   teachFromCase,
 } from "./engine";
-import { applyFollowUp, copilotFactsFor, createOwnerWorkflow } from "./ownerWorkflow";
+import { applyBackofficeFollowUp, copilotFactsFor, createOwnerWorkflow } from "./ownerWorkflow";
 import { OwnerWorkbench } from "./OwnerWorkbench";
 import { DailySettlementView, PostShiftAnalysisView } from "./ShiftReview";
 import { buildDailySettlement, buildPostShiftAnalysis } from "./shiftReport";
 import type { OwnerWorkflowState } from "./ownerWorkflow";
 import type { AftersalesAction } from "../v04/types";
+import type { ShiftTicket } from "./types";
 
 const STATUS_LABELS = {
   incoming: "",
@@ -51,8 +56,45 @@ export function V05App() {
   const [draftByCase, setDraftByCase] = useState<Readonly<Record<string, string>>>({});
   const [actionByCase, setActionByCase] = useState<Readonly<Record<string, AftersalesAction | null>>>({});
   const [aiLoadingId, setAiLoadingId] = useState<string | null>(null);
+  const [customerLoadingId, setCustomerLoadingId] = useState<string | null>(null);
+  const [aiErrorByCase, setAiErrorByCase] = useState<Readonly<Record<string, string | null>>>({});
+  const [customerErrorByCase, setCustomerErrorByCase] = useState<Readonly<Record<string, string | null>>>({});
+  const [deepseekStatus, setDeepseekStatus] = useState<DeepSeekStatus | null>(null);
+  const [deepseekStatusError, setDeepseekStatusError] = useState<string | null>(null);
+  const [deepseekStatusChecking, setDeepseekStatusChecking] = useState(true);
   const [reviewMode, setReviewMode] = useState<"settlement" | "analysis">("settlement");
   const abortRef = useRef<AbortController | null>(null);
+  const customerAbortRef = useRef<AbortController | null>(null);
+  const statusAbortRef = useRef<AbortController | null>(null);
+  const autoAnalyzedTurnRef = useRef<Record<string, string>>({});
+
+  useEffect(() => () => {
+    abortRef.current?.abort();
+    customerAbortRef.current?.abort();
+    statusAbortRef.current?.abort();
+  }, []);
+
+  async function checkDeepSeekStatus() {
+    statusAbortRef.current?.abort();
+    const controller = new AbortController();
+    statusAbortRef.current = controller;
+    setDeepseekStatusChecking(true);
+    setDeepseekStatusError(null);
+    try {
+      setDeepseekStatus(await requestDeepSeekStatus(controller.signal));
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setDeepseekStatus(null);
+        setDeepseekStatusError(formatDeepSeekError(error));
+      }
+    } finally {
+      if (!controller.signal.aborted) setDeepseekStatusChecking(false);
+    }
+  }
+
+  useEffect(() => {
+    void checkDeepSeekStatus();
+  }, []);
 
   const visibleTickets = arrivedTickets(shift);
   const selected = visibleTickets.find((ticket) => ticket.scenario.id === selectedId) ?? visibleTickets[0] ?? null;
@@ -90,7 +132,7 @@ export function V05App() {
       const verification = updater(previous.verification);
       const newlyAsked = verification.askedFollowUpIds.find((id) => !previous.verification.askedFollowUpIds.includes(id));
       if (!newlyAsked) return { ...current, [selected.scenario.id]: { ...previous, verification } };
-      const replied = applyFollowUp(
+      const replied = applyBackofficeFollowUp(
         previous,
         selected.scenario,
         newlyAsked,
@@ -103,35 +145,115 @@ export function V05App() {
     });
   }
 
-  function submitReply(value: string) {
-    if (!selected) return;
-    setWorkflow(selected.scenario.id, (current) => appendOwnerLine(current, value));
-    setDraftByCase((current) => ({ ...current, [selected.scenario.id]: "" }));
+  async function submitReply(value: string) {
+    if (!selected || !workflow || selected.status === "completed" || customerLoadingId || aiLoadingId) return;
+    const ticket = selected;
+    const caseId = ticket.scenario.id;
+    const ownerState = appendOwnerLine(workflow, value);
+    setWorkflow(caseId, () => ownerState);
+    setDraftByCase((current) => ({ ...current, [caseId]: "" }));
+    await generateCustomerReply(ticket, ownerState.conversation);
+  }
+
+  async function generateCustomerReply(ticket: ShiftTicket, conversation: OwnerWorkflowState["conversation"]) {
+    const caseId = ticket.scenario.id;
+    customerAbortRef.current?.abort();
+    const controller = new AbortController();
+    customerAbortRef.current = controller;
+    setCustomerLoadingId(caseId);
+    setCustomerErrorByCase((current) => ({ ...current, [caseId]: null }));
+    try {
+      const reply = await requestCustomerAiReply(
+        ticket.scenario,
+        ticket.profile,
+        conversation,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setWorkflow(caseId, (current) => ({
+        ...current,
+        conversation: [...current.conversation, { speaker: "customer", text: reply.text }],
+        suggestion: null,
+      }));
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setCustomerErrorByCase((current) => ({
+          ...current,
+          [caseId]: formatDeepSeekError(error),
+        }));
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setCustomerLoadingId((current) => current === caseId ? null : current);
+      }
+    }
+  }
+
+  function retryCustomerReply() {
+    if (!selected || !workflow || customerLoadingId || aiLoadingId || selected.status === "completed") return;
+    void generateCustomerReply(selected, workflow.conversation);
   }
 
   async function askEuler() {
-    if (!selected || !workflow || selected.status === "completed") return;
+    if (!selected || !workflow || selected.status === "completed" || customerLoadingId) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setAiLoadingId(selected.scenario.id);
-    const suggestion = await requestCopilotSuggestion(
-      selected.scenario,
-      selected.profile,
-      shift.playbook,
-      copilotFactsFor(workflow, selected.scenario),
-      controller.signal,
-    );
-    if (controller.signal.aborted) return;
-    setWorkflow(selected.scenario.id, (current) => ({ ...current, suggestion }));
-    setAiLoadingId(null);
+    const caseId = selected.scenario.id;
+    setAiErrorByCase((current) => ({ ...current, [caseId]: null }));
+    try {
+      const suggestion = await requestCopilotSuggestion(
+        selected.scenario,
+        selected.profile,
+        shift.playbook,
+        copilotFactsFor(workflow, selected.scenario),
+        controller.signal,
+        fetch,
+        {
+          currentMinute: shift.currentMinute,
+          dueMinute: selected.profile.dueAt,
+          responseTurns: workflow.verification.responseTurns,
+          openedArtifactIds: workflow.verification.openedArtifactIds,
+          askedFollowUpIds: workflow.verification.askedFollowUpIds,
+          citedClauseIds: workflow.verification.citedClauseIds,
+        },
+      );
+      if (controller.signal.aborted) return;
+      setWorkflow(caseId, (current) => ({ ...current, suggestion }));
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setWorkflow(caseId, (current) => ({ ...current, suggestion: null }));
+        setAiErrorByCase((current) => ({ ...current, [caseId]: formatDeepSeekError(error) }));
+      }
+    } finally {
+      if (!controller.signal.aborted) setAiLoadingId((current) => current === caseId ? null : current);
+    }
   }
+
+  useEffect(() => {
+    if (!deepseekStatus || !selected || !workflow || selected.status === "completed") return;
+    const caseId = selected.scenario.id;
+    if (aiLoadingId || customerLoadingId || aiErrorByCase[caseId] || customerErrorByCase[caseId]) return;
+    const turnKey = `${caseId}:${workflow.conversation.length}`;
+    if (workflow.suggestion || autoAnalyzedTurnRef.current[caseId] === turnKey) return;
+    autoAnalyzedTurnRef.current[caseId] = turnKey;
+    void askEuler();
+  }, [
+    deepseekStatus,
+    selected?.scenario.id,
+    selected?.status,
+    workflow?.conversation.length,
+    workflow?.suggestion,
+    aiLoadingId,
+    customerLoadingId,
+    aiErrorByCase,
+    customerErrorByCase,
+  ]);
 
   function executeOperation() {
     if (!selected || !workflow || !selectedAction) return;
-    const verificationSpec = verificationSpecForScenario(selected.scenario);
-    if (!routeUnlocked(verificationSpec, workflow.verification, selectedAction)) return;
-    const route = selected.scenario.routes.find(({ action }) => action === selectedAction);
+    const route = resolveOrderRoute(selected.scenario, selectedAction);
     setShift((current) => ownerResolve(current, selected.scenario.id, selectedAction));
     setWorkflow(selected.scenario.id, (current) => route ? {
       ...current,
@@ -147,19 +269,40 @@ export function V05App() {
 
   function resetShift() {
     abortRef.current?.abort();
+    customerAbortRef.current?.abort();
     setShift(createInitialShift());
     setSelectedId("t01");
     setWorkflowByCase({});
     setDraftByCase({});
     setActionByCase({});
     setAiLoadingId(null);
+    setCustomerLoadingId(null);
+    setAiErrorByCase({});
+    setCustomerErrorByCase({});
     setReviewMode("settlement");
+    autoAnalyzedTurnRef.current = {};
   }
 
   if (shift.currentMinute >= shift.endMinute) {
     return reviewMode === "analysis"
       ? <PostShiftAnalysisView items={postShiftAnalysis} onStartNextShift={resetShift} />
       : <DailySettlementView report={dailySettlement} onContinue={() => setReviewMode("analysis")} />;
+  }
+
+  if (deepseekStatusChecking || !deepseekStatus) {
+    return (
+      <main className="v05-shell v05-deepseek-gate">
+        <section aria-live="polite">
+          <Brain size={30} weight="duotone" aria-hidden="true" />
+          <span className="eyebrow">AI RUNTIME REQUIRED</span>
+          <h1>{deepseekStatusChecking ? "正在连接 DeepSeek" : "DeepSeek 未就绪"}</h1>
+          <p>{deepseekStatusChecking
+            ? "本游戏的欧拉建议与客户角色都由真实模型驱动。"
+            : deepseekStatusError ?? "无法确认 DeepSeek 运行状态。"}</p>
+          {!deepseekStatusChecking ? <button type="button" onClick={() => void checkDeepSeekStatus()}>重新检查连接</button> : null}
+        </section>
+      </main>
+    );
   }
 
   if (!selected || !workflow) return <main className="v05-shell">当前班次暂无已到达工单。</main>;
@@ -175,7 +318,7 @@ export function V05App() {
         <div className="clock-block" aria-label={`当前班次时间 ${formatShiftTime(shift.currentMinute)}`}>
           <Clock size={21} weight="bold" aria-hidden="true" />
           <div><span>班次时钟</span><strong>{formatShiftTime(shift.currentMinute)}</strong></div>
-          <div className="clock-remaining">距 10:30 还有 {Math.max(0, shift.endMinute - shift.currentMinute)} 分钟</div>
+          <div className="clock-remaining">DeepSeek · {deepseekStatus.model}<br />距 10:30 还有 {Math.max(0, shift.endMinute - shift.currentMinute)} 分钟</div>
         </div>
       </header>
 
@@ -221,12 +364,17 @@ export function V05App() {
           <OwnerWorkbench
             ticket={selected}
             workflow={workflow}
+            playbook={shift.playbook}
             aiLoading={aiLoadingId === selected.scenario.id}
+            aiError={aiErrorByCase[selected.scenario.id] ?? null}
+            customerAiLoading={customerLoadingId === selected.scenario.id}
+            customerAiError={customerErrorByCase[selected.scenario.id] ?? null}
             composerValue={draftByCase[selected.scenario.id] ?? ""}
             onComposerChange={(value) => setDraftByCase((current) => ({ ...current, [selected.scenario.id]: value }))}
             onSubmitReply={submitReply}
             onVerificationChange={onVerificationChange}
             onAskEuler={askEuler}
+            onRetryCustomer={retryCustomerReply}
             onSelectAction={(action) => setActionByCase((current) => ({ ...current, [selected.scenario.id]: action }))}
             selectedAction={selectedAction}
             onExecuteOperation={executeOperation}
@@ -253,7 +401,7 @@ export function V05App() {
         </div>
       </section>
 
-      <footer className="shift-footer"><p><strong>V0.5 原则：</strong>AI 只建议当前回合的回复和下一项核验，最终处置仍由核验记录与作者化世界结算。</p><button onClick={resetShift}><ArrowClockwise size={16} aria-hidden="true" />重新开始早班</button></footer>
+      <footer className="shift-footer"><p><strong>V0.5 原则：</strong>AI 根据当前事实、实时手册和小本本推荐回复、核验与订单动作；作者化世界仍负责结算真实结果。</p><button onClick={resetShift}><ArrowClockwise size={16} aria-hidden="true" />重新开始早班</button></footer>
     </main>
   );
 }

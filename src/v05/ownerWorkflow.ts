@@ -1,4 +1,4 @@
-import type { AftersalesCaseDefinition, CustomerServiceLine, EvidenceKind } from "../v04/types";
+import type { AftersalesCaseDefinition, ChatAttachmentKind, CustomerServiceLine, EvidenceKind } from "../v04/types";
 import {
   askFollowUp,
   availableArtifacts,
@@ -25,6 +25,15 @@ const FACT_SOURCE_BY_EVIDENCE: Readonly<Record<EvidenceKind, CopilotFact["source
   policy: "policy",
 };
 
+const FACT_SOURCE_BY_ATTACHMENT: Readonly<Record<ChatAttachmentKind, CopilotFact["source"]>> = {
+  order: "order",
+  image: "photo",
+  video: "photo",
+  document: "customer",
+  device: "device",
+  logistics: "logistics",
+};
+
 export function createOwnerWorkflow(scenario: AftersalesCaseDefinition): OwnerWorkflowState {
   const opening = scenario.transcript.find((line) => line.speaker === "customer") ?? scenario.transcript[0];
   return {
@@ -35,7 +44,7 @@ export function createOwnerWorkflow(scenario: AftersalesCaseDefinition): OwnerWo
   };
 }
 
-export function applyFollowUp(
+export function applyBackofficeFollowUp(
   state: OwnerWorkflowState,
   scenario: AftersalesCaseDefinition,
   followUpId: string,
@@ -44,10 +53,10 @@ export function applyFollowUp(
   if (state.verification.askedFollowUpIds.includes(followUpId)) return state;
   const spec = verificationSpecForScenario(scenario);
   const followUp = spec.followUps?.find((candidate) => candidate.id === followUpId);
-  if (!followUp) return state;
+  if (!followUp || followUp.target === "customer") return state;
   const ownerLine: CustomerServiceLine = { speaker: "owner", text: ownerReply.trim() || followUp.label };
   const responseLine: CustomerServiceLine = {
-    speaker: followUp.target === "customer" ? "customer" : "system",
+    speaker: "system",
     text: followUp.response,
   };
   return {
@@ -63,11 +72,18 @@ export function copilotFactsFor(
   state: OwnerWorkflowState,
   scenario: AftersalesCaseDefinition,
 ): readonly CopilotFact[] {
-  const conversationFacts: CopilotFact[] = state.conversation.map((line, index) => ({
-    id: `${scenario.id}-fact-chat-${index + 1}`,
-    source: line.speaker,
-    text: line.text,
-  }));
+  const conversationFacts: CopilotFact[] = state.conversation.flatMap((line, index) => [
+    {
+      id: `${scenario.id}-fact-chat-${index + 1}`,
+      source: line.speaker,
+      text: line.text,
+    },
+    ...(line.attachments ?? []).map((attachment, attachmentIndex) => ({
+      id: `${scenario.id}-fact-attachment-${index + 1}-${attachmentIndex + 1}`,
+      source: FACT_SOURCE_BY_ATTACHMENT[attachment.kind],
+      text: `${attachment.label}：${attachment.detail}`,
+    })),
+  ]);
   const spec = verificationSpecForScenario(scenario);
   const artifactFacts: CopilotFact[] = availableArtifacts(spec, state.verification).flatMap((artifact) =>
     artifact.fields.map((field) => ({

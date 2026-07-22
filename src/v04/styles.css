@@ -5030,6 +5030,27 @@ form.v04-service-chat-composer {
   color: var(--v04-risk);
 }
 
+.v04-service-chat-error {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #9b2c2c;
+}
+
+.v04-service-chat-error p { margin: 0; color: inherit; }
+.v04-service-chat-error button {
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+  padding: 5px 8px;
+  font: inherit;
+  font-weight: 700;
+}
+
 .v04-verify-heading-actions > span {
   display: inline-flex;
   align-items: center;

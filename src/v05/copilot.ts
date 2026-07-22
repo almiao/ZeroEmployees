@@ -1,9 +1,21 @@
 import { SERVICE_MANUAL } from "../v04/manual";
+import { standardOrderOperationContext } from "../v04/orderOperations";
 import type { AftersalesCaseDefinition } from "../v04/types";
 import { manualClause } from "./content";
+import { DeepSeekError, deepSeekErrorFromResponse, normalizeDeepSeekError } from "./deepseekErrors";
+import { aiTraceHeaders, createAiTraceId, responseTraceId } from "./aiTrace";
 import type { CopilotFact, CopilotTurnSuggestion, PlaybookPage, ShiftTicketProfile } from "./types";
 
 export const COPILOT_ENDPOINT = "/api/v05/copilot";
+
+export interface CopilotRuntimeContext {
+  readonly currentMinute: number;
+  readonly dueMinute: number;
+  readonly responseTurns: number;
+  readonly openedArtifactIds: readonly string[];
+  readonly askedFollowUpIds: readonly string[];
+  readonly citedClauseIds: readonly string[];
+}
 
 function stableHash(value: string): string {
   let hash = 2166136261;
@@ -19,6 +31,14 @@ export function buildCopilotRequest(
   profile: ShiftTicketProfile,
   playbook: readonly PlaybookPage[],
   revealedFacts: readonly CopilotFact[],
+  runtime: CopilotRuntimeContext = {
+    currentMinute: 0,
+    dueMinute: profile.dueAt,
+    responseTurns: 0,
+    openedArtifactIds: [],
+    askedFollowUpIds: [],
+    citedClauseIds: [],
+  },
 ) {
   const clause = manualClause(profile.manualClauseId);
   const body = {
@@ -28,11 +48,27 @@ export function buildCopilotRequest(
       title: scenario.title,
       facts: revealedFacts,
     },
+    turn: runtime,
     manual: {
       version: SERVICE_MANUAL.version,
       clause: clause ? { id: clause.id, title: clause.title, text: clause.text } : null,
     },
-    playbook: playbook.map((page) => ({ id: page.id, sentence: page.sentence })),
+    playbook: playbook.map((page) => ({
+      id: page.id,
+      title: page.title,
+      sentence: page.sentence,
+      problemKind: page.problemKind,
+      action: page.action,
+      requiredEvidence: page.requiredEvidence,
+      manualClauseId: page.manualClauseId,
+      autonomousSpendCap: page.autonomousSpendCap,
+    })),
+    operations: standardOrderOperationContext(scenario).map((operation) => ({
+      id: operation.id,
+      label: operation.label,
+      description: operation.description,
+      cost: operation.cost,
+    })),
   };
   return { inputHash: stableHash(JSON.stringify(body)), ...body };
 }
@@ -45,36 +81,42 @@ function validText(value: unknown, maxLength: number): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.length <= maxLength;
 }
 
-function localSuggestion(profile: ShiftTicketProfile, facts: readonly CopilotFact[]): CopilotTurnSuggestion {
-  return {
-    replyDraft: "收到，我先核对当前订单和已经提交的材料，再回复您下一步安排。",
-    replyPurpose: "确认已经受理，避免在资料不足时提前承诺最终方案。",
-    nextCheck: profile.recommendedCheck,
-    manualClauseId: profile.manualClauseId,
-    citedFactIds: facts.slice(0, 2).map((fact) => fact.id),
-    source: "local_fallback",
-  };
-}
-
 function parseSuggestion(
   value: unknown,
   profile: ShiftTicketProfile,
   facts: readonly CopilotFact[],
+  playbook: readonly PlaybookPage[],
+  scenario: AftersalesCaseDefinition,
 ): CopilotTurnSuggestion | null {
   if (!isRecord(value) || !isRecord(value.suggestion)) return null;
   const suggestion = value.suggestion;
-  const expectedKeys = ["replyDraft", "replyPurpose", "nextCheck", "manualClauseId", "citedFactIds"];
+  const expectedKeys = [
+    "replyDraft",
+    "replyPurpose",
+    "nextCheck",
+    "recommendedOperationId",
+    "actionReason",
+    "manualClauseId",
+    "citedFactIds",
+    "citedPlaybookPageIds",
+  ];
   if (Object.keys(suggestion).length !== expectedKeys.length || expectedKeys.some((key) => !Object.hasOwn(suggestion, key))) return null;
   const factIds = new Set(facts.map((fact) => fact.id));
+  const pageIds = new Set(playbook.map((page) => page.id));
+  const operation = standardOrderOperationContext(scenario)
+    .find(({ id }) => id === suggestion.recommendedOperationId);
   if (
-    !validText(suggestion.replyDraft, 320)
-    || !validText(suggestion.replyPurpose, 180)
-    || !validText(suggestion.nextCheck, 180)
+    !validText(suggestion.replyDraft, 500)
+    || !validText(suggestion.replyPurpose, 240)
+    || !validText(suggestion.nextCheck, 240)
+    || !validText(suggestion.actionReason, 800)
+    || !operation
     || suggestion.manualClauseId !== profile.manualClauseId
     || !Array.isArray(suggestion.citedFactIds)
     || suggestion.citedFactIds.length === 0
-    || suggestion.citedFactIds.length > 5
     || suggestion.citedFactIds.some((id) => typeof id !== "string" || !factIds.has(id))
+    || !Array.isArray(suggestion.citedPlaybookPageIds)
+    || suggestion.citedPlaybookPageIds.some((id) => typeof id !== "string" || !pageIds.has(id))
     || typeof value.model !== "string"
     || !value.model.trim()
   ) return null;
@@ -82,9 +124,12 @@ function parseSuggestion(
     replyDraft: suggestion.replyDraft.trim(),
     replyPurpose: suggestion.replyPurpose.trim(),
     nextCheck: suggestion.nextCheck.trim(),
+    recommendedAction: operation.action,
+    actionReason: suggestion.actionReason.trim(),
     manualClauseId: profile.manualClauseId,
     citedFactIds: suggestion.citedFactIds as string[],
-    source: "ai",
+    citedPlaybookPageIds: suggestion.citedPlaybookPageIds as string[],
+    source: "deepseek",
     model: value.model,
   };
 }
@@ -96,21 +141,28 @@ export async function requestCopilotSuggestion(
   revealedFacts: readonly CopilotFact[],
   signal: AbortSignal,
   fetcher: typeof fetch = fetch,
+  runtime?: CopilotRuntimeContext,
 ): Promise<CopilotTurnSuggestion> {
-  const fallback = localSuggestion(profile, revealedFacts);
-  const request = buildCopilotRequest(scenario, profile, playbook, revealedFacts);
+  const request = buildCopilotRequest(scenario, profile, playbook, revealedFacts, runtime);
+  const traceId = createAiTraceId();
   try {
     const response = await fetcher(COPILOT_ENDPOINT, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: aiTraceHeaders(traceId),
       body: JSON.stringify(request),
       signal,
     });
-    if (!response.ok) return fallback;
+    if (!response.ok) throw await deepSeekErrorFromResponse(response, traceId);
     const payload = await response.json();
-    if (!isRecord(payload) || payload.inputHash !== request.inputHash) return fallback;
-    return parseSuggestion(payload, profile, revealedFacts) ?? fallback;
-  } catch {
-    return fallback;
+    const resolvedTraceId = responseTraceId(response, payload, traceId);
+    if (!isRecord(payload) || payload.inputHash !== request.inputHash) {
+      throw new DeepSeekError("invalid_model_output", undefined, resolvedTraceId);
+    }
+    const suggestion = parseSuggestion(payload, profile, revealedFacts, playbook, scenario);
+    if (!suggestion) throw new DeepSeekError("invalid_model_output", undefined, resolvedTraceId);
+    return suggestion;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw normalizeDeepSeekError(error, traceId);
   }
 }

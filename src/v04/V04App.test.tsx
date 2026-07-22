@@ -51,7 +51,7 @@ function citeWorkbenchClauses(desk: HTMLElement, clauses: readonly string[]) {
   const manual = screen.getByRole("dialog");
   for (const clause of clauses) {
     fireEvent.click(within(manual).getByRole("button", {
-      name: new RegExp(`^${clause.replace(".", "\\.")}`),
+      name: new RegExp(`^${clause.replace(".", "\\.")}(?:\\D|$)`),
     }));
     fireEvent.click(within(manual).getByRole("button", { name: `引用条款 ${clause}` }));
   }

@@ -80,13 +80,34 @@ button:focus-visible { outline: 3px solid rgba(34, 102, 72, .28); outline-offset
 .v05-owner-workspace .v04-service-chat-messages { overflow-y: auto; }
 .v05-owner-workspace > .v04-service-console { max-height: 670px; padding-right: 12px; background: #fbfcfb; }
 .v05-euler-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--v04-line); }
+.v05-deepseek-gate { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.v05-deepseek-gate > section { width: min(480px, 100%); display: grid; justify-items: start; gap: 10px; padding: 28px; border: 1px solid var(--v04-line); border-top: 4px solid var(--v04-cobalt); background: #fff; box-shadow: 0 12px 35px rgba(31, 52, 73, .1); }
+.v05-deepseek-gate h1, .v05-deepseek-gate p { margin: 0; }
+.v05-deepseek-gate p { color: var(--v04-muted); line-height: 1.6; }
+.v05-deepseek-gate button { margin-top: 6px; border: 1px solid var(--v04-cobalt); border-radius: 4px; background: var(--v04-cobalt); color: #fff; cursor: pointer; padding: 8px 12px; font-weight: 800; }
 .v05-euler-strip > div { min-width: 0; display: grid; gap: 4px; }
 .v05-euler-strip strong { display: flex; align-items: center; gap: 6px; color: var(--v04-ink); font-size: 12px; }
 .v05-euler-strip button { min-height: 34px; padding: 7px 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--v04-cobalt); border-radius: 5px; background: var(--v04-cobalt); color: #fff; cursor: pointer; font-size: 11px; font-weight: 750; white-space: nowrap; }
 .v05-euler-strip button:disabled { cursor: wait; opacity: .62; }
+.v05-ai-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border: 1px solid #e4b4b4; background: #fff3f3; color: #8f2929; font-size: 10px; overflow-wrap: anywhere; }
+.v05-ai-error button { flex: 0 0 auto; border: 1px solid currentColor; border-radius: 4px; background: #fff; color: inherit; cursor: pointer; padding: 5px 8px; font: inherit; font-weight: 800; }
+.v05-ai-brief { border: 1px solid #ccd7e8; background: #f7f9fc; }
+.v05-ai-brief > header { min-height: 30px; padding: 6px 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #dce3ee; }
+.v05-ai-brief > header span { color: var(--v04-cobalt-dark); font-size: 10px; font-weight: 800; }
+.v05-ai-brief > header small { color: var(--v04-muted); font-size: 9px; }
 .v05-next-check { padding: 9px 10px; display: grid; gap: 3px; border-left: 3px solid var(--v04-cobalt); background: #eef3fb; }
 .v05-next-check span, .v05-next-check small { color: var(--v04-muted); font-size: 10px; }
 .v05-next-check strong { color: var(--v04-cobalt-dark); font-size: 12px; line-height: 1.45; }
+.v05-next-action { padding: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #dce3ee; }
+.v05-next-action > div { min-width: 0; display: grid; gap: 3px; }
+.v05-next-action span { color: var(--v04-muted); font-size: 10px; }
+.v05-next-action strong { color: #213d30; font-size: 13px; }
+.v05-next-action p { margin: 0; color: #526159; font-size: 10px; line-height: 1.5; }
+.v05-next-action button { min-width: 78px; min-height: 32px; padding: 6px 8px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid #2c6a4b; border-radius: 5px; background: #fff; color: #23563e; cursor: pointer; font-size: 10px; font-weight: 750; white-space: nowrap; }
+.v05-next-action button:hover { background: #edf5f0; }
+.v05-next-action button:active { transform: translateY(1px); }
+.v05-playbook-trace { padding: 8px 10px; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 6px; border-top: 1px solid #dce3ee; color: #596a61; background: #f2f6f3; font-size: 9px; }
+.v05-playbook-trace strong { color: #2e5d45; overflow-wrap: anywhere; }
 
 .copilot-panel { min-height: 670px; padding-bottom: 14px; }
 .ai-request, .teach-button { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 28px); margin: 14px 14px 0; padding: 10px 12px; border: 1px solid #245f40; color: #20573b; background: #e3efe7; cursor: pointer; font-weight: 750; font-size: 13px; }

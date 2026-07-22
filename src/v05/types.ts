@@ -16,10 +16,13 @@ export interface CopilotTurnSuggestion {
   readonly replyDraft: string;
   readonly replyPurpose: string;
   readonly nextCheck: string;
+  readonly recommendedAction: AftersalesAction;
+  readonly actionReason: string;
   readonly manualClauseId: string;
   readonly citedFactIds: readonly string[];
-  readonly source: "ai" | "local_fallback";
-  readonly model?: string;
+  readonly citedPlaybookPageIds: readonly string[];
+  readonly source: "deepseek";
+  readonly model: string;
 }
 
 export interface PlaybookPage {
@@ -42,6 +45,8 @@ export interface ShiftTicketProfile {
   readonly eulerMinutes: number;
   readonly manualClauseId: string;
   readonly recommendedCheck: string;
+  readonly customerRole: string;
+  readonly customerGoal: string;
   readonly teachablePage?: Omit<PlaybookPage, "id" | "sourceCaseId">;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createInitialShift } from "./engine";
-import { applyFollowUp, copilotFactsFor, createOwnerWorkflow } from "./ownerWorkflow";
+import { applyBackofficeFollowUp, copilotFactsFor, createOwnerWorkflow } from "./ownerWorkflow";
 
 describe("V0.5 owner workflow", () => {
   const scenario = createInitialShift().tickets[0].scenario;
@@ -13,32 +13,27 @@ describe("V0.5 owner workflow", () => {
     expect(facts.some((fact) => fact.text.includes("照片发了"))).toBe(false);
     expect(facts.some((fact) => fact.text.includes("数据线已经找到"))).toBe(false);
     expect(facts.some((fact) => fact.source === "order")).toBe(true);
+    expect(facts.some((fact) => fact.source === "photo" && fact.text.includes("上下纸托与附件袋"))).toBe(true);
   });
 
-  it("reveals an authored customer response only after the matching follow-up", () => {
+  it("does not reveal authored customer responses in the AI-driven workflow", () => {
     const initial = createOwnerWorkflow(scenario);
-    const replied = applyFollowUp(
+    const replied = applyBackofficeFollowUp(
       initial,
       scenario,
       "t01-ask-full-box",
       "麻烦您补拍整套包装、纸托和盒贴。",
     );
-    const facts = copilotFactsFor(replied, scenario);
-
-    expect(replied.conversation.at(-2)).toMatchObject({ speaker: "owner" });
-    expect(replied.conversation.at(-1)).toMatchObject({
-      speaker: "customer",
-      text: expect.stringContaining("数据线在附件袋里"),
-    });
-    expect(facts.some((fact) => fact.text.includes("数据线在附件袋里"))).toBe(true);
-    expect(facts.some((fact) => fact.source === "photo")).toBe(true);
+    expect(replied).toBe(initial);
   });
 
-  it("does not apply the same follow-up twice", () => {
-    const initial = createOwnerWorkflow(scenario);
-    const once = applyFollowUp(initial, scenario, "t01-ask-full-box", "请补充完整包装照片。");
-    const twice = applyFollowUp(once, scenario, "t01-ask-full-box", "重复追问。");
+  it("keeps deterministic follow-ups only for backoffice queries", () => {
+    const backendScenario = createInitialShift().tickets[1].scenario;
+    const initial = createOwnerWorkflow(backendScenario);
+    const once = applyBackofficeFollowUp(initial, backendScenario, "t02-ask-activation", "查询服务中心激活记录。");
+    const twice = applyBackofficeFollowUp(once, backendScenario, "t02-ask-activation", "重复查询。");
 
+    expect(once.conversation.at(-1)).toMatchObject({ speaker: "system" });
     expect(twice).toBe(once);
   });
 });
