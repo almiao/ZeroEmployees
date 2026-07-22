@@ -15,7 +15,7 @@
 | C09 | 叶舟：直播样机明早开播但设备故障 | 风险型 | 品牌舆情、时效承诺 | [案例](C09-livestream-sample-deadline.md) |
 | C10 | 许成：企业批量 X7 无法入网 | 风险型 | 大客户、系统性故障、品牌 | [案例](C10-enterprise-batch-network.md) |
 | C11 | 孙乐彤：同一账号两台 X7 的缺件订单混淆 | 风险型 | 身份、隐私、错误赔付 | [案例](C11-two-orders-identity-conflict.md) |
-| C12 | 许芸：浸液标争议与批次腐蚀线索 | 风险型 | 批量质量、拒保公平、监管 | [案例](C12-liquid-indicator-batch-corrosion.md) |
+| C12 | 许芸：浸液标争议与批次质量线索 | 风险型 | 批量质量、拒保公平、监管 | [案例](C12-liquid-indicator-batch-corrosion.md) |
 
 ## 风险覆盖矩阵
 
