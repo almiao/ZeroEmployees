@@ -195,8 +195,8 @@ git commit -m "docs: make consequence stories consume case facts"
 Run:
 
 ```bash
-test "$(find docs/cases/aftersales-v1 -maxdepth 1 -name 'C*.md' | wc -l | tr -d ' ')" = "12"
-for f in docs/cases/aftersales-v1/C*.md; do
+test "$(find docs/cases/aftersales-v1 -maxdepth 1 -name 'C[0-9][0-9]-*.md' | wc -l | tr -d ' ')" = "12"
+for f in docs/cases/aftersales-v1/C[0-9][0-9]-*.md; do
   rg -q '^## 收班未结状态$' "$f" || exit 1
   rg -q '^## 结算接口$' "$f" || exit 1
   rg -q '^### C[0-9]{2}-O[0-9]+ ' "$f" || exit 1
