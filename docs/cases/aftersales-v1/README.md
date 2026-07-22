@@ -55,4 +55,4 @@
 
 ## 文件索引
 
-完整组合、风险覆盖和文件链接见 [`index.md`](index.md)。
+完整组合、风险覆盖和文件链接见 [`index.md`](index.md)。单案结构、结算接口与量级总表见 [`CASE_DESIGN.md`](CASE_DESIGN.md)；跨案例组合条件与最终剧情见 [`consequences/README.md`](consequences/README.md)。

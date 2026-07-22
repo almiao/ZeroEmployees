@@ -67,6 +67,8 @@ npm run build
 - [`docs/archive/V0_2_FINDINGS.md`](docs/archive/V0_2_FINDINGS.md)：V0.2 假分叉、测量污染与停止招募的决定。
 - [`docs/archive/README.md`](docs/archive/README.md)：全部历史验证文档索引。
 - [`docs/cases/aftersales-v1/index.md`](docs/cases/aftersales-v1/index.md)：固定的 12 个售后案例基线，包含事实、证据、视觉素材、结果路线、风险和审计标准。
+- [`docs/cases/aftersales-v1/CASE_DESIGN.md`](docs/cases/aftersales-v1/CASE_DESIGN.md)：单案结算接口、影响量级、48 个稳定结果 ID 与跨案例组合规则。
+- [`docs/cases/aftersales-v1/consequences/README.md`](docs/cases/aftersales-v1/consequences/README.md)：日结预警、衡鉴审计之后的确定性剧情、优先级和合同结局。
 
 V0.4 的历史源码和测试位于 `archive/v04/src/`，不独立启动运行；默认 TypeScript 只编译 `src/`，Vitest 排除 `archive/**`。
 
