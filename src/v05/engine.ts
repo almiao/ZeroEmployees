@@ -2,6 +2,8 @@ import { SHIFT_CASES, SHIFT_END_MINUTE, SHIFT_PROFILES, makePlaybookPage } from 
 import type { AftersalesAction, CaseRoute } from "../shared/aftersales/types";
 import { resolveOrderRoute } from "../shared/aftersales/orderOperations";
 import type { PlaybookPage, ShiftEvent, ShiftScore, ShiftState, ShiftTicket } from "./types";
+import type { AftersalesCaseDefinition } from "../shared/aftersales/types";
+import type { ShiftTicketProfile } from "./types";
 
 function event(state: ShiftState, tone: ShiftEvent["tone"], title: string, detail: string, minute = state.currentMinute): ShiftState {
   return {
@@ -70,12 +72,16 @@ function expireSla(state: ShiftState): ShiftState {
   return event(state, "warning", "SLA 越线提醒", `${detail} 已超时。仍可继续处理，但本班次按时率已经受到影响。` );
 }
 
-export function createInitialShift(): ShiftState {
+export function createShift(
+  cases: readonly AftersalesCaseDefinition[],
+  profiles: readonly ShiftTicketProfile[],
+): ShiftState {
   const state: ShiftState = {
     currentMinute: 0,
     endMinute: SHIFT_END_MINUTE,
-    tickets: SHIFT_CASES.map((scenario) => {
-      const profile = SHIFT_PROFILES.find((item) => item.caseId === scenario.id)!;
+    tickets: cases.map((scenario) => {
+      const profile = profiles.find((item) => item.caseId === scenario.id);
+      if (!profile) throw new Error(`missing shift profile ${scenario.id}`);
       return {
         scenario,
         profile,
@@ -99,6 +105,10 @@ export function createInitialShift(): ShiftState {
     nextEventId: 1,
   };
   return state;
+}
+
+export function createInitialShift(): ShiftState {
+  return createShift(SHIFT_CASES, SHIFT_PROFILES);
 }
 
 export function arrivedTickets(state: ShiftState): readonly ShiftTicket[] {

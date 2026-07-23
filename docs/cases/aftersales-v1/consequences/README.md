@@ -38,7 +38,8 @@ case 的处置支出、退款、赔偿和罚款已经在日结账本中计算。
 | 4 | [S03 风险治理 scope 取消](S03-risk-governance-scope-cancelled.md) | 无证据误伤与证据充分漏判同时成立 |
 | 5 | [S05 隐私与授权事故](S05-privacy-incident.md) | 发生实际未授权访问或披露 |
 | 6 | [S06 预算承压或崩溃](S06-budget-collapse.md) | 无更高优先剧情且经营阈值被触发 |
-| 7 | [S07 稳定交付](S07-stable-delivery.md) | 无事故型或组合型结局且经营结果稳定 |
+| 7 | [S00 甲方追加业务与欧拉扩权](S00-growth-expansion.md) | 无下坠结局，守住高风险边界且交付利润过成长线 |
+| 8 | [S07 稳定交付](S07-stable-delivery.md) | 无事故型或组合型结局且经营结果稳定 |
 
 ## 选择规则
 

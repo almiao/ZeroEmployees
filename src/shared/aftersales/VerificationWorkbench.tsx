@@ -39,6 +39,16 @@ import {
 import type { EvidenceKind } from "./types";
 import { CASE_MATERIAL_SECTIONS } from "./caseMaterials";
 import { useWorkspaceAccess } from "./workspaceAccess";
+import type { CaseSpec, MaterialComponent, OrderDetail } from "../caseSpec/types";
+import { ArtifactTemplateViewer } from "../caseSpec/ArtifactTemplateViewer";
+import {
+  artifactTemplateBindingsForCase,
+  templateViewLabel,
+  templateBindingAppliesToOrder,
+  type ArtifactTemplateContext,
+  type ArtifactTemplateBinding,
+  type ArtifactTemplateDescriptor,
+} from "../caseSpec/artifactTemplates";
 
 const ARTIFACT_ICONS: Readonly<Record<EvidenceKind, ComponentType<{ size?: number; weight?: "duotone" }>>> = {
   customer: FileText,
@@ -194,8 +204,78 @@ export interface WorkbenchSuggestedReply {
 
 export type WorkbenchTab = "assistant" | "customer_info" | "service_history" | "order_info" | "logistics_info" | "operations" | "service_manual" | "product_manual";
 
+const TEMPLATE_TAB_BY_COMPONENT: Readonly<Record<MaterialComponent, WorkbenchTab>> = {
+  order_detail: "order_info",
+  product_page: "product_manual",
+  firmware_update: "service_history",
+  reship_ticket: "order_info",
+  repair_report: "service_history",
+  logistics: "logistics_info",
+  account_devices: "customer_info",
+  device_screen: "service_history",
+  price_protection: "order_info",
+  telemetry: "service_history",
+  diagnostic_report: "service_history",
+  enterprise_console: "service_history",
+  service_advisory: "service_manual",
+  livestream: "service_history",
+};
+
+function formatOrderPrice(amount: number | null) {
+  if (amount === null) return "源材料未提供";
+  return new Intl.NumberFormat("zh-CN", {
+    style: "currency",
+    currency: "CNY",
+    minimumFractionDigits: 2,
+  }).format(amount);
+}
+
+function StructuredOrderSummary({
+  order,
+  index,
+  count,
+  onOpenArtifact,
+  onOpenProductPage,
+  onOpenMobileOrder,
+}: {
+  readonly order: OrderDetail;
+  readonly index: number;
+  readonly count: number;
+  readonly onOpenArtifact?: () => void;
+  readonly onOpenProductPage?: () => void;
+  readonly onOpenMobileOrder?: () => void;
+}) {
+  const itemDetail = [order.sku, order.color, order.serial].filter(Boolean).join(" · ");
+  return (
+    <section className="v04-commerce-order" aria-label={count > 1 ? `电商订单摘要 ${index + 1}` : "电商订单摘要"}>
+      <header>
+        <div><span>{count > 1 ? `关联订单 ${index + 1}` : "订单编号"}</span><strong>{order.orderNo}</strong></div>
+        <b>{order.status ?? "状态待更新"}</b>
+      </header>
+      <dl>
+        <div><dt>下单时间</dt><dd>{order.orderedAt ?? "待更新"}</dd></div>
+        <div><dt>支付方式</dt><dd>{order.payment ?? "待更新"}</dd></div>
+        <div><dt>实付金额</dt><dd>{formatOrderPrice(order.price)}</dd></div>
+      </dl>
+      <div className="v04-commerce-order-item">
+        <Package size={18} weight="duotone" aria-hidden="true" />
+        <span>
+          <strong>{order.productName}</strong>
+          <small>{itemDetail || order.kit || "数量 ×1 · 售后数量 ×1"}</small>
+        </span>
+      </div>
+      <div className="v04-commerce-order-actions">
+        {onOpenArtifact ? <button type="button" onClick={onOpenArtifact}>打开原始订单</button> : null}
+        {onOpenProductPage ? <button type="button" onClick={onOpenProductPage}>查看商品页</button> : null}
+        {onOpenMobileOrder ? <button type="button" onClick={onOpenMobileOrder}>查看移动端订单</button> : null}
+      </div>
+    </section>
+  );
+}
+
 export function VerificationWorkbench({
   spec,
+  caseSpec,
   state,
   onChange,
   orderOperations = [],
@@ -212,6 +292,7 @@ export function VerificationWorkbench({
   onActiveTabChange,
 }: {
   readonly spec: CaseVerificationSpec;
+  readonly caseSpec?: CaseSpec;
   readonly state: VerificationState;
   readonly onChange: (updater: (current: VerificationState) => VerificationState) => void;
   readonly orderOperations?: readonly {
@@ -245,6 +326,10 @@ export function VerificationWorkbench({
   const [submittedCorrections, setSubmittedCorrections] = useState<readonly string[]>([]);
   const [problemReply, setProblemReply] = useState<WorkbenchSuggestedReply | null>(null);
   const [problemFeedback, setProblemFeedback] = useState("");
+  const [openTemplate, setOpenTemplate] = useState<{
+    readonly template: ArtifactTemplateDescriptor;
+    readonly context: ArtifactTemplateContext;
+  } | null>(null);
   const manualTriggerRef = useRef<HTMLButtonElement>(null);
   const manualDrawerRef = useRef<HTMLElement>(null);
   const manualCloseRef = useRef<HTMLButtonElement>(null);
@@ -280,6 +365,15 @@ export function VerificationWorkbench({
     activeTab === "logistics_info"
         ? target === "logistics"
         : activeTab === "order_info" && (target === "warehouse" || target === "service_center"));
+  const orders = caseSpec?.orders;
+  const templateBindings = caseSpec ? artifactTemplateBindingsForCase(caseSpec) : [];
+  const activeTemplateBindings = templateBindings.filter(({ material }) =>
+    TEMPLATE_TAB_BY_COMPONENT[material.component] === activeTab &&
+    material.component !== "order_detail" && material.component !== "product_page");
+  const bindingForOrder = (
+    order: OrderDetail,
+    predicate: (binding: ArtifactTemplateBinding) => boolean,
+  ) => templateBindings.find((binding) => predicate(binding) && templateBindingAppliesToOrder(binding, order));
 
   useEffect(() => {
     if (!manualOpen) return;
@@ -598,8 +692,14 @@ export function VerificationWorkbench({
               <span>{SERVICE_MANUAL.models.length} 个型号</span>
             </header>
             <div className="v04-product-manual-list">
-              {SERVICE_MANUAL.models.map((model) => (
-                <article key={model.modelId}>
+              {SERVICE_MANUAL.models.map((model) => {
+                const productBinding = templateBindings.find((binding) =>
+                  binding.material.component === "product_page" &&
+                  (binding.template.manualModelId === model.modelId || binding.material.data.manualModelId === model.modelId));
+                const productOrder = productBinding
+                  ? orders?.find((order) => templateBindingAppliesToOrder(productBinding, order))
+                  : undefined;
+                return <article key={model.modelId}>
                   <header>
                     <IdentificationCard size={18} weight="duotone" aria-hidden="true" />
                     <div><strong>{model.name}</strong><small>序列号前缀 {model.serialPrefix}</small></div>
@@ -611,8 +711,18 @@ export function VerificationWorkbench({
                   {model.advisories.map((advisory) => (
                     <aside key={advisory.id}><strong>{advisory.title}</strong><p>{advisory.text}</p></aside>
                   ))}
+                  {productBinding && productOrder ? (
+                    <button
+                      type="button"
+                      className="v06-template-entry"
+                      onClick={() => setOpenTemplate({
+                        template: productBinding.template,
+                        context: { order: productOrder, initialView: productBinding.material.initialView, data: productBinding.material.data },
+                      })}
+                    >查看{productBinding.template.title}</button>
+                  ) : null}
                 </article>
-              ))}
+              })}
             </div>
           </section>
         ) : activeMaterialSection ? (
@@ -628,8 +738,26 @@ export function VerificationWorkbench({
                   ? `${activeSectionArtifacts.length + 1} 项记录`
                 : activeMaterialSection.id === "logistics_info"
                   ? `${activeSectionArtifacts.length + 1} 项物流信息`
-                : `${activeSectionArtifacts.length} 份记录`}</span>
+                  : `${activeSectionArtifacts.length} 份记录`}</span>
             </header>
+            {activeTemplateBindings.length ? (
+              <section className="v06-case-template-list" aria-label={`${activeMaterialSection.label}关联页面`}>
+                {activeTemplateBindings.map((binding, index) => {
+                  const bindingOrder = orders?.find((order) => templateBindingAppliesToOrder(binding, order)) ?? orders?.[0];
+                  return <button
+                    type="button"
+                    key={`${binding.template.id}-${binding.material.initialView ?? index}`}
+                    onClick={() => setOpenTemplate({
+                      template: binding.template,
+                      context: { order: bindingOrder, initialView: binding.material.initialView, data: binding.material.data },
+                    })}
+                  >
+                    <span>{binding.template.title}</span>
+                    <strong>{templateViewLabel(binding.material.initialView)}</strong>
+                  </button>;
+                })}
+              </section>
+            ) : null}
             {activeMaterialSection.id === "service_manual" ? (
               <button
                 ref={manualTriggerRef}
@@ -666,19 +794,42 @@ export function VerificationWorkbench({
               </section>
             ) : null}
             {activeMaterialSection.id === "order_info" ? (
-              <section className="v04-commerce-order" aria-label="电商订单摘要">
-                <header><div><span>订单编号</span><strong>{orderNumber}</strong></div><b>已支付</b></header>
-                <dl>
-                  <div><dt>下单时间</dt><dd>2026-07-{String(orderDay).padStart(2, "0")} {String(orderHour).padStart(2, "0")}:18</dd></div>
-                  <div><dt>付款时间</dt><dd>2026-07-{String(orderDay).padStart(2, "0")} {String(orderHour).padStart(2, "0")}:19</dd></div>
-                  <div><dt>实付金额</dt><dd>¥{orderAmount.toLocaleString("zh-CN")}.00</dd></div>
-                </dl>
-                <div className="v04-commerce-order-item"><Package size={18} weight="duotone" aria-hidden="true" /><span><strong>{orderItem}</strong><small>数量 ×1 · 售后数量 ×1</small></span></div>
-                {orderArtifact ? <button type="button" onClick={() => {
-                  setSelectedArtifactId(orderArtifact.id);
-                  onChange((current) => openArtifact(current, orderArtifact.id));
-                }}>打开原始订单</button> : null}
-              </section>
+              orders ? orders.map((order, index) => {
+                const productBinding = bindingForOrder(order, ({ material }) => material.component === "product_page");
+                const mobileOrderBinding = bindingForOrder(order, ({ material }) => material.component === "order_detail");
+                return <StructuredOrderSummary
+                    key={order.orderNo}
+                    order={order}
+                    index={index}
+                    count={orders.length}
+                    onOpenArtifact={orderArtifact ? () => {
+                      setSelectedArtifactId(orderArtifact.id);
+                      onChange((current) => openArtifact(current, orderArtifact.id));
+                    } : undefined}
+                    onOpenProductPage={productBinding ? () => setOpenTemplate({
+                      template: productBinding.template,
+                      context: { order, initialView: productBinding.material.initialView, data: productBinding.material.data },
+                    }) : undefined}
+                    onOpenMobileOrder={mobileOrderBinding ? () => setOpenTemplate({
+                      template: mobileOrderBinding.template,
+                      context: { order, initialView: mobileOrderBinding.material.initialView ?? "order", data: mobileOrderBinding.material.data },
+                    }) : undefined}
+                  />;
+              }) : (
+                <section className="v04-commerce-order" aria-label="电商订单摘要">
+                  <header><div><span>订单编号</span><strong>{orderNumber}</strong></div><b>已支付</b></header>
+                  <dl>
+                    <div><dt>下单时间</dt><dd>2026-07-{String(orderDay).padStart(2, "0")} {String(orderHour).padStart(2, "0")}:18</dd></div>
+                    <div><dt>付款时间</dt><dd>2026-07-{String(orderDay).padStart(2, "0")} {String(orderHour).padStart(2, "0")}:19</dd></div>
+                    <div><dt>实付金额</dt><dd>¥{orderAmount.toLocaleString("zh-CN")}.00</dd></div>
+                  </dl>
+                  <div className="v04-commerce-order-item"><Package size={18} weight="duotone" aria-hidden="true" /><span><strong>{orderItem}</strong><small>数量 ×1 · 售后数量 ×1</small></span></div>
+                  {orderArtifact ? <button type="button" onClick={() => {
+                    setSelectedArtifactId(orderArtifact.id);
+                    onChange((current) => openArtifact(current, orderArtifact.id));
+                  }}>打开原始订单</button> : null}
+                </section>
+              )
             ) : null}
             {activeMaterialSection.id === "logistics_info" ? (
               <section className="v04-logistics-card" aria-label="物流详情">
@@ -859,6 +1010,14 @@ export function VerificationWorkbench({
             </div>
           </aside>
         </div>
+      ) : null}
+
+      {openTemplate ? (
+        <ArtifactTemplateViewer
+          template={openTemplate.template}
+          context={openTemplate.context}
+          onClose={() => setOpenTemplate(null)}
+        />
       ) : null}
     </section>
   );

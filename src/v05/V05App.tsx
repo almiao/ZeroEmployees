@@ -29,7 +29,8 @@ import { DailySettlementView, PostShiftAnalysisView } from "./ShiftReview";
 import { buildDailySettlement, buildPostShiftAnalysis } from "./shiftReport";
 import type { OwnerWorkflowState } from "./ownerWorkflow";
 import type { AftersalesAction } from "../shared/aftersales/types";
-import type { ShiftTicket } from "./types";
+import type { ShiftState, ShiftTicket } from "./types";
+import type { CaseSpec } from "../shared/caseSpec/types";
 
 const STATUS_LABELS = {
   incoming: "",
@@ -49,9 +50,19 @@ function appendOwnerLine(state: OwnerWorkflowState, text: string): OwnerWorkflow
   };
 }
 
-export function V05App() {
-  const [shift, setShift] = useState(createInitialShift);
-  const [selectedId, setSelectedId] = useState("t01");
+export function V05App({
+  caseSpecForRuntimeId,
+  initialCaseId = "t01",
+  versionLabel = "V0.5",
+  createShiftState = createInitialShift,
+}: {
+  readonly caseSpecForRuntimeId?: (runtimeId: string) => CaseSpec | undefined;
+  readonly initialCaseId?: string;
+  readonly versionLabel?: string;
+  readonly createShiftState?: () => ShiftState;
+} = {}) {
+  const [shift, setShift] = useState(createShiftState);
+  const [selectedId, setSelectedId] = useState(initialCaseId);
   const [workflowByCase, setWorkflowByCase] = useState<Readonly<Record<string, OwnerWorkflowState>>>({});
   const [draftByCase, setDraftByCase] = useState<Readonly<Record<string, string>>>({});
   const [actionByCase, setActionByCase] = useState<Readonly<Record<string, AftersalesAction | null>>>({});
@@ -73,6 +84,10 @@ export function V05App() {
     customerAbortRef.current?.abort();
     statusAbortRef.current?.abort();
   }, []);
+
+  useEffect(() => {
+    document.title = `零员工公司 ${versionLabel} · 早班控制台`;
+  }, [versionLabel]);
 
   async function checkDeepSeekStatus() {
     statusAbortRef.current?.abort();
@@ -275,8 +290,8 @@ export function V05App() {
   function resetShift() {
     abortRef.current?.abort();
     customerAbortRef.current?.abort();
-    setShift(createInitialShift());
-    setSelectedId("t01");
+    setShift(createShiftState());
+    setSelectedId(initialCaseId);
     setWorkflowByCase({});
     setDraftByCase({});
     setActionByCase({});
@@ -316,7 +331,7 @@ export function V05App() {
     <main className="v05-shell v04-shell">
       <header className="shift-header">
         <div className="brand-block">
-          <div className="version-mark">ZERO EMPLOYEES · V0.5</div>
+          <div className="version-mark">ZERO EMPLOYEES · {versionLabel}</div>
           <h1>澜川售后 · 早班控制台</h1>
           <p>你负责边界，欧拉负责吞吐。阅读不走时，只有承诺的工作会推进班次。</p>
         </div>
@@ -368,6 +383,7 @@ export function V05App() {
           </div>
           <OwnerWorkbench
             ticket={selected}
+            caseSpec={caseSpecForRuntimeId?.(selected.scenario.id)}
             workflow={workflow}
             playbook={shift.playbook}
             aiLoading={aiLoadingId === selected.scenario.id}
@@ -406,7 +422,7 @@ export function V05App() {
         </div>
       </section>
 
-      <footer className="shift-footer"><p><strong>V0.5 原则：</strong>AI 根据当前事实、实时手册和小本本推荐回复、核验与订单动作；作者化世界仍负责结算真实结果。</p><button onClick={resetShift}><ArrowClockwise size={16} aria-hidden="true" />重新开始早班</button></footer>
+      <footer className="shift-footer"><p><strong>{versionLabel} 原则：</strong>AI 根据当前事实、实时手册和小本本推荐回复、核验与订单动作；作者化世界仍负责结算真实结果。</p><button onClick={resetShift}><ArrowClockwise size={16} aria-hidden="true" />重新开始早班</button></footer>
     </main>
   );
 }

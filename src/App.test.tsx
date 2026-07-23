@@ -23,6 +23,7 @@ function copilotResponse(init?: RequestInit, replyDraft = "我先核对订单版
 }
 
 beforeEach(() => {
+  window.history.replaceState({}, "", "/?version=v05");
   localStorage.clear();
   vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
   vi.stubGlobal("fetch", vi.fn(async (input, init) => {

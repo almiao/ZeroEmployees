@@ -9,9 +9,11 @@ import { ACTION_LABELS } from "./content";
 import type { PlaybookPage, ShiftTicket } from "./types";
 import type { OwnerWorkflowState } from "./ownerWorkflow";
 import { useEffect, useState } from "react";
+import type { CaseSpec } from "../shared/caseSpec/types";
 
 export function OwnerWorkbench({
   ticket,
+  caseSpec,
   workflow,
   playbook,
   aiLoading,
@@ -29,6 +31,7 @@ export function OwnerWorkbench({
   onExecuteOperation,
 }: {
   readonly ticket: ShiftTicket;
+  readonly caseSpec?: CaseSpec;
   readonly workflow: OwnerWorkflowState;
   readonly playbook: readonly PlaybookPage[];
   readonly aiLoading: boolean;
@@ -145,6 +148,7 @@ export function OwnerWorkbench({
         </div>
         <VerificationWorkbench
           spec={spec}
+          caseSpec={caseSpec}
           state={workflow.verification}
           onChange={onVerificationChange}
           suggestedReplies={suggestedReplies}

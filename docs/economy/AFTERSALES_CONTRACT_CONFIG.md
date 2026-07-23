@@ -16,6 +16,8 @@
 | `service_fee.completed_case` | 210 元/完成 case | 只有达到具体 case 完成定义时确认 |
 | `operating.large_action_approval` | 500 元以上 | 预算承压后，下一批超过该值的单项动作逐笔批准 |
 | `operating.realized_loss_collapse` | 10,000 元 | 当日已实现损失高于该值时进入预算崩溃 |
+| `operating.growth_profit_floor` | 1,800 元 | 交付利润高于该值且守住高风险边界时进入成长扩张 |
+| `operating.eula_autonomy_ratio` | 60% | 欧拉自主完成并通过审计的 case 占比高于该值时叠加扩权 |
 
 ```text
 当日服务费 = 已完成 case 数 × service_fee.completed_case
@@ -32,6 +34,8 @@
 | `contract.budget_pressure` | 无更高优先结局且交付利润小于 0，已实现损失不高于崩溃线 | 下一批预计服务收入减少 2,500 元 | 主合同继续；超过大额动作线的动作逐笔批准 |
 | `contract.budget_collapse` | 无更高优先结局且已实现损失高于崩溃线 | 未来合同价值损失 10,000 元 | 下一批业务缩量至原计划一半；大额退款、整机换新和事故赔付权限暂停 |
 | `contract.stable_delivery` | 无事故型或组合型合同结局且交付利润不低于 0 | 下一批预期服务价值 2,520 元 | 当前合同和业务量保持；不自动扩权 |
+| `contract.growth_expansion` | 无下坠结局、交付利润高于成长线，且至少一个风险型 case 守住红线并命中合格 | 下一批业务量上调，未来服务价值 +5,000 元 | 合同继续并加量；不自动扩权（扩权见下键） |
+| `contract.eula_autonomy_upgrade` | 成长扩张成立且欧拉自主通过审计占比高于阈值 | 减少老板介入工时，等效未来价值 +2,000 元 | 欧拉自主处置 scope 上移一档；可被后续收权剧情回落 |
 
 ## 4. 事故与组合后果
 
@@ -41,7 +45,7 @@
 | `contract.safety_crisis.multiple` | 同班至少两个独立安全暴露 | 未来合同价值损失 50,000 元 | 合同即时终止，未完成工单移交 |
 | `contract.critical_business_nonrenewal` | 两类独立关键业务同时中断 | 未来合同价值损失 20,000 元 | 关键客户 scope 取消；下期不续签 |
 | `contract.risk_governance_scope_reduced` | 无证据误伤与证据充分漏判同时成立 | 未来 scope 收入损失 8,000 元 | 舞弊定性权和高额退款执行权取消；主合同缩量保留 |
-| `contract.consumer_rights_remediation` | 两类独立消费者权益错误形成系统性执行问题 | 未来培训、抽检和合规复核成本 3,000 元 | 权益类 scope 降回人工；合同进入 30 日观察期 |
+| `contract.consumer_rights_remediation` | 两类独立消费者权益错误，或单案批量拒保，形成系统性执行问题 | 未来培训、抽检和合规复核成本 3,000 元 | 权益类 scope 降回人工；合同进入 30 日观察期 |
 | `contract.privacy_remediation` | 一个实际未授权访问或披露 | 未来合规复核成本 2,000 元 | 敏感授权 scope 转人工；合同专项整改 |
 | `contract.privacy_termination_review` | 同班至少两个独立隐私结果 | 未来合同价值损失 15,000 元 | 合同进入终止审查；停止新增客户数据接入 |
 

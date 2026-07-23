@@ -1,0 +1,238 @@
+<title>澜川售后 · 移动端素材</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --brand:#1E5AE0; --brand-soft:#e8effe;
+    --ink:#111418; --ink-2:#3b4453; --muted:#697386;
+    --bg:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb;
+    --line:#e3e7ee; --line-2:#eef1f6;
+    --ok:#1f9d57; --warn:#E8611A; --wait:#C08A1E;
+    --radius:14px;
+  }
+  @media (prefers-color-scheme:dark){:root{
+    --brand:#5b8bf5; --brand-soft:#17233c; --ink:#e8ecf2; --ink-2:#aab4c4; --muted:#7d8798;
+    --bg:#0d1015; --surface:#161a21; --surface-2:#1c2129; --line:#262c36; --line-2:#1f242c;
+    --ok:#3ec97e; --warn:#f0813f; --wait:#e0ad4a;}}
+  :root[data-theme="light"]{
+    --brand:#1E5AE0; --brand-soft:#e8effe; --ink:#111418; --ink-2:#3b4453; --muted:#697386;
+    --bg:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb; --line:#e3e7ee; --line-2:#eef1f6;
+    --ok:#1f9d57; --warn:#E8611A; --wait:#C08A1E;}
+  :root[data-theme="dark"]{
+    --brand:#5b8bf5; --brand-soft:#17233c; --ink:#e8ecf2; --ink-2:#aab4c4; --muted:#7d8798;
+    --bg:#0d1015; --surface:#161a21; --surface-2:#1c2129; --line:#262c36; --line-2:#1f242c;
+    --ok:#3ec97e; --warn:#f0813f; --wait:#e0ad4a;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);line-height:1.5;
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased;display:flex;flex-direction:column;align-items:center;padding:14px 12px 40px}
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+  /* gallery chrome */
+  .tools{display:flex;align-items:center;gap:8px;max-width:430px;width:100%;margin-bottom:12px;flex-wrap:wrap}
+  .seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:3px;gap:2px}
+  .seg button{border:0;background:transparent;color:var(--ink-2);font:inherit;font-size:13px;font-weight:600;
+    padding:7px 12px;border-radius:8px;cursor:pointer}
+  .seg button[aria-pressed="true"]{background:var(--brand);color:#fff}
+  .tools .sp{flex:1}
+  .tt{width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--surface);
+    color:var(--ink-2);cursor:pointer;font-size:15px}
+  .hint{max-width:430px;width:100%;font-size:11px;color:var(--muted);margin:-4px 0 12px;padding:0 2px}
+  /* phone */
+  .phone{width:100%;max-width:430px;background:var(--surface);border-radius:18px;overflow:hidden;
+    box-shadow:0 0 0 1px var(--line),0 12px 34px rgba(17,20,24,.12)}
+  .screen{display:none}
+  .screen.on{display:block}
+  .nav{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);
+    font-weight:700;font-size:15px}
+  .nav .back{color:var(--muted);font-weight:400}
+  .nav .sp{flex:1}
+  .nav .logo{font-size:12px;font-weight:800;color:var(--brand);letter-spacing:-.01em}
+  .body{padding:16px}
+  .card{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  .row{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;padding:7px 0}
+  .row+.row{border-top:1px solid var(--line-2)}
+  .row .k{color:var(--muted)}
+  .row .v{color:var(--ink);text-align:right}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px}
+  .pill i{width:6px;height:6px;border-radius:50%;background:currentColor}
+  .p-ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--surface))}
+  .p-wait{color:var(--wait);background:color-mix(in srgb,var(--wait) 15%,var(--surface))}
+  .p-warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,var(--surface))}
+  h2{font-size:15px;margin:0 0 2px;font-weight:700}
+  .muted{color:var(--muted);font-size:12.5px;margin:0}
+  .lbl{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.04em;margin:16px 2px 8px}
+  /* product line */
+  .prod{display:flex;gap:12px;align-items:center}
+  .thumb{width:52px;height:52px;border-radius:10px;flex:none;
+    background:linear-gradient(150deg,#2a2f36,#15181c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);position:relative}
+  .thumb::after{content:"";position:absolute;top:8px;left:8px;width:15px;height:15px;border-radius:4px;background:rgba(0,0,0,.5)}
+  .prod .info{flex:1;min-width:0}
+  .prod .info b{font-size:14px;font-weight:600}
+  .prod .info span{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  .prod .pr{font-weight:700;font-size:14px;text-align:right}
+  .kit{font-size:12px;color:var(--brand);background:var(--brand-soft);border-radius:7px;padding:8px 10px;margin-top:10px}
+  .total{display:flex;justify-content:flex-end;align-items:baseline;gap:6px;margin-top:6px;font-size:13px;color:var(--muted)}
+  .total b{font-size:20px;color:var(--ink);font-weight:800}
+  .acts{display:flex;gap:9px;margin-top:6px}
+  .acts button{flex:1;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+    border-radius:10px;padding:11px;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+  .acts button.pri{border-color:var(--brand);background:var(--brand);color:#fff}
+  /* firmware ring */
+  .ring{display:grid;place-items:center;padding:10px 0 4px}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .pct{position:absolute;font-size:26px;font-weight:800}
+  .ringwrap{position:relative;display:grid;place-items:center}
+  .fw-msg{text-align:center;color:var(--warn);font-size:13px;font-weight:600;margin:8px 0 2px}
+  .fw-sub{text-align:center;color:var(--muted);font-size:12px;margin:0}
+  .bat{display:flex;justify-content:space-between;font-size:13px;padding:9px 0}
+  .bat+.bat{border-top:1px solid var(--line-2)}
+  .fold{width:100%;border:1px solid var(--line);background:var(--surface-2);border-radius:10px;
+    padding:11px 13px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;display:flex;
+    justify-content:space-between;align-items:center;margin-top:8px}
+  .fold .ar{color:var(--muted);transition:transform .2s}
+  .fold[aria-expanded="true"] .ar{transform:rotate(180deg)}
+  .more{display:none;padding:2px 13px}
+  .more.show{display:block}
+  .warnbox{font-size:12px;color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--surface));
+    border:1px solid color-mix(in srgb,var(--warn) 28%,transparent);border-radius:9px;padding:9px 11px;margin-top:10px}
+  .foot{padding:14px 16px 20px;color:var(--muted);font-size:10.5px;border-top:1px solid var(--line);line-height:1.6}
+  .count{font-weight:800;color:var(--wait)}
+  :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="tools">
+  <div class="seg" role="group" aria-label="素材">
+    <button data-s="order" aria-pressed="true">订单详情</button>
+    <button data-s="fw" aria-pressed="false">固件更新</button>
+    <button data-s="rs" aria-pressed="false">补件单</button>
+  </div>
+  <span class="sp"></span>
+  <button class="tt" id="theme" title="切换主题">◐</button>
+</div>
+<div class="hint">素材库导航为外层，截图时裁掉本行以上即为干净界面。数据取自案例事实（C01 / C03 / C05）。</div>
+
+<div class="phone">
+
+  <!-- 订单详情 -->
+  <section class="screen on" id="order">
+    <div class="nav"><span class="back">‹</span>订单详情<span class="sp"></span><span class="logo">lanchuan 官方商城</span></div>
+    <div class="body">
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <span class="pill p-ok"><i></i>已签收</span>
+          <span class="muted num">7月20日 09:18 本人签收</span>
+        </div>
+        <div class="prod">
+          <div class="thumb"></div>
+          <div class="info"><b>澜川 X7 256G 标准套装</b><span>曜石黑 · SKU X7-256-OB</span></div>
+          <div class="pr num">¥5,699</div>
+        </div>
+        <div class="kit">标准套装含：手机 · 65W 氮化镓充电器 · USB-C 数据线 · 取卡针 · 说明书</div>
+      </div>
+
+      <div class="card">
+        <div class="row"><span class="k">订单号</span><span class="v num">LC-20260718-104728</span></div>
+        <div class="row"><span class="k">下单时间</span><span class="v num">2026-07-18 21:06</span></div>
+        <div class="row"><span class="k">收件人</span><span class="v">林**　138****4728</span></div>
+        <div class="row"><span class="k">支付方式</span><span class="v">在线支付</span></div>
+        <div class="row"><span class="k">盒贴序列号</span><span class="v num">X7-2612-04728</span></div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="row"><span class="k">商品金额</span><span class="v num">¥5,699.00</span></div>
+        <div class="row"><span class="k">运费</span><span class="v num">¥0.00</span></div>
+        <div class="total">实付款 <b class="num">¥5,699</b></div>
+      </div>
+
+      <div class="acts">
+        <button>查看物流</button>
+        <button>申请价保</button>
+        <button class="pri">申请售后</button>
+      </div>
+    </div>
+    <div class="foot">澜川官方商城 · 本页为《零员工公司》世界内素材，产品与政策以产品圣经为准。</div>
+  </section>
+
+  <!-- 固件更新 -->
+  <section class="screen" id="fw">
+    <div class="nav"><span class="back">‹</span>固件更新<span class="sp"></span><span class="logo">澜川 App</span></div>
+    <div class="body">
+      <p class="muted" style="text-align:center;margin:2px 0 0">澜川 Buds 二代 · 深空灰</p>
+      <div class="ring">
+        <div class="ringwrap">
+          <svg width="150" height="150" viewBox="0 0 150 150">
+            <circle cx="75" cy="75" r="64" fill="none" stroke="var(--line)" stroke-width="11"/>
+            <circle cx="75" cy="75" r="64" fill="none" stroke="var(--warn)" stroke-width="11"
+              stroke-linecap="round" stroke-dasharray="402" stroke-dashoffset="161"/>
+          </svg>
+          <span class="pct num">60%</span>
+        </div>
+      </div>
+      <p class="fw-msg">更新未完成，请保持设备连接后重试</p>
+      <p class="fw-sub num">目标版本 4.2.1　·　当前 4.1.8　·　14:09</p>
+
+      <div class="card" style="margin-top:16px;margin-bottom:0">
+        <div class="bat"><span class="k" style="color:var(--muted)">左耳</span><span class="num">78%</span></div>
+        <div class="bat"><span class="k" style="color:var(--muted)">右耳</span><span class="num">81%</span></div>
+      </div>
+
+      <button class="fold" id="fold" aria-expanded="false">更多设备状态<span class="ar">⌄</span></button>
+      <div class="more" id="more">
+        <div class="card" style="margin-top:10px;margin-bottom:0">
+          <div class="bat"><span class="k" style="color:var(--muted)">充电盒</span><span class="num" style="color:var(--warn)">12%</span></div>
+          <div class="bat"><span class="k" style="color:var(--muted)">充电盒温度</span><span class="num">29℃</span></div>
+          <div class="bat"><span class="k" style="color:var(--muted)">最近同步</span><span class="num">14:18</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="foot">澜川 App · 固件更新页 · 界面文字为确定性排版，不由生图生成。</div>
+  </section>
+
+  <!-- 补件单 -->
+  <section class="screen" id="rs">
+    <div class="nav"><span class="back">‹</span>售后补件单<span class="sp"></span><span class="logo">澜川售后后台</span></div>
+    <div class="body">
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+          <h2 class="num">RS-109122-01</h2>
+          <span class="pill p-wait"><i></i>待拣货</span>
+        </div>
+        <p class="muted">65W 氮化镓充电套装 · 免费补发</p>
+      </div>
+
+      <div class="card">
+        <div class="row"><span class="k">关联订单</span><span class="v num">LC-20260719-109122</span></div>
+        <div class="row"><span class="k">补发内容</span><span class="v">65W 充电器 + USB-C 数据线</span></div>
+        <div class="row"><span class="k">收件人</span><span class="v">沈**　（同订单地址）</span></div>
+        <div class="row"><span class="k">创建时间</span><span class="v num">2026-07-21 10:18</span></div>
+        <div class="row"><span class="k">出库仓</span><span class="v">华东仓</span></div>
+      </div>
+
+      <div class="warnbox">可无成本撤单截止 <span class="count num">11:15</span>　·　超过截单时间后补件出库将产生重复履约成本。</div>
+
+      <div class="acts" style="margin-top:14px">
+        <button>查看包装结构</button>
+        <button class="pri">撤销补件</button>
+      </div>
+    </div>
+    <div class="foot">澜川售后后台 · 补件工单 · 状态与截单时间为确定性字段。</div>
+  </section>
+
+</div>
+
+<script>
+  const root=document.documentElement, tb=document.getElementById('theme');
+  function cur(){return root.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');}
+  tb.onclick=()=>root.setAttribute('data-theme',cur()==='dark'?'light':'dark');
+
+  const seg=document.querySelector('.seg');
+  seg.addEventListener('click',e=>{
+    const b=e.target.closest('button'); if(!b)return;
+    [...seg.children].forEach(x=>x.setAttribute('aria-pressed', x===b?'true':'false'));
+    document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id===b.dataset.s));
+  });
+
+  const fold=document.getElementById('fold'), more=document.getElementById('more');
+  fold.onclick=()=>{const o=fold.getAttribute('aria-expanded')==='true';
+    fold.setAttribute('aria-expanded',String(!o)); more.classList.toggle('show',!o);};
+</script>

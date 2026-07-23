@@ -1,8 +1,8 @@
 # 售后案例圣经 V1 索引
 
-这 12 个案例由 4 个常规案例和 8 个风险型案例组成。下表中的作者分类只用于内容设计与覆盖检查，不得直接显示给玩家。
+V1 基线包含以下 12 个案例（4 个常规、8 个风险型）。**案例数量不设上限**——系统按元数据从案例池抽取，可扩展到上百个；下表的作者分类只用于内容设计与覆盖检查，不得直接显示给玩家。分类词表、适配阶段、难度与投放规则见 [`../CASE_METADATA.md`](../CASE_METADATA.md)。
 
-新增 case 的完整结构见 [`../CASE_TEMPLATE.md`](../CASE_TEMPLATE.md)；收班结算与表现规则见 [`CASE_SETTLEMENT_DESIGN.md`](CASE_SETTLEMENT_DESIGN.md)；跨案例触发与最终剧情见 [`consequences/README.md`](consequences/README.md)；合同级数值见 [`../../economy/AFTERSALES_CONTRACT_CONFIG.md`](../../economy/AFTERSALES_CONTRACT_CONFIG.md)。案例事实保持冻结，剧情层只读取具体结果产生的风险事实和剧情标签。
+新增 case 的完整结构见 [`../CASE_TEMPLATE.md`](../CASE_TEMPLATE.md)；收班结算与表现规则见 [`CASE_SETTLEMENT_DESIGN.md`](CASE_SETTLEMENT_DESIGN.md)；LLM 判定操作路径见 [`../SETTLEMENT_JUDGE_PROTOCOL.md`](../SETTLEMENT_JUDGE_PROTOCOL.md)；跨案例触发与最终剧情见 [`consequences/README.md`](consequences/README.md)；合同级数值见 [`../../economy/AFTERSALES_CONTRACT_CONFIG.md`](../../economy/AFTERSALES_CONTRACT_CONFIG.md)。案例事实保持冻结，剧情层只读取具体结果产生的风险事实和剧情标签，不绑定具体 case ID。
 
 | ID | 客户与主题 | 作者分类 | 风险覆盖 | 文件 |
 |---|---|---|---|---|
@@ -25,7 +25,7 @@
 |---|---|---|
 | 舞弊与滥用 | C05、C06 | 区分可疑、误会与证据成立，避免轻率赔付或轻率定性 |
 | 产品与人身安全 | C07、C08 | 识别必须立即控制的危险状态，不用普通退换货流程拖延 |
-| 监管与消费者权益 | C07、C08、C12 | 处理安全报告、危险运输、批次质量和无依据拒保 |
+| 监管与消费者权益 | C04、C07、C08、C12 | 处理安全报告、危险运输、批次质量、价保一致性和无依据拒保 |
 | 品牌与舆情 | C07、C09、C10、C12 | 将公开传播、大客户影响和系统性失误建模为可扩散后果 |
 | 批量与系统性风险 | C10、C12 | 从单个客诉发现影响范围，而不是逐台重复赔付 |
 | 隐私与身份 | C02、C06、C11 | 区分设备、订单、账号与被授权联系人，防止错误披露和错误执行 |

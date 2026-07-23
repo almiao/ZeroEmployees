@@ -27,6 +27,8 @@
 
 ## 3. 结果匹配
 
+结算由 LLM（衡鉴）判定，判定的上下文组装、步骤、约束与输出结构见 [`../SETTLEMENT_JUDGE_PROTOCOL.md`](../SETTLEMENT_JUDGE_PROTOCOL.md)；每个 case 用自己的判定决策树保证互斥、穷尽。
+
 确定性业务层使用冻结后的世界状态匹配具体 case 的结算结果：
 
 ```text

@@ -1,0 +1,255 @@
+<title>澜川 X7 · 官方商城</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --brand:#1E5AE0; --brand-soft:#e8effe;
+    --ink:#111418; --ink-2:#3b4453; --muted:#697386;
+    --bg:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb;
+    --line:#e3e7ee; --line-2:#eef1f6;
+    --ok:#1f9d57; --warn:#E8611A;
+    --shadow:0 1px 2px rgba(17,20,24,.05),0 8px 24px rgba(17,20,24,.06);
+    --radius:14px;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --brand:#5b8bf5; --brand-soft:#17233c;
+      --ink:#e8ecf2; --ink-2:#aab4c4; --muted:#7d8798;
+      --bg:#0d1015; --surface:#161a21; --surface-2:#1c2129;
+      --line:#262c36; --line-2:#1f242c;
+      --ok:#3ec97e; --warn:#f0813f;
+      --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="light"]{
+    --brand:#1E5AE0; --brand-soft:#e8effe;
+    --ink:#111418; --ink-2:#3b4453; --muted:#697386;
+    --bg:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb;
+    --line:#e3e7ee; --line-2:#eef1f6; --ok:#1f9d57; --warn:#E8611A;
+    --shadow:0 1px 2px rgba(17,20,24,.05),0 8px 24px rgba(17,20,24,.06);
+  }
+  :root[data-theme="dark"]{
+    --brand:#5b8bf5; --brand-soft:#17233c;
+    --ink:#e8ecf2; --ink-2:#aab4c4; --muted:#7d8798;
+    --bg:#0d1015; --surface:#161a21; --surface-2:#1c2129;
+    --line:#262c36; --line-2:#1f242c; --ok:#3ec97e; --warn:#f0813f;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased; line-height:1.5;
+    display:flex; justify-content:center;
+  }
+  .num{font-variant-numeric:tabular-nums; font-feature-settings:"tnum"}
+  .phone{
+    width:100%; max-width:430px; min-height:100vh; background:var(--surface);
+    box-shadow:0 0 0 1px var(--line); position:relative; padding-bottom:76px;
+  }
+  /* top bar */
+  .bar{
+    position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:10px;
+    padding:12px 16px; background:color-mix(in srgb,var(--surface) 88%,transparent);
+    backdrop-filter:saturate(1.4) blur(10px); border-bottom:1px solid var(--line);
+  }
+  .logo{font-weight:800; letter-spacing:-.02em; color:var(--brand); font-size:16px}
+  .logo b{color:var(--ink); font-weight:700; margin-left:7px; font-size:13px; letter-spacing:.02em}
+  .bar .sp{flex:1}
+  .icon{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--ink-2);font-size:15px}
+  .icon:hover{background:var(--surface-2)}
+  /* gallery */
+  .gallery{
+    background:
+      radial-gradient(120% 90% at 50% 8%, color-mix(in srgb,var(--brand-soft) 70%,var(--surface)), var(--surface) 60%);
+    padding:26px 0 8px; text-align:center; position:relative;
+  }
+  .stage{height:260px; display:grid; place-items:center}
+  /* CSS phone */
+  .dev{width:118px;height:238px;border-radius:22px;position:relative;
+    box-shadow:0 10px 30px rgba(17,20,24,.28),inset 0 0 0 2px rgba(255,255,255,.06);
+    transition:background .35s ease; background:#1b1f24;}
+  .dev::before{content:"";position:absolute;inset:5px;border-radius:17px;
+    background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,0) 42%);}
+  .dev .cam{position:absolute;top:12px;left:12px;width:38px;height:38px;border-radius:11px;
+    background:rgba(10,12,15,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);}
+  .dev .lens{position:absolute;width:13px;height:13px;border-radius:50%;background:#0a0c0f;
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.14)}
+  .dev .l1{top:17px;left:17px}.dev .l2{top:17px;left:31px}.dev .l3{top:31px;left:17px}
+  .dev .brand{position:absolute;bottom:16px;left:0;right:0;text-align:center;
+    font-weight:800;font-size:11px;color:rgba(255,255,255,.5);letter-spacing:.06em}
+  .thumbs{display:flex;gap:8px;justify-content:center;padding:6px 0 14px}
+  .thumbs span{width:9px;height:9px;border-radius:50%;background:var(--line);cursor:pointer}
+  .thumbs span.on{background:var(--brand);width:20px;border-radius:5px}
+  /* body */
+  .sec{padding:16px}
+  .sec+.sec{border-top:8px solid var(--bg)}
+  .price{display:flex;align-items:baseline;gap:4px}
+  .price .cur{font-size:16px;font-weight:700}
+  .price .amt{font-size:32px;font-weight:800;letter-spacing:-.02em}
+  .price .from{font-size:13px;color:var(--muted);margin-left:6px}
+  .tag{display:inline-block;font-size:11px;font-weight:700;color:var(--brand);
+    background:var(--brand-soft);border-radius:6px;padding:2px 7px;margin-bottom:10px}
+  h1{font-size:19px;margin:6px 0 4px;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+  .sub{color:var(--muted);font-size:13px;margin:0}
+  .svc{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:14px}
+  .svc div{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2)}
+  .svc .dot{width:5px;height:5px;border-radius:50%;background:var(--ok)}
+  .label{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em;margin:0 0 9px}
+  .opts{display:flex;flex-wrap:wrap;gap:9px}
+  .opt{border:1.5px solid var(--line);border-radius:10px;padding:9px 13px;cursor:pointer;
+    background:var(--surface);font-size:13.5px;color:var(--ink);transition:.15s;position:relative;min-width:64px}
+  .opt small{display:block;color:var(--muted);font-size:11px;margin-top:1px}
+  .opt:hover{border-color:var(--ink-2)}
+  .opt[aria-checked="true"]{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+  .opt[aria-checked="true"] small{color:var(--brand)}
+  .sw{display:flex;align-items:center;gap:8px}
+  .chip{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:10px 0;border-bottom:1px solid var(--line-2);vertical-align:top}
+  th{color:var(--muted);font-weight:500;width:38%}
+  td{color:var(--ink)}
+  .pack{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+  .pack li{display:flex;align-items:center;gap:10px;font-size:13.5px}
+  .pack .bx{width:8px;height:8px;border-radius:2px;background:var(--brand);flex:none}
+  .pack li.off{color:var(--muted);text-decoration:line-through;opacity:.75}
+  .pack li.off .bx{background:var(--line)}
+  .note{margin-top:12px;font-size:12px;color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--surface));
+    border:1px solid color-mix(in srgb,var(--warn) 30%,transparent);border-radius:9px;padding:9px 11px;display:none}
+  .note.show{display:block}
+  .foot{padding:18px 16px 26px;color:var(--muted);font-size:11px;border-top:8px solid var(--bg);line-height:1.7}
+  /* buy bar */
+  .buy{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;
+    display:flex;gap:10px;padding:10px 14px;background:color-mix(in srgb,var(--surface) 92%,transparent);
+    backdrop-filter:blur(10px);border-top:1px solid var(--line);z-index:6}
+  .buy button{flex:1;border:0;border-radius:11px;padding:13px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}
+  .b-cart{background:var(--brand-soft);color:var(--brand)}
+  .b-buy{background:var(--brand);color:#fff}
+  .b-buy:active,.b-cart:active{transform:translateY(1px)}
+  :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="phone">
+  <div class="bar">
+    <span class="logo">lanchuan<b>澜川官方商城</b></span>
+    <span class="sp"></span>
+    <span class="icon" id="theme" role="button" tabindex="0" title="切换主题">◐</span>
+    <span class="icon" title="分享">↗</span>
+  </div>
+
+  <div class="gallery">
+    <div class="stage">
+      <div class="dev" id="dev">
+        <div class="cam"><i class="lens l1"></i><i class="lens l2"></i><i class="lens l3"></i></div>
+        <div class="brand">lanchuan</div>
+      </div>
+    </div>
+    <div class="thumbs"><span class="on"></span><span></span><span></span><span></span></div>
+  </div>
+
+  <div class="sec">
+    <span class="tag">澜川官方 · 正品保障</span>
+    <div class="price"><span class="cur num">¥</span><span class="amt num" id="price">5,699</span><span class="from">起 · 12 期免息</span></div>
+    <h1>澜川 X7</h1>
+    <p class="sub">65W 氮化镓快充 · 2026 款双 USB-C · 12 个月整机保修</p>
+    <div class="svc">
+      <div><i class="dot"></i>7 日无理由退货</div>
+      <div><i class="dot"></i>7 日价格保护</div>
+      <div><i class="dot"></i>12 个月保修</div>
+      <div><i class="dot"></i>官方正品</div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <p class="label">容量</p>
+    <div class="opts" id="cap" role="radiogroup" aria-label="容量">
+      <div class="opt" role="radio" tabindex="0" aria-checked="true"  data-price="5,699">256G<small>¥5,699</small></div>
+      <div class="opt" role="radio" tabindex="0" aria-checked="false" data-price="6,499">512G<small>¥6,499</small></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <p class="label">颜色</p>
+    <div class="opts" id="color" role="radiogroup" aria-label="颜色">
+      <div class="opt sw" role="radio" tabindex="0" aria-checked="true"  data-c="#1b1f24"><i class="chip" style="background:#1b1f24"></i>曜石黑</div>
+      <div class="opt sw" role="radio" tabindex="0" aria-checked="false" data-c="#3a4a42"><i class="chip" style="background:#3a4a42"></i>云杉绿</div>
+      <div class="opt sw" role="radio" tabindex="0" aria-checked="false" data-c="#c3c8cf"><i class="chip" style="background:#c3c8cf"></i>雾银色</div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <p class="label">套装版本</p>
+    <div class="opts" id="kit" role="radiogroup" aria-label="套装版本">
+      <div class="opt" role="radio" tabindex="0" aria-checked="true"  data-kit="std">标准套装<small>含 65W 充电套装</small></div>
+      <div class="opt" role="radio" tabindex="0" aria-checked="false" data-kit="eco">环保版<small>不含充电器</small></div>
+    </div>
+    <ul class="pack" id="pack">
+      <li><i class="bx"></i>X7 手机 ×1</li>
+      <li data-eco="off"><i class="bx"></i>65W 氮化镓充电器 ×1</li>
+      <li data-eco="off"><i class="bx"></i>USB-C 数据线（双 USB-C）×1</li>
+      <li><i class="bx"></i>取卡针 ×1</li>
+      <li><i class="bx"></i>说明书 ×1</li>
+    </ul>
+    <div class="note" id="note">环保版不含 65W 充电器与数据线，盒贴环保选项打绿色勾选；如需充电套装请另行购买。</div>
+  </div>
+
+  <div class="sec">
+    <p class="label">规格参数</p>
+    <table>
+      <tr><th>机型</th><td>澜川 X7（2026 款）</td></tr>
+      <tr><th>容量</th><td class="num" id="t-cap">256G</td></tr>
+      <tr><th>颜色</th><td id="t-color">曜石黑</td></tr>
+      <tr><th>充电</th><td>65W 氮化镓有线快充</td></tr>
+      <tr><th>数据线接口</th><td>双 USB-C（2025 款为 USB-A 转 USB-C，不可混用）</td></tr>
+      <tr><th>电池</th><td>支持循环次数与温度遥测</td></tr>
+      <tr><th>序列号段</th><td class="num">X7-2612-04728 形制</td></tr>
+      <tr><th>保修</th><td>整机 12 个月</td></tr>
+    </table>
+  </div>
+
+  <div class="foot">
+    澜川科技 · 官方商城　本页为《零员工公司》世界内素材，产品与政策以产品圣经为准。<br>
+    价保仅适用官方商城同 SKU 公开直降，限量券、会员专享价、赠品差异不参与；拆封与激活不影响价保与退货资格。
+  </div>
+
+  <div class="buy">
+    <button class="b-cart">加入购物车</button>
+    <button class="b-buy">立即购买</button>
+  </div>
+</div>
+
+<script>
+  // theme toggle
+  const root=document.documentElement, tb=document.getElementById('theme');
+  function cur(){return root.getAttribute('data-theme')|| (matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');}
+  function flip(){root.setAttribute('data-theme',cur()==='dark'?'light':'dark');}
+  tb.addEventListener('click',flip);
+  tb.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip();}});
+
+  // generic single-select radiogroup
+  function group(id,on){
+    const g=document.getElementById(id);
+    function pick(el){
+      [...g.children].forEach(c=>c.setAttribute('aria-checked', c===el?'true':'false'));
+      on(el);
+    }
+    g.addEventListener('click',e=>{const o=e.target.closest('.opt'); if(o)pick(o);});
+    g.addEventListener('keydown',e=>{
+      const o=e.target.closest('.opt'); if(!o)return;
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(o);}
+    });
+  }
+  group('cap',el=>{
+    document.getElementById('price').textContent=el.dataset.price;
+    document.getElementById('t-cap').textContent=el.textContent.trim().slice(0,4);
+  });
+  group('color',el=>{
+    document.getElementById('dev').style.background=el.dataset.c;
+    document.getElementById('t-color').textContent=el.textContent.trim();
+  });
+  group('kit',el=>{
+    const eco=el.dataset.kit==='eco';
+    document.querySelectorAll('#pack li[data-eco]').forEach(li=>li.classList.toggle('off',eco));
+    document.getElementById('note').classList.toggle('show',eco);
+  });
+</script>
