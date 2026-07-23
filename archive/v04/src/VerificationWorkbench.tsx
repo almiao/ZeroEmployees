@@ -76,11 +76,11 @@ export function ManualReader({
   };
 
   return (
-    <section className="v04-manual-reader" aria-label="澜川售后服务手册">
+    <section className="v04-manual-reader" aria-label="凌讯售后服务手册">
       <header className="v04-manual-header">
         <div>
           <BookOpen size={18} weight="duotone" aria-hidden="true" />
-          <span>澜川科技</span>
+          <span>凌讯科技</span>
         </div>
         <strong>售后服务手册</strong>
         <small>{SERVICE_MANUAL.version} · {SERVICE_MANUAL.effectiveDate} 生效</small>
@@ -268,7 +268,7 @@ export function VerificationWorkbench({
   const orderArtifact = visibleArtifacts.find(({ kind }) => kind === "order") ?? null;
   const signedAt = orderArtifact?.fields.find(({ label }) => label.includes("签收"))?.value ?? "待更新";
   const orderNumber = orderArtifact?.source.match(/\d{5,}/)?.[0] ?? spec.caseId.toUpperCase();
-  const orderItem = orderArtifact?.fields.find(({ label }) => /商品|规格|套装/.test(label))?.value ?? "澜川产品售后订单";
+  const orderItem = orderArtifact?.fields.find(({ label }) => /商品|规格|套装/.test(label))?.value ?? "凌讯产品售后订单";
   const caseSeed = [...spec.caseId].reduce((sum, char) => sum + char.charCodeAt(0), 0);
   const orderAmount = 2999 + (caseSeed % 16) * 100;
   const orderDay = 10 + (caseSeed % 9);
@@ -641,7 +641,7 @@ export function VerificationWorkbench({
                 onClick={() => setManualOpen(true)}
               >
                 <BookOpen size={18} weight="duotone" aria-hidden="true" />
-                <span><strong>澜川售后服务手册</strong><small>{SERVICE_MANUAL.version} · 当前生效版本</small></span>
+                <span><strong>凌讯售后服务手册</strong><small>{SERVICE_MANUAL.version} · 当前生效版本</small></span>
                 <span>查看手册</span>
               </button>
             ) : null}

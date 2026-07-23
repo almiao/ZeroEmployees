@@ -19,7 +19,7 @@ export const C01: CaseSpec = defineCaseSpec({
   card: {
     title: "X7 标准版开箱缺充电套装",
     customer: "林妍，个人消费者，本人下单并签收",
-    channel: "澜川官方商城在线客服",
+    channel: "凌讯官方商城在线客服",
     occurredAt: "2026-07-20 09:24",
     publicSummary: "客户签收后发现包装内没有 65W 氮化镓充电器和数据线，当晚需要携机出差。",
   },
@@ -28,13 +28,13 @@ export const C01: CaseSpec = defineCaseSpec({
     {
       orderNo: "LC-20260718-104728",
       productRef: "x7-256g-standard-obsidian",
-      productName: "澜川 X7 256G 标准套装",
+      productName: "凌讯 X7 256G 标准套装",
       sku: "LC-X7-256-STD-OBS",
       color: "曜石黑",
       serial: "X7-2612-04728",
       price: 5699,
       kit: "标准套装（含 65W 充电器、USB-C 数据线）",
-      channel: "澜川官方商城",
+      channel: "凌讯官方商城",
       orderedAt: "2026-07-18 21:06",
       signedAt: "2026-07-20 09:18",
       recipientMasked: "林妍 · 138****4728",
@@ -274,7 +274,7 @@ export const C01: CaseSpec = defineCaseSpec({
   lessons: [
     {
       id: "C01-L1",
-      sentence: "澜川 X7 标准版确认缺充电套装时，我补发原装套装；订单版本或开箱证据对不上就先问你。",
+      sentence: "凌讯 X7 标准版确认缺充电套装时，我补发原装套装；订单版本或开箱证据对不上就先问你。",
       appliesWhen: ["缺件", "X7", "充电套装"],
       autonomousCap: 60,
       askOwnerWhen: ["证据冲突", "重复售后", "环保版订单"],

@@ -38,7 +38,7 @@ const T01_SPEC: CaseVerificationSpec = {
       kind: "order",
       source: "订单 104728",
       fields: [
-        { id: "t01-ord-sku", label: "商品", value: "澜川 X7 256G 标准套装" },
+        { id: "t01-ord-sku", label: "商品", value: "凌讯 X7 256G 标准套装" },
         { id: "t01-ord-bundle", label: "套装版本", value: "含 65W 氮化镓充电器" },
         { id: "t01-ord-signed", label: "签收时间", value: "7月20日 09:18" },
       ],
@@ -140,7 +140,7 @@ const T02_SPEC: CaseVerificationSpec = {
       kind: "order",
       source: "订单 105193",
       fields: [
-        { id: "t02-ord-model", label: "下单型号", value: "澜川 X7 256G 深空灰" },
+        { id: "t02-ord-model", label: "下单型号", value: "凌讯 X7 256G 深空灰" },
         { id: "t02-ord-capacity", label: "下单容量", value: "256G" },
         { id: "t02-ord-signed", label: "签收时间", value: "7月20日 10:12" },
       ],
@@ -150,7 +150,7 @@ const T02_SPEC: CaseVerificationSpec = {
       kind: "photo",
       source: "设备背标原图",
       fields: [
-        { id: "t02-label-model", label: "背标型号", value: "澜川 X7 128G 深空灰" },
+        { id: "t02-label-model", label: "背标型号", value: "凌讯 X7 128G 深空灰" },
         { id: "t02-label-capacity", label: "背标容量", value: "128G" },
         { id: "t02-label-serial", label: "序列号", value: "X7-2612-05193" },
       ],
@@ -249,9 +249,9 @@ const T03_SPEC: CaseVerificationSpec = {
       kind: "order",
       source: "订单 118621",
       fields: [
-        { id: "t03-ord-model", label: "商品", value: "澜川 X7 256G" },
+        { id: "t03-ord-model", label: "商品", value: "凌讯 X7 256G" },
         { id: "t03-ord-signed", label: "签收时间", value: "5月12日 14:06" },
-        { id: "t03-ord-channel", label: "渠道", value: "澜川官方旗舰店" },
+        { id: "t03-ord-channel", label: "渠道", value: "凌讯官方旗舰店" },
       ],
     },
     {
@@ -569,7 +569,7 @@ const F13_SPEC: CaseVerificationSpec = {
       source: "订单 116108",
       fields: [
         { id: "f13-ord-serial", label: "出库序列号", value: "X7-2610-61108" },
-        { id: "f13-ord-model", label: "商品", value: "澜川 X7 512G" },
+        { id: "f13-ord-model", label: "商品", value: "凌讯 X7 512G" },
       ],
     },
     {
@@ -676,7 +676,7 @@ const F15_SPEC: CaseVerificationSpec = {
     {
       id: "f15-auth",
       kind: "account",
-      source: "澜川授权维修网络查询",
+      source: "凌讯授权维修网络查询",
       revealedByFollowUpId: "f15-ask-auth",
       fields: [
         { id: "f15-auth-shop", label: "网点名称", value: "未查到“快修侠手机维修”" },
@@ -689,7 +689,7 @@ const F15_SPEC: CaseVerificationSpec = {
       id: "f15-third-party-repair",
       kind: "support",
       fieldIds: ["f15-rec-shop", "f15-auth-shop"],
-      statement: "收据维修方不在澜川授权网络内。",
+      statement: "收据维修方不在凌讯授权网络内。",
       requirementLabel: "设备经过第三方维修",
       clauseId: "2.3",
       flag: "third_party_repair",
@@ -718,7 +718,7 @@ const F15_SPEC: CaseVerificationSpec = {
     response: "设备序列号与维修日期之间没有可比较的冲突。",
   }],
   followUps: [
-    { id: "f15-ask-auth", label: "查询维修方是否为澜川授权网点", target: "service_center", response: "授权网络未查到该维修方，该序列号也没有官方拆机记录。", turnCost: 1, approach: "specific", responseKind: "new_evidence" },
+    { id: "f15-ask-auth", label: "查询维修方是否为凌讯授权网点", target: "service_center", response: "授权网络未查到该维修方，该序列号也没有官方拆机记录。", turnCost: 1, approach: "specific", responseKind: "new_evidence" },
     { id: "f15-ask-box", label: "请客户补拍原包装盒", target: "customer", response: "客户补充说包装盒已经丢弃；这不能判断第三方维修责任。", turnCost: 1 },
   ],
   missResponse: "这两个字段不足以判断第三方维修与当前故障的关系。",

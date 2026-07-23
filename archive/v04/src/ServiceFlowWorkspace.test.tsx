@@ -213,7 +213,7 @@ describe("review teaching checks", () => {
 
 function citeWorkbenchClauses(desk: HTMLElement, clauses: readonly string[]) {
   expect(within(desk).queryByRole("navigation", { name: "手册条款目录" })).toBeNull();
-  expect(within(desk).queryByRole("region", { name: "澜川售后服务手册" })).toBeNull();
+  expect(within(desk).queryByRole("region", { name: "凌讯售后服务手册" })).toBeNull();
 
   fireEvent.click(within(desk).getByRole("tab", { name: /服务手册/ }));
   fireEvent.click(within(desk).getByRole("button", { name: "服务手册" }));

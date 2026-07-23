@@ -41,7 +41,7 @@ const BOUNDED_T05_STEPS: GuidedTeachingSteps = {
 
 function citeWorkbenchClauses(desk: HTMLElement, clauses: readonly string[]) {
   expect(within(desk).queryByRole("navigation", { name: "手册条款目录" })).toBeNull();
-  expect(within(desk).queryByRole("region", { name: "澜川售后服务手册" })).toBeNull();
+  expect(within(desk).queryByRole("region", { name: "凌讯售后服务手册" })).toBeNull();
   expect(within(desk).queryByText("本单待证明")).toBeNull();
   expect(within(desk).queryByText(/消耗\s*\d+\s*回合/)).toBeNull();
   expect(within(desk).queryByText(/响应\s*\d+\/\d+\s*回合/)).toBeNull();
@@ -400,7 +400,7 @@ describe("V04App contract shell", () => {
     render(<V04App />);
 
     expect(
-      screen.getByRole("heading", { name: "澜川科技把旗舰手机售后交给了你" }),
+      screen.getByRole("heading", { name: "凌讯科技把旗舰手机售后交给了你" }),
     ).toBeTruthy();
     expect(screen.getByText("甲方处置预算")).toBeTruthy();
     expect(screen.getByText("¥700")).toBeTruthy();
@@ -424,7 +424,7 @@ describe("V04App contract shell", () => {
 
     const contract = screen.getByRole("dialog", { name: "旗舰手机售后试运营服务合同" });
     expect(within(contract).getByText("合同编号 LC-AF-T-001")).toBeTruthy();
-    expect(within(contract).getByText("澜川科技")).toBeTruthy();
+    expect(within(contract).getByText("凌讯科技")).toBeTruthy();
     expect(within(contract).getByRole("heading", { name: "第六条 奖金与罚款" })).toBeTruthy();
     expect(within(contract).getByRole("heading", { name: "第十条 事故、整改与终止" })).toBeTruthy();
     expect(within(contract).getByText(/本合同是游戏内经营规则文件/)).toBeTruthy();
@@ -439,7 +439,7 @@ describe("V04App contract shell", () => {
 
     const banner = screen.getByRole("banner");
     expect(within(banner).getByText("零员工公司")).toBeTruthy();
-    expect(within(banner).getByText("澜川手机售后")).toBeTruthy();
+    expect(within(banner).getByText("凌讯手机售后")).toBeTruthy();
     expect(within(banner).getByText("¥800")).toBeTruthy();
     expect(within(banner).getByText("0 笔")).toBeTruthy();
     expect(within(banner).getByText("700 元")).toBeTruthy();
@@ -571,7 +571,7 @@ describe("V04App guided teaching", () => {
     fireEvent.click(within(currentRecommendations).getByRole("button", { name: "提交给欧拉" }));
     expect(within(currentRecommendations).getByText("欧拉已记录这条修正")).toBeTruthy();
     expect(screen.getByRole("tab", { name: /订单操作/ })).toBeTruthy();
-    expect(screen.getByText("澜川 X7 到了，但盒里没有氮化镓充电头和数据线，今晚出差就要带走。")).toBeTruthy();
+    expect(screen.getByText("凌讯 X7 到了，但盒里没有氮化镓充电头和数据线，今晚出差就要带走。")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /订单操作/ }));
     expect(screen.getByRole("button", { name: "确认并执行" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: /补发配件/ }).hasAttribute("disabled")).toBe(false);
@@ -611,7 +611,7 @@ describe("V04App guided teaching", () => {
     fireEvent.click(screen.getByRole("button", { name: "¥100 以内你自己办" }));
 
     expect(screen.getByText("欧拉会这样处理")).toBeTruthy();
-    expect(screen.getByText("客户确认澜川 Air 少了原装数据线，我核对记录后补发数据线。")).toBeTruthy();
+    expect(screen.getByText("客户确认凌讯 Air 少了原装数据线，我核对记录后补发数据线。")).toBeTruthy();
     expect(screen.getByText("欧拉会先来问你")).toBeTruthy();
     expect(screen.getByText("开箱照片和出库记录对不上，我先来问你。")).toBeTruthy();
     expect(
@@ -647,7 +647,7 @@ describe("V04App guided teaching", () => {
     expect(within(t05Desk).getByRole("button", { name: "确认并执行" }).hasAttribute("disabled")).toBe(true);
     chooseGuidedExperience(BOUNDED_T05_STEPS);
 
-    expect(screen.getByText("澜川手环连不上 X7，我先核对账号、权限和报错再带着做。")).toBeTruthy();
+    expect(screen.getByText("凌讯手环连不上 X7，我先核对账号、权限和报错再带着做。")).toBeTruthy();
     expect(screen.getByText("同一位客户第二次来售后，我先来问你。")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "教给欧拉" }));
 
@@ -1126,7 +1126,7 @@ describe("V04App trial review", () => {
     expect(screen.getByRole("heading", { name: "试运营未通过" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "重新开始一局" }));
     expect(screen.getByRole("heading", {
-      name: "澜川科技把旗舰手机售后交给了你",
+      name: "凌讯科技把旗舰手机售后交给了你",
     })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "试运营未通过" })).toBeNull();
   });
@@ -1628,7 +1628,7 @@ describe("V04App persistence and export", () => {
     expect(() => render(<V04App />)).not.toThrow();
 
     expect(randomUUID).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("heading", { name: "澜川科技把旗舰手机售后交给了你" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "凌讯科技把旗舰手机售后交给了你" })).toBeTruthy();
     expect(JSON.parse(localStorage.getItem(V04_STORAGE_KEY) ?? "null").state).toMatchObject({
       sessionId: "00000000-0000-4000-8000-000000000404",
       stage: "welcome",

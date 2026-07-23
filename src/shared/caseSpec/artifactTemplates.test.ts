@@ -32,9 +32,9 @@ describe("case artifact templates", () => {
       { order: C01.orders[0], initialView: "order" },
     );
 
-    expect(documentHtml).toContain("<title>澜川售后 · 移动端素材</title>");
+    expect(documentHtml).toContain("<title>凌讯售后 · 移动端素材</title>");
     expect(documentHtml).toContain("LC-20260718-104728");
-    expect(documentHtml).toContain("澜川 X7 256G 标准套装");
+    expect(documentHtml).toContain("凌讯 X7 256G 标准套装");
     expect(documentHtml).toContain("曜石黑 · SKU LC-X7-256-STD-OBS");
     expect(documentHtml).toContain("微信支付");
     expect(documentHtml).toContain('const view="order"');
@@ -46,7 +46,7 @@ describe("case artifact templates", () => {
       { order: C01.orders[0] },
     );
 
-    expect(documentHtml).toContain("<title>澜川 X7 · 官方商城</title>");
+    expect(documentHtml).toContain("<title>凌讯 X7 · 官方商城</title>");
     expect(documentHtml).toContain("5,699");
     expect(documentHtml).toContain("标准套装");
   });

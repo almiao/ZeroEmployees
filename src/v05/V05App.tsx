@@ -332,7 +332,7 @@ export function V05App({
       <header className="shift-header">
         <div className="brand-block">
           <div className="version-mark">ZERO EMPLOYEES · {versionLabel}</div>
-          <h1>澜川售后 · 早班控制台</h1>
+          <h1>凌讯售后 · 早班控制台</h1>
           <p>你负责边界，欧拉负责吞吐。阅读不走时，只有承诺的工作会推进班次。</p>
         </div>
         <div className="clock-block" aria-label={`当前班次时间 ${formatShiftTime(shift.currentMinute)}`}>

@@ -57,16 +57,16 @@ describe("production app entry", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "DeepSeek 未就绪" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "澜川售后 · 早班控制台" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "凌讯售后 · 早班控制台" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "重新检查连接" }));
-    expect(await screen.findByRole("heading", { name: "澜川售后 · 早班控制台" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "凌讯售后 · 早班控制台" })).toBeTruthy();
   });
 
   it("launches the V0.5 shift console only after DeepSeek is ready", async () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", {
-      name: "澜川售后 · 早班控制台",
+      name: "凌讯售后 · 早班控制台",
     })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "本班次经营指标" })).toBeNull();
     expect(screen.queryByText("当前交付利润")).toBeNull();
@@ -76,7 +76,7 @@ describe("production app entry", () => {
     for (const label of ["当前队列", "最近 SLA", "老板状态", "欧拉后台", "当前风险"]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
-    expect(screen.queryByText("澜川科技把旗舰手机售后交给了你")).toBeNull();
+    expect(screen.queryByText("凌讯科技把旗舰手机售后交给了你")).toBeNull();
     expect(screen.queryByText("即将进入的新工单")).toBeNull();
     expect(screen.queryByText(/稍后进入/)).toBeNull();
     expect(screen.queryByText(/0\s*\/\s*1/)).toBeNull();
@@ -90,7 +90,7 @@ describe("production app entry", () => {
   it("does not expose authored customer follow-up buttons", async () => {
     render(<App />);
 
-    await screen.findByRole("heading", { name: "澜川售后 · 早班控制台" });
+    await screen.findByRole("heading", { name: "凌讯售后 · 早班控制台" });
     expect(screen.queryByText(/数据线在附件袋里/)).toBeNull();
     expect(screen.queryByRole("button", { name: /请客户补拍整套包装与盒贴/ })).toBeNull();
   });
@@ -128,7 +128,7 @@ describe("production app entry", () => {
     }));
     render(<App />);
 
-    await screen.findByRole("heading", { name: "澜川售后 · 早班控制台" });
+    await screen.findByRole("heading", { name: "凌讯售后 · 早班控制台" });
     expect(await screen.findByText("我先核对订单版本和当前已经提交的材料。")).toBeTruthy();
     const assistantPanel = screen.getByRole("heading", { name: "欧拉助手" }).closest("section");
     const summary = screen.getByRole("region", { name: "欧拉本轮建议" });
@@ -178,7 +178,7 @@ describe("production app entry", () => {
   it("lets the owner select every order operation without opening prerequisite material", async () => {
     render(<App />);
 
-    await screen.findByRole("heading", { name: "澜川售后 · 早班控制台" });
+    await screen.findByRole("heading", { name: "凌讯售后 · 早班控制台" });
     fireEvent.click(screen.getByRole("tab", { name: /订单操作/ }));
     const dispatch = screen.getByRole("button", { name: /补发配件或重新发货，甲方预算/ });
     expect(dispatch.hasAttribute("disabled")).toBe(false);
@@ -211,7 +211,7 @@ describe("production app entry", () => {
     }));
     render(<App />);
 
-    await screen.findByRole("heading", { name: "澜川售后 · 早班控制台" });
+    await screen.findByRole("heading", { name: "凌讯售后 · 早班控制台" });
     expect(await screen.findByText("这是首轮自动建议。")).toBeTruthy();
     const textbox = screen.getByRole("textbox", { name: "你回复" });
     fireEvent.change(textbox, { target: { value: "包装的上下层和附件袋都检查了吗？" } });
@@ -245,7 +245,7 @@ describe("production app entry", () => {
       }), { status: 200 });
     }));
     render(<App />);
-    await screen.findByRole("heading", { name: "澜川售后 · 早班控制台" });
+    await screen.findByRole("heading", { name: "凌讯售后 · 早班控制台" });
     await screen.findByText("我先核对订单版本和当前材料，再给您明确答复。");
 
     fireEvent.change(screen.getByRole("textbox", { name: "你回复" }), { target: { value: "请再检查一次附件袋。" } });

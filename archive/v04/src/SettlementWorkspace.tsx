@@ -369,7 +369,7 @@ function FinalReport({ game, dispatch }: {
     <section className="v04-final-report" aria-labelledby="v04-final-title">
       <div className="v04-workspace-header">
         <div>
-          <p className="v04-kicker"><FlagCheckered size={18} weight="duotone" aria-hidden="true" />澜川售后运营 · 最终经营报告</p>
+          <p className="v04-kicker"><FlagCheckered size={18} weight="duotone" aria-hidden="true" />凌讯售后运营 · 最终经营报告</p>
           <h1 id="v04-final-title">{endingLabel(game)}</h1>
           <p>这不是一个抽象评分，而是本局合同交付、甲方预算和公司现金共同形成的经营结论。</p>
         </div>
@@ -479,7 +479,7 @@ export function SettlementWorkspace({ game, dispatch }: {
         <div>
           <p className="v04-kicker">
             {passed ? <CheckCircle size={18} weight="fill" aria-hidden="true" /> : <WarningCircle size={18} weight="fill" aria-hidden="true" />}
-            澜川售后运营 · 合同验收
+            凌讯售后运营 · 合同验收
           </p>
           <SettlementHeading id="v04-settlement-title">甲方阶段验收</SettlementHeading>
           <p>{settlement.terminated ? "甲方依据重大事故与交付结果终止合同。" : passed ? "甲方确认本期达到合同要求。" : "甲方暂未通过本期验收，需先处理未达标事项。"}</p>

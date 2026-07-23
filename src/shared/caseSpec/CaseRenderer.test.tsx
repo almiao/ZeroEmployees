@@ -18,7 +18,7 @@ describe("generic case runtime", () => {
     const order = screen.getAllByRole("region", { name: "订单详情" })[0];
     expect(order).toBeTruthy();
     expect(within(order).getByText("LC-20260718-104728")).toBeTruthy();
-    expect(within(order).getByText("澜川 X7 256G 标准套装")).toBeTruthy();
+    expect(within(order).getByText("凌讯 X7 256G 标准套装")).toBeTruthy();
     expect(within(order).getByText("LC-X7-256-STD-OBS")).toBeTruthy();
     expect(within(order).getByText("¥5,699.00")).toBeTruthy();
     expect(within(order).getByText("标准套装（含 65W 充电器、USB-C 数据线）")).toBeTruthy();
@@ -75,8 +75,8 @@ describe("generic case runtime", () => {
       material={C01.evidence[0].material!}
     />);
 
-    fireEvent.click(screen.getByRole("button", { name: "打开澜川售后 · 移动端素材" }));
-    const frame = screen.getByTitle("澜川售后 · 移动端素材");
+    fireEvent.click(screen.getByRole("button", { name: "打开凌讯售后 · 移动端素材" }));
+    const frame = screen.getByTitle("凌讯售后 · 移动端素材");
     expect(frame.getAttribute("srcdoc")).toContain("LC-20260718-104728");
     expect(frame.getAttribute("srcdoc")).toContain('const view="order"');
   });

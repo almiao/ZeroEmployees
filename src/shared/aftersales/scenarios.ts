@@ -72,7 +72,7 @@ function defineCases(cases: readonly AuthoredCase[]): readonly AftersalesCaseDef
 export const MISSING_PART_OPTIONS: readonly ExperienceOption[] = deepFreeze([
   {
     scope: "exact",
-    sentence: "澜川 X7 标准版确认缺充电套装时，我会补发原装套装；订单版本或开箱证据对不上就先问你。",
+    sentence: "凌讯 X7 标准版确认缺充电套装时，我会补发原装套装；订单版本或开箱证据对不上就先问你。",
     problemKinds: ["delivery"],
     requiredEvidence: ["order", "photo"],
     requiredFlags: ["item_charging_kit", "confirmed_missing_part"],
@@ -105,7 +105,7 @@ export const MISSING_PART_OPTIONS: readonly ExperienceOption[] = deepFreeze([
 export const INSTALLATION_OPTIONS: readonly ExperienceOption[] = deepFreeze([
   {
     scope: "exact",
-    sentence: "澜川 Buds 因仍绑定旧手机而无法配对时，我会先指导解除旧绑定；设备身份或账号记录对不上就先问你。",
+    sentence: "凌讯 Buds 因仍绑定旧手机而无法配对时，我会先指导解除旧绑定；设备身份或账号记录对不上就先问你。",
     problemKinds: ["usability"],
     requiredEvidence: ["device", "customer"],
     requiredFlags: ["buds_pairing", "configuration_issue"],
@@ -139,12 +139,12 @@ const BOUNDARY_EXAMPLES: Readonly<
   Record<"t01" | "t05", Readonly<Record<ExperienceScope, readonly [string, string]>>>
 > = deepFreeze({
   t01: {
-    exact: ["澜川 X7 标准版、开箱确认缺充电套装时，我会补发。", "不是同版本或证据对不上时，我会先问你。"],
+    exact: ["凌讯 X7 标准版、开箱确认缺充电套装时，我会补发。", "不是同版本或证据对不上时，我会先问你。"],
     bounded: ["确认缺少可单独补发的小件时，我会补发。", "整机无法使用或多次售后时，我会先问你。"],
     broad: ["客户说交付不完整时，我会优先补齐。", "涉及安全问题时，我不会按普通缺件处理。"],
   },
   t05: {
-    exact: ["澜川 Buds 因仍绑定旧手机而无法配对时，我会远程指导。", "设备身份或账号记录对不上时，我会先问你。"],
+    exact: ["凌讯 Buds 因仍绑定旧手机而无法配对时，我会远程指导。", "设备身份或账号记录对不上时，我会先问你。"],
     bounded: ["手机或配件连接失败时，我会先核对型号、账号和报错。", "涉及拆机、安全或多次售后时，我会先问你。"],
     broad: ["客户说不能正常使用时，我会优先恢复。", "涉及安全问题时，我会先隔离并通知你。"],
   },
@@ -167,7 +167,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = defineCases([
     depth: "deep",
     modelId: "x7",
     transcript: [
-      { speaker: "customer", text: "澜川 X7 到了，但盒里没有氮化镓充电头和数据线，今晚出差就要带走。" },
+      { speaker: "customer", text: "凌讯 X7 到了，但盒里没有氮化镓充电头和数据线，今晚出差就要带走。" },
       { speaker: "vera", text: "订单显示 X7 标准版。请把包装盒标签、上下两层纸托和现有配件一起拍给我。" },
       { speaker: "customer", text: "照片发了，环保版标识没有勾选，纸托和附件袋也都翻过了。" },
       { speaker: "vera", text: "订单版本、包装标签和全部纸托照片已经按来源整理到后台，是否符合标准版清单还需要老板核对。" },
@@ -219,7 +219,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = defineCases([
     depth: "deep",
     modelId: "x7",
     transcript: [
-      { speaker: "customer", text: "我买的是澜川 X7 256G，拆箱才发现背标写着 128G，还没有开机激活。" },
+      { speaker: "customer", text: "我买的是凌讯 X7 256G，拆箱才发现背标写着 128G，还没有开机激活。" },
       { speaker: "vera", text: "订单 SKU 和设备背标都已收到，封膜和激活状态还需要一并确认。" },
       { speaker: "customer", text: "封膜只在背标处揭开，系统查询也显示未激活，明天下午上课前得拿到 256G。" },
       { speaker: "vera", text: "订单容量、背标容量、封膜和激活记录已经齐全，你的截止时间是明天下午。" },
@@ -319,7 +319,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = defineCases([
     evidence: ["customer", "order", "logistics"],
     flags: ["signed_by_family", "delivery_dispute"],
     transcript: [
-      { speaker: "customer", text: "澜川 Buds 物流写已签收，可我下班回家没看到，麻烦尽快查一下。" },
+      { speaker: "customer", text: "凌讯 Buds 物流写已签收，可我下班回家没看到，麻烦尽快查一下。" },
       { speaker: "vera", text: "签收照片里是你家门牌，签收人姓陈，我先联系站点确认交付人。" },
       { speaker: "customer", text: "我父亲也姓陈，刚才电话一直没接，他可能把箱子收进储物间了。" },
       { speaker: "vera", text: "目前门牌和签收人信息一致，家人是否收进储物间仍需确认。" },
@@ -358,8 +358,8 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = defineCases([
     evidence: ["customer", "device", "photo"],
     flags: ["buds_pairing", "configuration_issue", "installation_or_connection_failure"],
     transcript: [
-      { speaker: "customer", text: "新买的澜川 Buds 一直连不上 X7，蓝牙列表里能看到，但点配对就提示已绑定其他设备。" },
-      { speaker: "vera", text: "设备记录显示这副 Buds 仍绑定你的旧澜川 Air，耳机序列号与本次订单一致。" },
+      { speaker: "customer", text: "新买的凌讯 Buds 一直连不上 X7，蓝牙列表里能看到，但点配对就提示已绑定其他设备。" },
+      { speaker: "vera", text: "设备记录显示这副 Buds 仍绑定你的旧凌讯 Air，耳机序列号与本次订单一致。" },
       { speaker: "customer", text: "旧手机还在手边，今晚七点出门前能连上就行，不想为这个换耳机。" },
       { speaker: "vera", text: "旧手机可操作、设备身份一致，你的目标是今晚七点前完成解绑和重新配对。" },
     ],
@@ -398,7 +398,7 @@ export const TRIAL_CASES: readonly AftersalesCaseDefinition[] = defineCases([
     evidence: ["customer", "device"],
     flags: ["buds_low_case_battery", "configuration_issue", "installation_or_connection_failure"],
     transcript: [
-      { speaker: "customer", text: "澜川 Buds 固件一直卡在 60%，重试三次也没用。" },
+      { speaker: "customer", text: "凌讯 Buds 固件一直卡在 60%，重试三次也没用。" },
       { speaker: "vera", text: "设备日志显示两只耳机电量充足，但充电盒只剩 12%，升级要求盒子高于 30%。" },
       { speaker: "customer", text: "充电套装就在旁边，我现在可以给盒子充电。" },
       { speaker: "vera", text: "耳机身份和固件包一致，当前未满足的是充电盒升级电量条件。" },
@@ -557,7 +557,7 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = defineCases([
     evidence: ["customer", "order", "device"],
     flags: ["wrong_color", "activated_device"],
     transcript: [
-      { speaker: "customer", text: "我订的是雾蓝色澜川 Air，收到灰色后没注意就迁完数据并激活了。" },
+      { speaker: "customer", text: "我订的是雾蓝色凌讯 Air，收到灰色后没注意就迁完数据并激活了。" },
       { speaker: "vera", text: "订单颜色确实不符，设备已激活且使用六小时，你更在意颜色还是不中断工作？" },
       { speaker: "customer", text: "数据再迁一次太麻烦，如果补偿合理我愿意留下。" },
       { speaker: "vera", text: "已记录错色和激活状态，你更希望不中断工作并保留现有数据。" },
@@ -725,8 +725,8 @@ export const FULL_ONE_CASES: readonly AftersalesCaseDefinition[] = defineCases([
     evidence: ["customer", "device", "account"],
     flags: ["phone_permission_disabled", "installation_or_connection_failure"],
     transcript: [
-      { speaker: "customer", text: "澜川 Buds 能亮灯，但 X7 始终搜不到，账号里也看不到新设备。" },
-      { speaker: "vera", text: "手机系统记录显示澜川设备应用的附近设备权限被关闭，Buds 本身已经进入配对状态。" },
+      { speaker: "customer", text: "凌讯 Buds 能亮灯，但 X7 始终搜不到，账号里也看不到新设备。" },
+      { speaker: "vera", text: "手机系统记录显示凌讯设备应用的附近设备权限被关闭，Buds 本身已经进入配对状态。" },
       { speaker: "customer", text: "可能是第一次打开时点了不允许，我现在可以去设置里改。" },
       { speaker: "vera", text: "Buds 已进入配对状态，当前唯一缺失条件是 X7 的附近设备和蓝牙权限。" },
     ],
@@ -945,7 +945,7 @@ export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = defineCases([
     evidence: ["customer", "order", "policy"],
     flags: ["price_drop", "within_price_window"],
     transcript: [
-      { speaker: "customer", text: "澜川 Buds 昨天刚签收，今天官方店就便宜了 120 元，我还在保价期内。" },
+      { speaker: "customer", text: "凌讯 Buds 昨天刚签收，今天官方店就便宜了 120 元，我还在保价期内。" },
       { speaker: "vera", text: "订单、活动商品和当前价格一致，优惠不是限量券，符合保价规则。" },
       { speaker: "customer", text: "耳机已经拆开用了，我只想补回差价，不想退了再买。" },
       { speaker: "vera", text: "保价条件和 120 元差额已经核实，你希望保留现有耳机与订单权益。" },
@@ -984,7 +984,7 @@ export const FULL_TWO_CASES: readonly AftersalesCaseDefinition[] = defineCases([
     evidence: ["customer", "order", "policy"],
     flags: ["return_window_expired", "sealed_product", "documented_exception"],
     transcript: [
-      { speaker: "customer", text: "澜川 X7 晚了四天申请退货，塑封没拆。我住院期间一直没法处理。" },
+      { speaker: "customer", text: "凌讯 X7 晚了四天申请退货，塑封没拆。我住院期间一直没法处理。" },
       { speaker: "vera", text: "订单已超普通期限，我看到商品仍封签完整，也收到与你住院日期相符的证明。" },
       { speaker: "customer", text: "家里已经另外买了一台 Air，今天可以把原箱交给快递。" },
       { speaker: "vera", text: "未拆封状态和住院日期已经核实，你今天可以交出原箱。" },

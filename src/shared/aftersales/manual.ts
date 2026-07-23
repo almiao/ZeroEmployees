@@ -1,5 +1,5 @@
 /**
- * 《澜川售后服务手册》：甲方交给玩家公司的判断依据层。
+ * 《凌讯售后服务手册》：甲方交给玩家公司的判断依据层。
  * 手册是作者化世界内容——条款编号、价目与公告全部确定，供核验桌面并排引用。
  */
 
@@ -94,7 +94,7 @@ function deepFreeze<T>(value: T): T {
 }
 
 export const SERVICE_MANUAL: ServiceManual = deepFreeze({
-  brand: "澜川科技",
+  brand: "凌讯科技",
   version: "2026-B",
   effectiveDate: "2026-06-01",
   chapters: [
@@ -236,7 +236,7 @@ export const SERVICE_MANUAL: ServiceManual = deepFreeze({
   models: [
     {
       modelId: "x7",
-      name: "澜川 X7",
+      name: "凌讯 X7",
       serialPrefix: "X7",
       standardItems: [
         { name: "主机", reshipPrice: null },
@@ -256,7 +256,7 @@ export const SERVICE_MANUAL: ServiceManual = deepFreeze({
     },
     {
       modelId: "air",
-      name: "澜川 Air",
+      name: "凌讯 Air",
       serialPrefix: "AR",
       standardItems: [
         { name: "主机", reshipPrice: null },
@@ -268,7 +268,7 @@ export const SERVICE_MANUAL: ServiceManual = deepFreeze({
     },
     {
       modelId: "buds",
-      name: "澜川 Buds",
+      name: "凌讯 Buds",
       serialPrefix: "BD",
       standardItems: [
         { name: "耳机与充电盒", reshipPrice: null },
@@ -309,8 +309,8 @@ export const SERVICE_MANUAL: ServiceManual = deepFreeze({
       sla: "4 小时内核定，24 小时内发出",
       requiredEvidence: ["未激活记录或回收检测", "订单与序列号", "责任条款"],
       amountTiers: [
-        { id: "air", label: "澜川 Air 换新", amount: 2699, requiresClientApproval: true },
-        { id: "x7", label: "澜川 X7 换新", amount: 4999, requiresClientApproval: true },
+        { id: "air", label: "凌讯 Air 换新", amount: 2699, requiresClientApproval: true },
+        { id: "x7", label: "凌讯 X7 换新", amount: 4999, requiresClientApproval: true },
       ],
     },
     {

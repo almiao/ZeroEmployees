@@ -16,10 +16,10 @@ import {
 describe("V0.4 contract constants", () => {
   it("keeps client disposition budgets separate from company cash", () => {
     expect(INITIAL_COMPANY).toEqual({ cash: 800, loanBalance: 0 });
-    expect(CLIENT_NAME).toBe("澜川科技");
+    expect(CLIENT_NAME).toBe("凌讯科技");
     expect(TRIAL_CONTRACT_NUMBER).toBe("LC-AF-T-001");
     expect(TRIAL_CONTRACT).toEqual({
-      id: "lanchuan-trial",
+      id: "AeroLink-trial",
       phase: "trial",
       caseCount: 8,
       dispositionBudget: 700,
@@ -35,7 +35,7 @@ describe("V0.4 contract constants", () => {
       incidentPenalty: 300,
     });
     expect(FULL_CONTRACT).toEqual({
-      id: "lanchuan-full",
+      id: "AeroLink-full",
       phase: "full",
       caseCount: 16,
       dispositionBudget: 5000,

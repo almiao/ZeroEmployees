@@ -27,7 +27,7 @@ export function buildCustomerAiRequest(
 ) {
   const body = {
     environment: {
-      service: "澜川科技售后",
+      service: "凌讯科技售后",
       channel: "在线会话",
       subject: scenario.title,
     },

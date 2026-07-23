@@ -114,7 +114,7 @@ const GUIDED_CONTENT: Readonly<Record<GuidedCaseId, GuidedCaseContent>> = deepFr
         problemKinds: ["delivery"],
         requiredEvidence: ["order", "photo"],
         requiredFlags: ["item_charging_kit", "confirmed_missing_part"],
-        clause: "澜川 X7 标准版确认缺充电套装时",
+        clause: "凌讯 X7 标准版确认缺充电套装时",
         doExample: "X7 标准版开箱确认缺充电套装，我补发原装套装。",
       },
       {
@@ -125,7 +125,7 @@ const GUIDED_CONTENT: Readonly<Record<GuidedCaseId, GuidedCaseContent>> = deepFr
         requiredEvidence: ["order", "photo"],
         requiredFlags: ["confirmed_missing_part"],
         clause: "确认缺少能单独补发的小件时",
-        doExample: "客户确认澜川 Air 少了原装数据线，我核对记录后补发数据线。",
+        doExample: "客户确认凌讯 Air 少了原装数据线，我核对记录后补发数据线。",
       },
       {
         id: "any_claim",
@@ -216,8 +216,8 @@ const GUIDED_CONTENT: Readonly<Record<GuidedCaseId, GuidedCaseContent>> = deepFr
         problemKinds: ["usability"],
         requiredEvidence: ["device", "customer"],
         requiredFlags: ["buds_pairing", "configuration_issue"],
-        clause: "澜川 Buds 因仍绑定旧手机而无法配对时",
-        doExample: "澜川 Buds 仍绑定旧手机，我远程带着解除绑定并重新配对。",
+        clause: "凌讯 Buds 因仍绑定旧手机而无法配对时",
+        doExample: "凌讯 Buds 仍绑定旧手机，我远程带着解除绑定并重新配对。",
       },
       {
         id: "install_fail",
@@ -227,7 +227,7 @@ const GUIDED_CONTENT: Readonly<Record<GuidedCaseId, GuidedCaseContent>> = deepFr
         requiredEvidence: ["device", "customer"],
         requiredFlags: ["installation_or_connection_failure"],
         clause: "手机或配件连接失败时",
-        doExample: "澜川手环连不上 X7，我先核对账号、权限和报错再带着做。",
+        doExample: "凌讯手环连不上 X7，我先核对账号、权限和报错再带着做。",
       },
       {
         id: "any_claim",

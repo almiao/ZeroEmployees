@@ -529,7 +529,7 @@ function parseV05CustomerRequest(value: unknown): V05CustomerRequest | null {
   if (!isRecord(value) || !hasExactKeys(value, ["inputHash", "environment", "customer", "conversation"])) return null;
   if (typeof value.inputHash !== "string" || !INPUT_HASH.test(value.inputHash)) return null;
   if (!isRecord(value.environment) || !hasExactKeys(value.environment, ["service", "channel", "subject"])
-    || value.environment.service !== "澜川科技售后" || value.environment.channel !== "在线会话"
+    || value.environment.service !== "凌讯科技售后" || value.environment.channel !== "在线会话"
     || !validText(value.environment.subject, 160)) return null;
   if (!isRecord(value.customer) || !hasExactKeys(value.customer, ["name", "role", "goal"])
     || !validText(value.customer.name, 80) || !validText(value.customer.role, 800) || !validText(value.customer.goal, 800)) return null;

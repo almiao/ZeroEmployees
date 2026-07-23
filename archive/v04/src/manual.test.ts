@@ -21,7 +21,7 @@ describe("service manual", () => {
 
   it("exposes model profiles with reshippable standard items", () => {
     const x7 = modelById("x7");
-    expect(x7?.name).toBe("澜川 X7");
+    expect(x7?.name).toBe("凌讯 X7");
     expect(x7?.standardItems.some(({ reshipPrice }) => reshipPrice !== null)).toBe(true);
     expect(modelById("missing")).toBeNull();
   });

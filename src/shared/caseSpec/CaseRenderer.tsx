@@ -17,7 +17,7 @@ export function CaseRenderer({ caseSpec, visibleEvidenceIds }: CaseRendererProps
     <main className="case-runtime-shell">
       <header className="case-runtime-header">
         <div>
-          <span>澜川售后 · CASE {caseSpec.id}</span>
+          <span>凌讯售后 · CASE {caseSpec.id}</span>
           <strong>{caseSpec.card.channel}</strong>
         </div>
         <time>{caseSpec.card.occurredAt}</time>

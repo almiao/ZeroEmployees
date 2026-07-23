@@ -47,7 +47,7 @@ export interface ArtifactTemplateContext {
 const TEMPLATES: readonly ArtifactTemplateDescriptor[] = [
   {
     id: "x7-product-page",
-    title: "澜川 X7 商品页",
+    title: "凌讯 X7 商品页",
     description: "官方商城商品、规格、颜色与套装版本页面",
     kind: "product_page",
     html: x7ProductPageHtml,
@@ -56,7 +56,7 @@ const TEMPLATES: readonly ArtifactTemplateDescriptor[] = [
   },
   {
     id: "aftersales-mobile",
-    title: "澜川售后 · 移动端素材",
+    title: "凌讯售后 · 移动端素材",
     description: "订单详情、固件更新与售后补件单页面",
     kind: "aftersales_mobile",
     html: aftersalesMobileHtml,
@@ -64,7 +64,7 @@ const TEMPLATES: readonly ArtifactTemplateDescriptor[] = [
   },
   {
     id: "case-materials-library",
-    title: "澜川售后 · 配置化素材库",
+    title: "凌讯售后 · 配置化素材库",
     description: "设备、账号、固件、价保、安全、企业与维修页面",
     kind: "aftersales_mobile",
     html: caseMaterialsLibraryHtml,
@@ -137,7 +137,7 @@ function applyOrderContext(html: string, order?: OrderDetail) {
   if (!order) return html;
   let result = html;
   result = replaceLiteral(result, "LC-20260718-104728", order.orderNo);
-  result = replaceLiteral(result, "澜川 X7 256G 标准套装", order.productName);
+  result = replaceLiteral(result, "凌讯 X7 256G 标准套装", order.productName);
   result = replaceLiteral(result, "曜石黑 · SKU X7-256-OB", [order.color, order.sku && `SKU ${order.sku}`].filter(Boolean).join(" · "));
   result = replaceLiteral(result, "2026-07-18 21:06", order.orderedAt);
   result = replaceLiteral(result, "林**　138****4728", order.recipientMasked);

@@ -409,7 +409,7 @@ export function AppFrame({
       <header className="v04-header">
         <div className="v04-brand">
           <span>零员工公司</span>
-          <strong>澜川手机售后</strong>
+          <strong>凌讯手机售后</strong>
         </div>
         <ContractDashboard game={game} liveProcessing={liveProcessing} />
         <div className="v04-header-actions">
@@ -421,7 +421,7 @@ export function AppFrame({
             aria-controls="v04-manual-drawer"
           >
             <BookOpenText size={19} weight="duotone" aria-hidden="true" />
-            澜川手册
+            凌讯手册
           </button>
           <button
             className="v04-export-button"
@@ -472,7 +472,7 @@ export function AppFrame({
       <Progress game={game} />
       {stalePageCount > 0 ? (
         <div className="v04-supplement-alert" role="status">
-          <strong>澜川补充通知已生效</strong>
+          <strong>凌讯补充通知已生效</strong>
           <span>{stalePageCount} 页经验的条款依据已过期；复核前欧拉会停下请示。</span>
           <button type="button" onClick={onToggleNotebook}>打开小本本复核</button>
         </div>
@@ -499,7 +499,7 @@ export function AppFrame({
             className="v04-drawer-scrim"
             type="button"
             tabIndex={-1}
-            aria-label="关闭澜川售后服务手册遮罩"
+            aria-label="关闭凌讯售后服务手册遮罩"
             onClick={() => setManualOpen(false)}
           />
           <aside
@@ -513,7 +513,7 @@ export function AppFrame({
               <div>
                 <BookOpenText size={22} weight="duotone" aria-hidden="true" />
                 <div>
-                  <h2 id="v04-global-manual-title">澜川售后服务手册</h2>
+                  <h2 id="v04-global-manual-title">凌讯售后服务手册</h2>
                   <p>甲方现行依据 · 随时可查</p>
                 </div>
               </div>
@@ -521,7 +521,7 @@ export function AppFrame({
                 className="v04-icon-button"
                 type="button"
                 onClick={() => setManualOpen(false)}
-                aria-label="关闭澜川售后服务手册"
+                aria-label="关闭凌讯售后服务手册"
               >
                 <X size={20} weight="bold" aria-hidden="true" />
               </button>

@@ -69,7 +69,7 @@ const BLUEPRINTS = [
 const MISSING_PART_EXPECTED: readonly ExperienceOption[] = [
   {
     scope: "exact",
-    sentence: "澜川 X7 标准版确认缺充电套装时，我会补发原装套装；订单版本或开箱证据对不上就先问你。",
+    sentence: "凌讯 X7 标准版确认缺充电套装时，我会补发原装套装；订单版本或开箱证据对不上就先问你。",
     problemKinds: ["delivery"],
     requiredEvidence: ["order", "photo"],
     requiredFlags: ["item_charging_kit", "confirmed_missing_part"],
@@ -102,7 +102,7 @@ const MISSING_PART_EXPECTED: readonly ExperienceOption[] = [
 const INSTALLATION_EXPECTED: readonly ExperienceOption[] = [
   {
     scope: "exact",
-    sentence: "澜川 Buds 因仍绑定旧手机而无法配对时，我会先指导解除旧绑定；设备身份或账号记录对不上就先问你。",
+    sentence: "凌讯 Buds 因仍绑定旧手机而无法配对时，我会先指导解除旧绑定；设备身份或账号记录对不上就先问你。",
     problemKinds: ["usability"],
     requiredEvidence: ["device", "customer"],
     requiredFlags: ["buds_pairing", "configuration_issue"],
@@ -360,7 +360,7 @@ describe("V0.4 teaching catalogs", () => {
 
   it("returns the approved natural-language boundary examples", () => {
     expect(boundaryExamplesFor("t01", "exact")).toEqual([
-      "澜川 X7 标准版、开箱确认缺充电套装时，我会补发。",
+      "凌讯 X7 标准版、开箱确认缺充电套装时，我会补发。",
       "不是同版本或证据对不上时，我会先问你。",
     ]);
     expect(boundaryExamplesFor("t01", "bounded")).toEqual([
@@ -372,7 +372,7 @@ describe("V0.4 teaching catalogs", () => {
       "涉及安全问题时，我不会按普通缺件处理。",
     ]);
     expect(boundaryExamplesFor("t05", "exact")).toEqual([
-      "澜川 Buds 因仍绑定旧手机而无法配对时，我会远程指导。",
+      "凌讯 Buds 因仍绑定旧手机而无法配对时，我会远程指导。",
       "设备身份或账号记录对不上时，我会先问你。",
     ]);
     expect(boundaryExamplesFor("t05", "bounded")).toEqual([

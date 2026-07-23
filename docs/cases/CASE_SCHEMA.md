@@ -145,7 +145,7 @@ interface Money { amount: number; purpose: string; }
 ```ts
 interface Lesson {
   id: string;
-  sentence: string;              // "澜川 X7 标准版确认缺充电套装时，我补发原装；订单或开箱对不上就先问你。"
+  sentence: string;              // "凌讯 X7 标准版确认缺充电套装时，我补发原装；订单或开箱对不上就先问你。"
   appliesWhen: string[];         // 轻标签：问题类型/产品，如 ["缺件", "X7"]
   autonomousCap: number;         // 自主处置金额上限
   askOwnerWhen: string[];        // 触发请示的边界，如 ["证据冲突", "重复售后"]

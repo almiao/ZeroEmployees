@@ -14,7 +14,7 @@ describe("V0.5 customer AI client", () => {
     const request = buildCustomerAiRequest(scenario, profile, conversation);
 
     expect(request.environment).toEqual({
-      service: "澜川科技售后",
+      service: "凌讯科技售后",
       channel: "在线会话",
       subject: scenario.title,
     });

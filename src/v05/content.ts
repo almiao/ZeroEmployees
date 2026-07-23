@@ -42,7 +42,7 @@ export const SHIFT_PROFILES: readonly ShiftTicketProfile[] = [
   {
     caseId: "t05", arrivesAt: 7, dueAt: 34, ownerMinutes: 7, eulerMinutes: 3,
     manualClauseId: "3.10", recommendedCheck: "核对 Buds 序列号、旧设备绑定与当前报错",
-    customerRole: "你是罗静，新买的澜川 Buds 能在 X7 蓝牙列表中出现，但配对时提示已绑定其他设备。旧澜川 Air 还在手边，耳机序列号与订单一致。",
+    customerRole: "你是罗静，新买的凌讯 Buds 能在 X7 蓝牙列表中出现，但配对时提示已绑定其他设备。旧凌讯 Air 还在手边，耳机序列号与订单一致。",
     customerGoal: "今晚七点出门前完成解绑并在 X7 上正常使用，不想为了账号绑定问题换耳机。愿意按清晰步骤操作旧手机和耳机。",
     teachablePage: {
       title: "配件连接失败先恢复配置",
