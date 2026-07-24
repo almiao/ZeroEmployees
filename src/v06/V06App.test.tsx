@@ -158,6 +158,8 @@ describe("V0.6 entry", () => {
     expect(screen.getByText("待衡鉴").parentElement?.textContent).toContain("0 笔");
     fireEvent.click(screen.getByRole("button", { name: "进入班后教学" }));
     expect(screen.getByRole("heading", { name: "班后教学" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "教会欧拉" }));
+    expect(screen.getByText("已写入小本本")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /进入后置分析/ }));
     expect(screen.getByRole("heading", { name: "后置分析" })).toBeTruthy();
   });

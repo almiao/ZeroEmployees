@@ -1,4 +1,4 @@
-import type { AftersalesAction, CaseSpec, Grade, MaterialRef, Money, OrderDetail, PlotTag, RiskDim, Stage } from "./types";
+import type { AftersalesAction, CaseSpec, Grade, Lesson, MaterialRef, Money, OrderDetail, PlotTag, RiskDim, Stage } from "./types";
 import { inferEvidenceKind } from "./dossier";
 import { defineCaseSpec } from "./validate";
 
@@ -7,6 +7,7 @@ export interface MarkdownCaseConfig {
   readonly publicTitle?: string;
   readonly orders: readonly [OrderDetail, ...OrderDetail[]];
   readonly operations: readonly AftersalesAction[];
+  readonly lessons?: readonly Lesson[];
   readonly materials: Readonly<Record<string, MaterialRef>>;
   readonly openingMaterials?: readonly MaterialRef[];
 }
@@ -140,5 +141,6 @@ export function caseSpecFromMarkdown(markdown: string, config: MarkdownCaseConfi
       hengjian: { visibleAfterFreeze: bullet(projectionBody, "衡鉴") },
     },
     settlement: { decisionTree: decisionTree(markdown), redlines: redlines(markdown), outcomes },
+    lessons: config.lessons,
   });
 }

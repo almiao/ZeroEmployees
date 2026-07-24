@@ -128,7 +128,7 @@ export function createShift(
       minute: 0,
       tone: "neutral",
       title: "早班开始",
-      detail: "阅读不走时；核验、处置、教学与欧拉后台执行才推进班次时钟。",
+      detail: "阅读不走时；核验、处置与欧拉后台执行才推进班次时钟。",
     }],
     ownerMinutesSpent: 0,
     eulerMinutesSpent: 0,
