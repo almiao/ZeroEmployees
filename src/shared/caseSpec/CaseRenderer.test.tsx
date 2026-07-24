@@ -22,8 +22,9 @@ describe("generic case runtime", () => {
     expect(within(order).getByText("LC-X7-256-STD-OBS")).toBeTruthy();
     expect(within(order).getByText("¥5,699.00")).toBeTruthy();
     expect(within(order).getByText("标准套装（含 65W 充电器、USB-C 数据线）")).toBeTruthy();
-    expect(screen.getByText("3 / 7")).toBeTruthy();
-    expect(screen.queryByText("C01-E04")).toBeNull();
+    // 订单资料默认全量展示，玩家自行翻查：所有材料都在，不再有揭示门。
+    expect(screen.getByText("C01-E04")).toBeTruthy();
+    expect(screen.getByText(/7 份材料/)).toBeTruthy();
   });
 
   it("lets runtime visibility select evidence without exposing author-only fields", () => {
@@ -31,7 +32,6 @@ describe("generic case runtime", () => {
 
     expect(screen.getByText("C01-E01")).toBeTruthy();
     expect(screen.queryByText("C01-E02")).toBeNull();
-    expect(screen.getByText("1 / 7")).toBeTruthy();
     expect(container.textContent).not.toContain(C01.truth);
     expect(container.textContent).not.toContain(C01.settlement.outcomes[0].match);
   });

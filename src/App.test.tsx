@@ -13,7 +13,7 @@ function copilotResponse(init?: RequestInit, replyDraft = "我先核对订单版
       replyDraft,
       replyPurpose: "先确认已经受理，再依据当前事实推进。",
       nextCheck: "核对订单版本与当前已提交材料。",
-      recommendedOperationId: "remote",
+      recommendedOperationId: "verify",
       actionReason: "当前事实仍需要核验，先选择标准核验动作。",
       manualClauseId: request.manual.clause.id,
       citedFactIds: [request.case.facts[0].id],
@@ -118,7 +118,7 @@ describe("production app entry", () => {
           replyDraft: "我先核对订单版本和当前已经提交的材料。",
           replyPurpose: "避免在事实不足时提前承诺最终方案。",
           nextCheck: "核对订单版本与当前已提交照片。",
-          recommendedOperationId: "dispatch",
+          recommendedOperationId: "reship_part",
           actionReason: "当前缺件陈述支持把补件作为候选，但仍需核对现有照片。",
           manualClauseId: "3.1",
           citedFactIds: [request.case.facts[0].id],
@@ -175,18 +175,18 @@ describe("production app entry", () => {
     expect(previousReply).toBe("请重新提供一张开箱照片。");
   });
 
-  it("lets the owner select every order operation without opening prerequisite material", async () => {
+  it("lets the owner freeze a CaseSpec-declared operation without opening prerequisite material", async () => {
     render(<App />);
 
     await screen.findByRole("heading", { name: "凌讯售后 · 早班控制台" });
     fireEvent.click(screen.getByRole("tab", { name: /订单操作/ }));
-    const dispatch = screen.getByRole("button", { name: /补发配件或重新发货，甲方预算/ });
+    const dispatch = screen.getByRole("button", { name: /补发配件，甲方预算/ });
     expect(dispatch.hasAttribute("disabled")).toBe(false);
     fireEvent.click(dispatch);
     expect(screen.getByRole("button", { name: "确认并执行" }).hasAttribute("disabled")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "确认并执行" }));
-    fireEvent.click(screen.getByRole("button", { name: /X7 256G 错发 128G/ }));
-    expect(screen.getByRole("tab", { name: "欧拉助手" }).getAttribute("aria-selected")).toBe("true");
+    expect((await screen.findAllByText("待衡鉴判定")).length).toBeGreaterThan(0);
+    expect(screen.getByText(/等待收班判定/)).toBeTruthy();
   });
 
   it("gets a natural-language customer reply from the role-bounded customer endpoint", async () => {

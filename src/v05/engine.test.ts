@@ -1,83 +1,103 @@
 import { describe, expect, it } from "vitest";
-import { arrivedTickets, createInitialShift, ownerResolve, runEulerCycle, teachFromCase } from "./engine";
+import {
+  applyHengjianJudgment,
+  arrivedTickets,
+  closeShiftForSettlement,
+  createShift,
+  createInitialShift,
+  ownerFreezeDecision,
+  runEulerCycle,
+  teachFromCase,
+} from "./engine";
+import { C01 } from "../shared/caseSpec/cases/C01";
 
-describe("V0.5 shift engine", () => {
-  it("keeps future complaints internal until their arrival event", () => {
+describe("CaseSpec-native shift engine", () => {
+  it("uses canonical C ids and keeps future complaints internal until arrival", () => {
     const initial = createInitialShift();
-
-    expect(arrivedTickets(initial).map((ticket) => ticket.scenario.id)).toEqual(["t01"]);
-    expect(arrivedTickets(initial).some((ticket) => ticket.status === "incoming")).toBe(false);
+    expect(arrivedTickets(initial).map((ticket) => ticket.caseSpec.id)).toEqual(["C01"]);
+    expect(initial.tickets[0]).not.toHaveProperty("scenario");
 
     const advanced = runEulerCycle(initial);
-    expect(arrivedTickets(advanced).map((ticket) => ticket.scenario.id)).toEqual(["t01", "t02"]);
+    expect(arrivedTickets(advanced).map((ticket) => ticket.caseSpec.id)).toEqual(["C01", "C02"]);
   });
 
-  it("does not retain a final-action copilot plan in shift ticket state", () => {
-    const state = createInitialShift();
-
-    expect(state.currentMinute).toBe(0);
-    expect(state.tickets[0]).not.toHaveProperty("plan");
-  });
-
-  it("advances only the declared Euler cycle and hands unknown work to the owner", () => {
+  it("advances one Euler cycle and hands unknown work to the owner", () => {
     const state = runEulerCycle(createInitialShift());
-
     expect(state.currentMinute).toBe(3);
-    expect(state.tickets.find((ticket) => ticket.scenario.id === "t01")?.status).toBe("owner_attention");
-    expect(state.tickets.find((ticket) => ticket.scenario.id === "t02")?.status).toBe("owner_attention");
+    expect(state.tickets.find((ticket) => ticket.caseSpec.id === "C01")?.status).toBe("owner_attention");
+    expect(state.tickets.find((ticket) => ticket.caseSpec.id === "C02")?.status).toBe("owner_attention");
   });
 
-  it("turns teaching into immediate same-shift autonomous leverage", () => {
+  it("freezes the decision without manufacturing a scenario outcome", () => {
     let state = runEulerCycle(createInitialShift());
-    state = ownerResolve(state, "t01", "reship_part");
-    state = teachFromCase(state, "t01");
-    state = runEulerCycle(state);
-    state = ownerResolve(state, "t05", "remote_guide");
-    state = teachFromCase(state, "t05");
-    state = runEulerCycle(state);
-
-    const echo = state.tickets.find((ticket) => ticket.scenario.id === "t06");
-    expect(echo).toMatchObject({ status: "completed", handledBy: "euler", chosenAction: "remote_guide", satisfied: true });
-    expect(state.eulerMinutesSaved).toBeGreaterThanOrEqual(7);
-  });
-
-  it("never lets a broad delivery page autonomously cross identity-conflict boundaries", () => {
-    let state = runEulerCycle(createInitialShift());
-    state = ownerResolve(state, "t01", "reship_part");
-    state = teachFromCase(state, "t01");
-    while (state.currentMinute < 45) state = runEulerCycle(state);
-    state = runEulerCycle(state);
-
-    const conflict = state.tickets.find((ticket) => ticket.scenario.id === "t08");
-    expect(conflict?.status).toBe("owner_attention");
-    expect(conflict?.handledBy).toBeNull();
-  });
-
-  it("preserves authored consequences when the owner chooses a bad action", () => {
-    let state = runEulerCycle(createInitialShift());
-    state = ownerResolve(state, "t01", "replace");
-    const ticket = state.tickets.find((item) => item.scenario.id === "t01");
-
-    expect(ticket).toMatchObject({ status: "completed", chosenAction: "replace", satisfied: false, handledBy: "owner" });
-    expect(ticket?.outcome).toContain("不必要的整机成本");
-  });
-
-  it("executes a standard order operation without a verification prerequisite", () => {
-    const state = ownerResolve(createInitialShift(), "t01", "verify");
-    const ticket = state.tickets.find((item) => item.scenario.id === "t01");
+    state = ownerFreezeDecision(state, "C01", "reship_part", {
+      conversation: [{ speaker: "customer", text: "盒里没有充电头和线。" }],
+      openedEvidenceIds: ["C01-E01", "C01-E03", "C01-E05"],
+      citedClauseIds: ["3.1"],
+    });
+    const ticket = state.tickets.find((item) => item.caseSpec.id === "C01");
 
     expect(ticket).toMatchObject({
-      status: "completed",
-      chosenAction: "verify",
-      handledBy: "owner",
-      dispositionSpend: 30,
+      status: "decision_frozen",
+      settlement: null,
+      frozenDecision: {
+        action: "reship_part",
+        handledBy: "owner",
+        citedClauseIds: ["3.1"],
+      },
     });
+  });
+
+  it("rejects operations outside the CaseSpec whitelist", () => {
+    const state = runEulerCycle(createInitialShift());
+    expect(() => ownerFreezeDecision(state, "C01", "repair")).toThrow("C01 不允许冻结业务动作");
+  });
+
+  it("turns a matching authored lesson into a playbook page", () => {
+    let state = runEulerCycle(createInitialShift());
+    state = ownerFreezeDecision(state, "C01", "reship_part");
+    state = teachFromCase(state, "C01");
+    expect(state.playbook).toHaveLength(1);
+    expect(state.playbook[0]).toMatchObject({ sourceCaseId: "C01", action: "reship_part" });
   });
 
   it("does not allow free work after the shift has ended", () => {
     const ended = { ...createInitialShift(), currentMinute: 90 };
     expect(runEulerCycle(ended)).toBe(ended);
-    expect(ownerResolve(ended, "t01", "reship_part")).toBe(ended);
-    expect(teachFromCase(ended, "t01")).toBe(ended);
+    expect(ownerFreezeDecision(ended, "C01", "reship_part")).toBe(ended);
+    expect(teachFromCase(ended, "C01")).toBe(ended);
+  });
+
+  it("closes a fully frozen shift and applies one validated Hengjian outcome", () => {
+    let state = createShift([C01], [{
+      caseId: "C01",
+      arrivesAt: 0,
+      dueAt: 30,
+      ownerMinutes: 9,
+      eulerMinutes: 3,
+      manualClauseId: "3.1",
+      recommendedCheck: "核对开箱材料",
+    }]);
+    state = ownerFreezeDecision(state, "C01", "reship_part");
+    state = closeShiftForSettlement(state);
+    expect(state.currentMinute).toBe(state.endMinute);
+
+    const outcome = C01.settlement.outcomes[0];
+    state = applyHengjianJudgment(state, "C01", {
+      outcomeId: outcome.id,
+      redLineHit: null,
+      citedEvidenceIds: outcome.auditBasis,
+      auditNote: "补发动作与完整证据满足该结果路径。",
+      source: "deepseek",
+      model: "deepseek-test",
+    });
+    expect(state.tickets[0]).toMatchObject({
+      status: "completed",
+      settlement: {
+        outcomeId: outcome.id,
+        grade: outcome.grade,
+        judgeModel: "deepseek-test",
+      },
+    });
   });
 });

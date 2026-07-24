@@ -39,7 +39,8 @@ import {
 import type { EvidenceKind } from "./types";
 import { CASE_MATERIAL_SECTIONS } from "./caseMaterials";
 import { useWorkspaceAccess } from "./workspaceAccess";
-import type { CaseSpec, MaterialComponent, OrderDetail } from "../caseSpec/types";
+import type { CaseSpec, EvidenceItem, MaterialComponent, OrderDetail } from "../caseSpec/types";
+import { MaterialRenderer } from "../caseSpec/MaterialRenderer";
 import { ArtifactTemplateViewer } from "../caseSpec/ArtifactTemplateViewer";
 import {
   artifactTemplateBindingsForCase,
@@ -273,6 +274,39 @@ function StructuredOrderSummary({
   );
 }
 
+/** 把 CaseSpec 案卷资料（按 kind 归入当前资料分区）渲染进现有工作台栏目。 */
+function CaseDossierRecords({ caseSpec, kinds, openedEvidenceIds, onOpenEvidence }: {
+  readonly caseSpec: CaseSpec;
+  readonly kinds: readonly string[];
+  readonly openedEvidenceIds: readonly string[];
+  readonly onOpenEvidence: (evidenceId: string) => void;
+}) {
+  const items = caseSpec.evidence.filter((item: EvidenceItem) => kinds.includes(item.kind ?? "order"));
+  if (!items.length) return null;
+  return (
+    <section className="v06-casespec-dossier" aria-label="案卷资料">
+      {items.map((item) => (
+        <details
+          key={item.id}
+          className="case-evidence-item"
+          onToggle={(event) => {
+            if (event.currentTarget.open && !openedEvidenceIds.includes(item.id)) onOpenEvidence(item.id);
+          }}
+        >
+          <summary>
+            <FileText size={16} weight="duotone" aria-hidden="true" />
+            <span><strong>{item.id}</strong>{item.source}</span>
+          </summary>
+          <div className="case-evidence-body">
+            <p>{item.content}</p>
+            {item.material ? <MaterialRenderer material={item.material} orders={caseSpec.orders} /> : null}
+          </div>
+        </details>
+      ))}
+    </section>
+  );
+}
+
 export function VerificationWorkbench({
   spec,
   caseSpec,
@@ -291,8 +325,8 @@ export function VerificationWorkbench({
   activeTab: controlledActiveTab,
   onActiveTabChange,
 }: {
-  readonly spec: CaseVerificationSpec;
-  readonly caseSpec?: CaseSpec;
+  readonly spec?: CaseVerificationSpec;
+  readonly caseSpec: CaseSpec;
   readonly state: VerificationState;
   readonly onChange: (updater: (current: VerificationState) => VerificationState) => void;
   readonly orderOperations?: readonly {
@@ -338,7 +372,7 @@ export function VerificationWorkbench({
     if (controlledActiveTab === undefined) setInternalActiveTab(tab);
     onActiveTabChange?.(tab);
   };
-  const visibleArtifacts = availableArtifacts(spec, state);
+  const visibleArtifacts = spec ? availableArtifacts(spec, state) : [];
   const openedArtifacts = visibleArtifacts.filter(({ id }) => state.openedArtifactIds.includes(id));
   const activeMaterialSection = activeTab === "assistant" || activeTab === "operations" || activeTab === "product_manual"
     ? null
@@ -346,28 +380,32 @@ export function VerificationWorkbench({
   const activeSectionArtifacts = activeMaterialSection
     ? visibleArtifacts.filter(({ kind }) => activeMaterialSection.kinds.includes(kind))
     : [];
+  const activeSectionEvidence = activeMaterialSection
+    ? caseSpec.evidence.filter(({ kind }) => activeMaterialSection.kinds.includes(kind ?? "order"))
+    : [];
   const selectedArtifact = openedArtifacts.find(({ id }) => id === selectedArtifactId) ?? null;
   const displayedArtifact = selectedArtifact && activeSectionArtifacts.some(({ id }) => id === selectedArtifact.id)
     ? selectedArtifact
     : activeSectionArtifacts[0] ?? null;
   const orderArtifact = visibleArtifacts.find(({ kind }) => kind === "order") ?? null;
   const signedAt = orderArtifact?.fields.find(({ label }) => label.includes("签收"))?.value ?? "待更新";
-  const orderNumber = orderArtifact?.source.match(/\d{5,}/)?.[0] ?? spec.caseId.toUpperCase();
+  const orderNumber = orderArtifact?.source.match(/\d{5,}/)?.[0] ?? caseSpec.orders[0].orderNo;
   const orderItem = orderArtifact?.fields.find(({ label }) => /商品|规格|套装/.test(label))?.value ?? "凌讯产品售后订单";
-  const caseSeed = [...spec.caseId].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const caseSeed = [...caseSpec.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
   const orderAmount = 2999 + (caseSeed % 16) * 100;
   const orderDay = 10 + (caseSeed % 9);
   const orderHour = 9 + (caseSeed % 11);
   const customerFollowUps = allowAuthoredCustomerFollowUps
-    ? (spec.followUps ?? []).filter(({ target }) => target === "customer")
+    ? (spec?.followUps ?? []).filter(({ target }) => target === "customer")
     : [];
-  const contextualFollowUps = (spec.followUps ?? []).filter(({ target }) =>
+  const contextualFollowUps = (spec?.followUps ?? []).filter(({ target }) =>
     activeTab === "logistics_info"
         ? target === "logistics"
         : activeTab === "order_info" && (target === "warehouse" || target === "service_center"));
-  const orders = caseSpec?.orders;
-  const templateBindings = caseSpec ? artifactTemplateBindingsForCase(caseSpec) : [];
+  const orders = caseSpec.orders;
+  const templateBindings = artifactTemplateBindingsForCase(caseSpec);
   const activeTemplateBindings = templateBindings.filter(({ material }) =>
+    !caseSpec.evidence.some((evidence) => evidence.material === material) &&
     TEMPLATE_TAB_BY_COMPONENT[material.component] === activeTab &&
     material.component !== "order_detail" && material.component !== "product_page");
   const bindingForOrder = (
@@ -433,13 +471,13 @@ export function VerificationWorkbench({
     selectedButton?.focus({ preventScroll: true });
   }, [activeTab, selectedOperationId]);
 
-  const onTime = verificationOnTime(spec, state);
+  const onTime = spec ? verificationOnTime(spec, state) : true;
   const defaultSuggestedReplies: readonly WorkbenchSuggestedReply[] = [
     {
       reply: "收到，我先核对这笔订单和现有材料，再给您明确的处理方案。",
       purpose: "先确认已经收到客户诉求，避免直接承诺结果。",
     },
-    ...(allowAuthoredCustomerFollowUps ? spec.followUps ?? [] : [])
+    ...(allowAuthoredCustomerFollowUps ? spec?.followUps ?? [] : [])
       .filter(({ target }) => target === "customer")
       .map(({ label }) => ({
         reply: `${label.replace(/^请客户/, "麻烦您")}，这样我可以继续为您核实。`,
@@ -465,8 +503,9 @@ export function VerificationWorkbench({
             ? orderOperations.length
             : section.id === "product_manual"
               ? SERVICE_MANUAL.models.length
-              : visibleArtifacts.filter(({ kind }) => section.kinds.includes(kind)).length +
-                (section.id === "service_manual" || section.id === "customer_info" || section.id === "service_history" || section.id === "logistics_info" ? 1 : 0);
+              : section.id === "service_manual"
+                ? Math.max(1, caseSpec.evidence.filter(({ kind }) => section.kinds.includes(kind ?? "order")).length)
+                : caseSpec.evidence.filter(({ kind }) => section.kinds.includes(kind ?? "order")).length;
           return (
             <button
               type="button"
@@ -604,7 +643,7 @@ export function VerificationWorkbench({
                 <h3>补充沟通建议</h3>
                 <div>{customerFollowUps.map((followUp) => {
                   const asked = state.askedFollowUpIds.includes(followUp.id);
-                  return <button type="button" key={followUp.id} disabled={asked} onClick={() => onChange((current) => askFollowUp(spec, current, followUp.id))}>
+                  return <button type="button" key={followUp.id} disabled={asked} onClick={() => spec && onChange((current) => askFollowUp(spec, current, followUp.id))}>
                     <span>{followUp.label}</span><small>{asked ? "已完成" : "发起沟通"}</small>
                   </button>;
                 })}</div>
@@ -613,7 +652,7 @@ export function VerificationWorkbench({
 
             <div className="v04-assistant-status">
               <span>
-                欧拉可读取 {visibleArtifacts.length} 份资料 · 你已查看 {openedArtifacts.length}/{visibleArtifacts.length}
+                欧拉可读取 {caseSpec.evidence.length} 份资料
               </span>
               <span className={onTime ? "" : "late"}>
                 <ClockCountdown size={14} weight="duotone" aria-hidden="true" />
@@ -626,9 +665,9 @@ export function VerificationWorkbench({
             {state.askedFollowUpIds.length ? (
               <div className="v04-assistant-results" aria-label="调查返回">
                 {state.askedFollowUpIds.map((followUpId) => {
-                  const followUp = spec.followUps?.find(({ id }) => id === followUpId);
+                  const followUp = spec?.followUps?.find(({ id }) => id === followUpId);
                   if (!followUp) return null;
-                  const sourceStatement = spec.statements.find(({ followUpIds }) => followUpIds.includes(followUp.id));
+                  const sourceStatement = spec?.statements.find(({ followUpIds }) => followUpIds.includes(followUp.id));
                   return (
                     <article className="v04-verify-interview-result" key={followUp.id}>
                       <strong>{followUp.target === "customer" ? `${sourceStatement?.speaker ?? "客户"}回应` : "调查返回"}</strong>
@@ -732,14 +771,14 @@ export function VerificationWorkbench({
                 <h2 id={`v04-material-${activeMaterialSection.id}`}>{activeMaterialSection.label}</h2>
                 <p>只展示来源和原始字段，不预判哪条记录更可信。</p>
               </div>
-              <span>{activeMaterialSection.id === "customer_info"
-                ? `${activeSectionArtifacts.length + 1} 项信息`
-                : activeMaterialSection.id === "service_history"
-                  ? `${activeSectionArtifacts.length + 1} 项记录`
-                : activeMaterialSection.id === "logistics_info"
-                  ? `${activeSectionArtifacts.length + 1} 项物流信息`
-                  : `${activeSectionArtifacts.length} 份记录`}</span>
+              <span>{activeSectionEvidence.length} 份案卷资料</span>
             </header>
+            <CaseDossierRecords
+              caseSpec={caseSpec}
+              kinds={activeMaterialSection.kinds}
+              openedEvidenceIds={state.openedArtifactIds}
+              onOpenEvidence={(evidenceId) => onChange((current) => openArtifact(current, evidenceId))}
+            />
             {activeTemplateBindings.length ? (
               <section className="v06-case-template-list" aria-label={`${activeMaterialSection.label}关联页面`}>
                 {activeTemplateBindings.map((binding, index) => {
@@ -778,7 +817,7 @@ export function VerificationWorkbench({
                 <section>
                   <h3>基本信息</h3>
                   <dl className="v04-customer-profile" aria-label="客户基本信息">
-                    <div><dt>客户姓名</dt><dd>{spec.statements[0]?.speaker ?? "当前客户"}</dd></div>
+                    <div><dt>客户姓名</dt><dd>{caseSpec.card.customer}</dd></div>
                     <div><dt>当前联系渠道</dt><dd>售后在线会话</dd></div>
                     <div><dt>客户身份</dt><dd>订单购买人</dd></div>
                   </dl>
@@ -787,10 +826,10 @@ export function VerificationWorkbench({
             ) : null}
             {activeMaterialSection.id === "service_history" ? (
               <section className="v04-service-history" aria-label="历史沟通与服务记录">
-                <h3>历史沟通与服务记录</h3>
-                <p>{activeSectionArtifacts.length
-                  ? "该客户存在历史服务记录，可在下方打开原始记录。"
-                  : "当前账号没有历史售后工单，本次为首次记录。"}</p>
+                <h3>沟通与服务记录</h3>
+                <p>{activeSectionEvidence.length
+                  ? "本案附有沟通或服务记录，可在上方展开查看原始资料。"
+                  : "本案未附沟通或历史服务记录。"}</p>
               </section>
             ) : null}
             {activeMaterialSection.id === "order_info" ? (
@@ -831,7 +870,7 @@ export function VerificationWorkbench({
                 </section>
               )
             ) : null}
-            {activeMaterialSection.id === "logistics_info" ? (
+            {activeMaterialSection.id === "logistics_info" && spec ? (
               <section className="v04-logistics-card" aria-label="物流详情">
                 <header><div><span>承运商</span><strong>顺丰速运</strong></div><code>SF{String(caseSeed).padStart(10, "0")}</code></header>
                 <ol>
@@ -846,7 +885,7 @@ export function VerificationWorkbench({
                 <h3>后台查询</h3>
                 <div>{contextualFollowUps.map((followUp) => {
                   const asked = state.askedFollowUpIds.includes(followUp.id);
-                  return <button type="button" key={followUp.id} disabled={asked} onClick={() => onChange((current) => askFollowUp(spec, current, followUp.id))}>
+                  return <button type="button" key={followUp.id} disabled={asked} onClick={() => spec && onChange((current) => askFollowUp(spec, current, followUp.id))}>
                     <span>{followUp.label}</span><small>{asked ? "已完成" : "执行查询"}</small>
                   </button>;
                 })}</div>
@@ -890,7 +929,7 @@ export function VerificationWorkbench({
                             className="v04-field-citation-action"
                             aria-pressed={state.activeCitationIds.includes(`field:${field.id}`)}
                             aria-label={`引用这项记录：${displayedArtifact.source} ${field.label} ${field.value}`}
-                            onClick={() => onChange((current) => toggleCitation(spec, current, `field:${field.id}`))}
+                            onClick={() => spec && onChange((current) => toggleCitation(spec, current, `field:${field.id}`))}
                           >
                             <Quotes size={13} weight="bold" aria-hidden="true" />
                             <span className="v04-visually-hidden">引用</span>

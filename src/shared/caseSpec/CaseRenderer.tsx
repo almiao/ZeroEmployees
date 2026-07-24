@@ -1,17 +1,43 @@
-import { ChatCircleDots, Clock, FileText, ShieldCheck } from "@phosphor-icons/react";
+import { ChatCircleDots, Clock, FileText, FolderOpen, ShieldCheck } from "@phosphor-icons/react";
+import { DOSSIER_SECTIONS } from "./dossier";
 import { MaterialRenderer } from "./MaterialRenderer";
 import { OrderDetails } from "./OrderDetails";
-import type { CaseSpec } from "./types";
+import type { CaseSpec, EvidenceItem } from "./types";
 
 export interface CaseRendererProps {
   readonly caseSpec: CaseSpec;
-  /** 由运行时决定已揭示证据；省略时只展示 case 声明的初始证据。 */
+  /**
+   * 兼容旧接口：若提供，仅这些证据可见；默认展示订单本来就带的全部资料，
+   * 玩家自己在各资料分区里翻查。
+   */
   readonly visibleEvidenceIds?: readonly string[];
 }
 
+function EvidenceCard({ item, orders }: { readonly item: EvidenceItem; readonly orders: CaseSpec["orders"] }) {
+  return (
+    <details className="case-evidence-item">
+      <summary>
+        <FileText size={17} weight="duotone" aria-hidden="true" />
+        <span><strong>{item.id}</strong>{item.source}</span>
+      </summary>
+      <div className="case-evidence-body">
+        <p>{item.content}</p>
+        <dl>
+          <div><dt><ShieldCheck size={14} aria-hidden="true" />能证明</dt><dd>{item.proves}</dd></div>
+          <div><dt>不能证明</dt><dd>{item.cannotProve}</dd></div>
+        </dl>
+        {item.image ? <img src={item.image} alt={`${item.id} 证据`} /> : null}
+        {item.material ? <MaterialRenderer material={item.material} orders={orders} /> : null}
+      </div>
+    </details>
+  );
+}
+
 export function CaseRenderer({ caseSpec, visibleEvidenceIds }: CaseRendererProps) {
-  const visible = new Set(visibleEvidenceIds ?? caseSpec.opening.evidenceIds);
-  const evidence = caseSpec.evidence.filter((item) => visible.has(item.id));
+  const available = visibleEvidenceIds
+    ? caseSpec.evidence.filter((item) => visibleEvidenceIds.includes(item.id))
+    : caseSpec.evidence;
+  const kindOf = (item: EvidenceItem) => item.kind ?? "order";
 
   return (
     <main className="case-runtime-shell">
@@ -39,7 +65,30 @@ export function CaseRenderer({ caseSpec, visibleEvidenceIds }: CaseRendererProps
             <div><span>客户留言</span><p>“{caseSpec.opening.customerSays}”</p></div>
           </section>
 
-          <OrderDetails orders={caseSpec.orders} />
+          <section className="case-dossier" aria-label="订单资料目录">
+            <div className="case-section-heading">
+              <div><span>ORDER DOSSIER</span><h2>订单资料</h2></div>
+              <small>{available.length} 份材料 · 自行核对</small>
+            </div>
+
+            {DOSSIER_SECTIONS.map((sectionDef) => {
+              const items = available.filter((item) => sectionDef.kinds.includes(kindOf(item)));
+              const isOrder = sectionDef.id === "order";
+              return (
+                <section key={sectionDef.id} className="case-dossier-section" aria-label={sectionDef.label}>
+                  <header>
+                    <FolderOpen size={16} weight="duotone" aria-hidden="true" />
+                    <strong>{sectionDef.label}</strong>
+                    <span>{sectionDef.origin === "customer" ? "客户提供" : "工作台后台"}</span>
+                  </header>
+                  {isOrder ? <OrderDetails orders={caseSpec.orders} /> : null}
+                  {items.length
+                    ? items.map((item) => <EvidenceCard key={item.id} item={item} orders={caseSpec.orders} />)
+                    : (isOrder ? null : <p className="case-empty-evidence">本单无此类资料。</p>)}
+                </section>
+              );
+            })}
+          </section>
 
           {caseSpec.opening.materials.map((material, index) => (
             <MaterialRenderer key={`${material.component}-${index}`} material={material} orders={caseSpec.orders} />
@@ -57,30 +106,6 @@ export function CaseRenderer({ caseSpec, visibleEvidenceIds }: CaseRendererProps
               <div><dt>外部截止</dt><dd>{caseSpec.sla.externalDeadline ?? "无外部截止"}</dd></div>
               <div><dt>完成定义</dt><dd>{caseSpec.sla.completion}</dd></div>
             </dl>
-          </section>
-
-          <section className="case-evidence" aria-label="已揭示证据">
-            <div className="case-section-heading">
-              <div><span>EVIDENCE DESK</span><h2>已揭示证据</h2></div>
-              <small>{evidence.length} / {caseSpec.evidence.length}</small>
-            </div>
-            {evidence.length ? evidence.map((item) => (
-              <details key={item.id} className="case-evidence-item">
-                <summary>
-                  <FileText size={17} weight="duotone" aria-hidden="true" />
-                  <span><strong>{item.id}</strong>{item.source}</span>
-                </summary>
-                <div className="case-evidence-body">
-                  <p>{item.content}</p>
-                  <dl>
-                    <div><dt><ShieldCheck size={14} aria-hidden="true" />能证明</dt><dd>{item.proves}</dd></div>
-                    <div><dt>不能证明</dt><dd>{item.cannotProve}</dd></div>
-                  </dl>
-                  {item.image ? <img src={item.image} alt={`${item.id} 证据`} /> : null}
-                  {item.material ? <MaterialRenderer material={item.material} orders={caseSpec.orders} /> : null}
-                </div>
-              </details>
-            )) : <p className="case-empty-evidence">本轮还没有揭示证据。</p>}
           </section>
         </aside>
       </div>

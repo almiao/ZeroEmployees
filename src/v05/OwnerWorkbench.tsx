@@ -3,17 +3,14 @@ import { CustomerServiceChat, type CustomerServiceComposer } from "../shared/aft
 import { VerificationWorkbench, type WorkbenchTab } from "../shared/aftersales/VerificationWorkbench";
 import type { VerificationState } from "../shared/aftersales/verification";
 import { standardOrderOperations } from "../shared/aftersales/orderOperations";
-import { verificationSpecForScenario } from "../shared/aftersales/verificationContent";
-import type { AftersalesAction } from "../shared/aftersales/types";
 import { ACTION_LABELS } from "./content";
 import type { PlaybookPage, ShiftTicket } from "./types";
 import type { OwnerWorkflowState } from "./ownerWorkflow";
 import { useEffect, useState } from "react";
-import type { CaseSpec } from "../shared/caseSpec/types";
+import type { AftersalesAction } from "../shared/caseSpec/types";
 
 export function OwnerWorkbench({
   ticket,
-  caseSpec,
   workflow,
   playbook,
   aiLoading,
@@ -31,7 +28,6 @@ export function OwnerWorkbench({
   onExecuteOperation,
 }: {
   readonly ticket: ShiftTicket;
-  readonly caseSpec?: CaseSpec;
   readonly workflow: OwnerWorkflowState;
   readonly playbook: readonly PlaybookPage[];
   readonly aiLoading: boolean;
@@ -49,26 +45,25 @@ export function OwnerWorkbench({
   readonly onExecuteOperation: () => void;
 }) {
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("assistant");
-  useEffect(() => setActiveTab("assistant"), [ticket.scenario.id]);
-  const scenario = ticket.scenario;
-  const spec = verificationSpecForScenario(scenario);
+  useEffect(() => setActiveTab("assistant"), [ticket.caseSpec.id]);
+  const caseSpec = ticket.caseSpec;
   const suggestion = workflow.suggestion;
   const citedPages = suggestion
     ? playbook.filter((page) => suggestion.citedPlaybookPageIds.includes(page.id))
     : [];
   const operations = standardOrderOperations({
-    scenario,
+    caseSpec,
     selectedAction,
     getAvailability: () => ({
-      allowed: ticket.status !== "completed",
-      reason: ticket.status === "completed" ? "工单已经完成" : null,
+      allowed: ticket.status !== "completed" && ticket.status !== "decision_frozen",
+      reason: ticket.status === "decision_frozen" ? "处置动作已经冻结" : ticket.status === "completed" ? "工单已经完成" : null,
     }),
     onSelect: onSelectAction,
   });
   const composer: CustomerServiceComposer = {
     value: composerValue,
     placeholder: "输入本轮要发给客户的回复…",
-    disabled: ticket.status === "completed" || customerAiLoading || aiLoading,
+    disabled: ticket.status === "completed" || ticket.status === "decision_frozen" || customerAiLoading || aiLoading,
     error: customerAiError,
     retryLabel: "重新生成客户回复",
     onRetry: customerAiError ? onRetryCustomer : undefined,
@@ -124,14 +119,14 @@ export function OwnerWorkbench({
   return (
     <section className="v05-owner-workspace" aria-label="人工处理工作台">
       <CustomerServiceChat
-        customer={scenario.customer}
-        subject={scenario.title}
+        customer={caseSpec.card.customer.split(/[，,]/)[0].trim()}
+        subject={caseSpec.card.title}
         agentLabel="你"
         lines={workflow.conversation}
-        status={ticket.status === "completed" ? "已完成" : customerAiLoading ? "客户正在输入" : customerAiError ? "客户 AI 中断" : "DeepSeek 客户 AI 在线"}
+        status={ticket.status === "decision_frozen" ? "处置已冻结" : ticket.status === "completed" ? "已完成" : customerAiLoading ? "客户正在输入" : customerAiError ? "客户 AI 中断" : "DeepSeek 客户 AI 在线"}
         ariaLabel="客户会话"
         footerNote="客户 AI 只读取角色目标与本单聊天，不读取订单后台、服务手册或欧拉小本本。"
-        pendingLabel={customerAiLoading ? `${scenario.customer}正在输入…` : undefined}
+        pendingLabel={customerAiLoading ? `${caseSpec.card.customer.split(/[，,]/)[0].trim()}正在输入…` : undefined}
         pendingSide="customer"
         composer={composer}
       />
@@ -141,13 +136,12 @@ export function OwnerWorkbench({
             <span className="eyebrow">CURRENT TURN COPILOT</span>
             <strong><Brain size={16} weight="duotone" aria-hidden="true" />欧拉推荐本轮回复、核验与订单动作</strong>
           </div>
-          <button type="button" onClick={() => onAskEuler()} disabled={aiLoading || customerAiLoading || ticket.status === "completed"}>
+          <button type="button" onClick={() => onAskEuler()} disabled={aiLoading || customerAiLoading || ticket.status === "completed" || ticket.status === "decision_frozen"}>
             <Sparkle size={15} weight="fill" aria-hidden="true" />
             {aiLoading ? "读取已揭示事实…" : suggestion ? "重新分析本轮" : "分析当前回合"}
           </button>
         </div>
         <VerificationWorkbench
-          spec={spec}
           caseSpec={caseSpec}
           state={workflow.verification}
           onChange={onVerificationChange}
@@ -157,7 +151,7 @@ export function OwnerWorkbench({
           directSuggestedReplyDisabled={composer.disabled}
           onRegenerateSuggestedReply={(reply, feedback) => onAskEuler(feedback, reply)}
           orderOperations={operations}
-          executeOperationDisabled={ticket.status === "completed" || !selectedAction}
+          executeOperationDisabled={ticket.status === "completed" || ticket.status === "decision_frozen" || !selectedAction}
           onExecuteOperation={onExecuteOperation}
           allowAuthoredCustomerFollowUps={false}
           assistantSummary={assistantSummary}

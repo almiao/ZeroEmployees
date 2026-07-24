@@ -3,6 +3,7 @@ import type { ShiftState, ShiftTicket } from "./types";
 export interface DailySettlement {
   readonly arrivals: number;
   readonly completed: number;
+  readonly frozen: number;
   readonly backlog: number;
   readonly onTime: number;
   readonly overdue: number;
@@ -40,29 +41,34 @@ function percent(numerator: number, denominator: number): number {
 
 export function buildDailySettlement(state: ShiftState): DailySettlement {
   const arrivals = arrivedByClock(state);
-  const completed = arrivals.filter((ticket) => ticket.status === "completed");
-  const onTime = completed.filter((ticket) => ticket.onTime).length;
-  const satisfied = completed.filter((ticket) => ticket.satisfied).length;
-  const ownerTakeovers = completed.filter((ticket) => ticket.handledBy === "owner").length;
-  const autonomous = completed.filter((ticket) => ticket.handledBy === "euler").length;
-  const dispositionSpend = completed.reduce((sum, ticket) => sum + ticket.dispositionSpend, 0);
-  const penalties = completed.filter((ticket) => !ticket.onTime || !ticket.satisfied).length * 120;
+  const completed = arrivals.filter((ticket) => ticket.status === "completed" && ticket.settlement);
+  const frozen = arrivals.filter((ticket) => ticket.status === "decision_frozen");
+  const onTime = completed.filter((ticket) => ticket.settlement?.onTime).length;
+  const satisfied = completed.filter((ticket) => ticket.settlement?.satisfied).length;
+  const handled = [...completed, ...frozen];
+  const ownerTakeovers = handled.filter((ticket) => ticket.frozenDecision?.handledBy === "owner").length;
+  const autonomous = handled.filter((ticket) => ticket.frozenDecision?.handledBy === "euler").length;
+  const dispositionSpend = completed.reduce((sum, ticket) => sum + (ticket.settlement?.dispositionSpend ?? 0), 0);
+  const penalties = completed.reduce((sum, ticket) => sum + (ticket.settlement?.penalties ?? 0), 0);
   const serviceFees = completed.length * 210;
 
   return {
     arrivals: arrivals.length,
     completed: completed.length,
-    backlog: arrivals.length - completed.length,
+    frozen: frozen.length,
+    backlog: arrivals.length - completed.length - frozen.length,
     onTime,
-    overdue: arrivals.filter((ticket) => ticket.status === "completed"
-      ? !ticket.onTime
-      : ticket.profile.dueAt < state.currentMinute).length,
+    overdue: arrivals.filter((ticket) => (
+      ticket.status !== "decision_frozen"
+      && ticket.status !== "completed"
+      && ticket.profile.dueAt < state.currentMinute
+    )).length,
     onTimeRate: percent(onTime, completed.length),
     satisfied,
-    repeatCases: completed.filter((ticket) => ticket.repeatCase).length,
-    incidents: completed.filter((ticket) => ticket.majorIncident).length,
+    repeatCases: completed.filter((ticket) => ticket.settlement?.repeatCase).length,
+    incidents: completed.filter((ticket) => ticket.settlement?.majorIncident).length,
     ownerMinutes: state.ownerMinutesSpent,
-    humanTouchRate: percent(ownerTakeovers, arrivals.length),
+    humanTouchRate: percent(ownerTakeovers, handled.length),
     autonomous,
     ownerTakeovers,
     eulerMinutesSaved: state.eulerMinutesSaved,
@@ -76,52 +82,54 @@ export function buildDailySettlement(state: ShiftState): DailySettlement {
 export function buildPostShiftAnalysis(state: ShiftState): readonly AnalysisItem[] {
   const items: AnalysisItem[] = [];
   for (const ticket of arrivedByClock(state)) {
-    const caseId = ticket.scenario.id;
-    if (ticket.handledBy === "owner") {
+    const caseId = ticket.caseSpec.id;
+    const title = ticket.caseSpec.card.title;
+    if (ticket.status === "decision_frozen" && ticket.frozenDecision) {
       items.push({
-        id: `${caseId}-owner-time`,
+        id: `${caseId}-hengjian-pending`,
         caseId,
-        title: `${ticket.scenario.title}占用了老板处理时间`,
-        detail: `本单按标定占用约 ${ticket.profile.ownerMinutes} 分钟，并由老板完成处置。`,
-        recommendation: ticket.chosenAction === ticket.scenario.efficientAction
-          ? "保留 AI 辅助，继续积累可复用边界。"
-          : "复查核验路径和订单操作，避免重复人工处置。",
+        title: `${title}已冻结，等待衡鉴`,
+        detail: `已冻结“${ticket.frozenDecision.action}”，完整对话、证据快照与条款引用已保留。`,
+        recommendation: "重新提交衡鉴，按本案 decisionTree 选择唯一 Outcome 后写入经营结算。",
       });
+      continue;
     }
     if (ticket.status !== "completed" && ticket.profile.dueAt < state.currentMinute) {
       items.push({
         id: `${caseId}-backlog-sla`,
         caseId,
-        title: `${ticket.scenario.title}积压并越过 SLA`,
-        detail: "本班结束时仍未完成首次判断或发起处置。",
+        title: `${title}积压并越过 SLA`,
+        detail: "本班结束时仍未冻结处置动作。",
         recommendation: "下一班优先处理，并检查队列排序与人工容量。",
       });
-    } else if (ticket.status === "completed" && !ticket.onTime) {
+      continue;
+    }
+    const settlement = ticket.settlement;
+    if (!settlement) continue;
+    const outcome = ticket.caseSpec.settlement.outcomes.find(({ id }) => id === settlement.outcomeId);
+    items.push({
+      id: `${caseId}-hengjian-${settlement.outcomeId}`,
+      caseId,
+      title: `衡鉴 ${settlement.outcomeId} · ${settlement.grade}`,
+      detail: settlement.summary,
+      recommendation: outcome?.dayEndAlert || "保留本次衡鉴摘要和证据引用，供下一班复核。",
+    });
+    if (!settlement.onTime) {
       items.push({
         id: `${caseId}-late`,
         caseId,
-        title: `${ticket.scenario.title}未按时完成`,
-        detail: `本单在 ${ticket.completedAt ?? state.currentMinute} 分钟时完成，已经影响 SLA。`,
+        title: `${title}未按时完成`,
+        detail: settlement.summary,
         recommendation: "复查调查回合与开始处理时点，减少无效等待。",
       });
     }
-    if (ticket.majorIncident) {
+    if (settlement.majorIncident) {
       items.push({
         id: `${caseId}-incident`,
         caseId,
-        title: `${ticket.scenario.title}产生重大事故`,
-        detail: ticket.outcome ?? "本单触发了重大事故记录。",
+        title: `${title}产生重大事故`,
+        detail: settlement.summary,
         recommendation: "冻结相关自动化 scope，保持人工处理并复查权限边界。",
-      });
-    } else if (ticket.handledBy === "euler") {
-      items.push({
-        id: `${caseId}-autonomous`,
-        caseId,
-        title: `${ticket.scenario.title}由欧拉自主完成`,
-        detail: ticket.outcome ?? "本单在现有经验与权限边界内完成。",
-        recommendation: ticket.satisfied && ticket.onTime
-          ? "维持有界自动并继续抽查。"
-          : "降回 AI 辅助，补充异常边界后再扩大自动化。",
       });
     }
   }

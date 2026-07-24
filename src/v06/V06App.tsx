@@ -1,10 +1,8 @@
 import { CaseRenderer } from "../shared/caseSpec/CaseRenderer";
 import { CASE_SPECS, caseSpecById } from "../shared/caseSpec/cases";
-import { caseSpecForRuntimeId, runtimeIdForCaseSpecId } from "../shared/caseSpec/runtimeAdapter";
 import { V05App } from "../v05/V05App";
-import { V04_CASES } from "../shared/aftersales/scenarios";
 import { createShift } from "../v05/engine";
-import type { ShiftTicketProfile } from "../v05/types";
+import { profileForCaseSpec } from "../v05/content";
 
 function MissingCase({ id }: { readonly id: string }) {
   return (
@@ -31,36 +29,17 @@ export function V06App() {
   }
 
   const requestedId = params.get("case");
-  const initialCaseId = requestedId ? runtimeIdForCaseSpecId(requestedId) : "t01";
-  if (requestedId && !initialCaseId) return <MissingCase id={requestedId} />;
   const requestedSpec = requestedId ? caseSpecById(requestedId) : undefined;
-  const legacyScenario = initialCaseId ? V04_CASES.find(({ id }) => id === initialCaseId) : undefined;
-  const requestedScenario = requestedSpec && legacyScenario ? {
-    ...legacyScenario,
-    customer: requestedSpec.card.customer.split(/[，,]/)[0].trim(),
-    title: requestedSpec.card.title,
-    transcript: [
-      { speaker: "customer" as const, text: requestedSpec.opening.customerSays },
-      { speaker: "vera" as const, text: "订单与当前已揭示材料已经整理到后台，请结合来源完成核验。" },
-    ],
-  } : legacyScenario;
-  const requestedProfile: ShiftTicketProfile | undefined = requestedSpec && requestedScenario ? {
-    caseId: requestedScenario.id,
-    arrivesAt: 0,
-    dueAt: 30,
-    ownerMinutes: 8,
-    eulerMinutes: 3,
-    manualClauseId: "1.1",
-    recommendedCheck: requestedSpec.evidence[0]?.content ?? requestedSpec.card.publicSummary,
-    customerRole: `你是${requestedScenario.customer}。${requestedSpec.opening.customerSays}`,
-    customerGoal: requestedSpec.card.publicSummary,
-  } : undefined;
+  if (requestedId && !requestedSpec) return <MissingCase id={requestedId} />;
+  const initialCaseId = requestedSpec?.id ?? "C01";
+  const requestedProfile = requestedSpec
+    ? { ...profileForCaseSpec(requestedSpec), arrivesAt: 0, dueAt: 30 }
+    : undefined;
   return <V05App
-    caseSpecForRuntimeId={caseSpecForRuntimeId}
     initialCaseId={initialCaseId}
     versionLabel="V0.6"
-    createShiftState={requestedScenario && requestedProfile
-      ? () => createShift([requestedScenario], [requestedProfile])
+    createShiftState={requestedSpec && requestedProfile
+      ? () => createShift([requestedSpec], [requestedProfile])
       : undefined}
   />;
 }

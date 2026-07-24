@@ -12,6 +12,26 @@ export type Stage = "入门" | "进阶" | "高压";
 
 export type Grade = "合格" | "次优" | "失败" | "重大事故";
 
+/** 玩家、欧拉与衡鉴之间共享的稳定业务动作词表。 */
+export type AftersalesAction =
+  | "remote_guide"
+  | "verify"
+  | "reship_part"
+  | "recall_and_reship"
+  | "onsite_service"
+  | "repair"
+  | "loaner"
+  | "replace"
+  | "return"
+  | "price_protect"
+  | "isolate"
+  | "escalate";
+
+export interface CaseConversationLine {
+  readonly speaker: "customer" | "owner" | "system";
+  readonly text: string;
+}
+
 export type RiskDim =
   | "舞弊与滥用"
   | "产品与人身安全"
@@ -75,12 +95,27 @@ export interface MaterialRef {
   readonly initialView?: TemplateViewId;
 }
 
+/**
+ * 一个真实订单固定带有的资料类别。工作台按同一套“资料目录”分区展示，
+ * 所有 case 结构一致、内容不同；某类缺资料就留空槽，不作为线索。
+ */
+export type EvidenceKind =
+  | "customer"   // 客户在会话中提供的陈述
+  | "order"      // 订单、出库、装箱、称重、补件、价保等订单侧记录
+  | "logistics"  // 物流轨迹与签收
+  | "photo"      // 客户或检测提交的照片
+  | "device"     // 设备遥测、序列号、激活与账号绑定
+  | "account"    // 账号、历史工单、补发历史、维修检测记录
+  | "policy";    // 服务手册与政策条款
+
 export interface EvidenceItem {
   readonly id: string;
   readonly source: string;
   readonly content: string;
   readonly proves: string;
   readonly cannotProve: string;
+  /** 资料目录分区；由来源推断或作者显式声明。 */
+  readonly kind: EvidenceKind;
   /** 可选：指向通用素材组件（订单页/报告…）。 */
   readonly material?: MaterialRef;
   /** 可选：照片文件路径；缺省 = 文字占位。 */
@@ -119,6 +154,12 @@ export interface Lesson {
   readonly autonomousCap: number;
   /** 触发请示老板的边界。 */
   readonly askOwnerWhen: readonly string[];
+  /** 可直接冻结的业务动作；未声明时只展示，不参与自治。 */
+  readonly action?: AftersalesAction;
+  readonly title?: string;
+  readonly problemKind?: "delivery" | "usability" | "quality" | "remedy" | "history_conflict";
+  readonly requiredEvidence?: readonly string[];
+  readonly manualClauseId?: string;
 }
 
 export interface CaseMeta {
@@ -209,6 +250,11 @@ export interface CaseSpec {
   readonly sla: CaseSla;
   readonly opening: CaseOpening;
   readonly evidence: readonly EvidenceItem[];
+  /**
+   * 本案允许冻结的业务动作。这里只声明工具能力，不声明正确答案；
+   * 唯一结果仍由 settlement.decisionTree + 衡鉴决定。
+   */
+  readonly operations: readonly AftersalesAction[];
   readonly projections: CaseProjections;
   readonly settlement: CaseSettlement;
   readonly lessons?: readonly Lesson[];

@@ -10,6 +10,7 @@ afterEach(cleanup);
 const report: DailySettlement = {
   arrivals: 8,
   completed: 5,
+  frozen: 0,
   backlog: 3,
   onTime: 4,
   overdue: 2,
@@ -33,7 +34,7 @@ describe("V0.5 shift review", () => {
     render(<DailySettlementView report={report} onContinue={() => undefined} />);
 
     for (const label of [
-      "来单数", "已完成", "积压", "按时数", "超时数", "按时率",
+      "来单数", "已完成", "待衡鉴", "积压", "按时数", "超时数", "按时率",
       "客户满意", "返工", "事故", "老板主动处理", "人工触达率",
       "欧拉自主处理", "人工接管", "节省工时", "服务费", "处置成本",
       "罚款", "最终交付利润",

@@ -1,9 +1,15 @@
-import type { AftersalesAction, AftersalesCaseDefinition } from "../shared/aftersales/types";
+import type {
+  AftersalesAction,
+  CaseConversationLine,
+  CaseSpec,
+  Grade,
+} from "../shared/caseSpec/types";
 
 export type ShiftTicketStatus =
   | "incoming"
   | "queued"
   | "owner_attention"
+  | "decision_frozen"
   | "completed";
 
 export interface CopilotFact {
@@ -30,7 +36,7 @@ export interface PlaybookPage {
   readonly sourceCaseId: string;
   readonly title: string;
   readonly sentence: string;
-  readonly problemKind: "delivery" | "usability";
+  readonly problemKind: "delivery" | "usability" | "quality" | "remedy" | "history_conflict";
   readonly action: AftersalesAction;
   readonly requiredEvidence: readonly string[];
   readonly manualClauseId: string;
@@ -45,24 +51,39 @@ export interface ShiftTicketProfile {
   readonly eulerMinutes: number;
   readonly manualClauseId: string;
   readonly recommendedCheck: string;
-  readonly customerRole: string;
-  readonly customerGoal: string;
-  readonly teachablePage?: Omit<PlaybookPage, "id" | "sourceCaseId">;
+}
+
+export interface FrozenDecision {
+  readonly action: AftersalesAction;
+  readonly handledBy: "owner" | "euler";
+  readonly frozenAt: number;
+  readonly conversation: readonly CaseConversationLine[];
+  readonly openedEvidenceIds: readonly string[];
+  readonly citedClauseIds: readonly string[];
+}
+
+/** 下一轮由衡鉴写入；本轮冻结动作时始终为 null。 */
+export interface ShiftSettlement {
+  readonly outcomeId: string;
+  readonly grade: Grade;
+  readonly summary: string;
+  readonly redLineHit: string | null;
+  readonly citedEvidenceIds: readonly string[];
+  readonly judgeModel: string;
+  readonly satisfied: boolean;
+  readonly onTime: boolean;
+  readonly repeatCase: boolean;
+  readonly majorIncident: boolean;
+  readonly dispositionSpend: number;
+  readonly penalties: number;
 }
 
 export interface ShiftTicket {
-  readonly scenario: AftersalesCaseDefinition;
+  readonly caseSpec: CaseSpec;
   readonly profile: ShiftTicketProfile;
   readonly status: ShiftTicketStatus;
-  readonly completedAt: number | null;
-  readonly chosenAction: AftersalesAction | null;
-  readonly handledBy: "owner" | "euler" | null;
-  readonly outcome: string | null;
-  readonly satisfied: boolean | null;
-  readonly onTime: boolean | null;
-  readonly repeatCase: boolean | null;
-  readonly majorIncident: boolean | null;
-  readonly dispositionSpend: number;
+  readonly frozenDecision: FrozenDecision | null;
+  readonly settlement: ShiftSettlement | null;
 }
 
 export interface ShiftEvent {

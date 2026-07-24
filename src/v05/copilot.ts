@@ -1,6 +1,6 @@
 import { SERVICE_MANUAL } from "../shared/aftersales/manual";
 import { standardOrderOperationContext } from "../shared/aftersales/orderOperations";
-import type { AftersalesCaseDefinition } from "../shared/aftersales/types";
+import type { CaseSpec } from "../shared/caseSpec/types";
 import { manualClause } from "./content";
 import { DeepSeekError, deepSeekErrorFromResponse, normalizeDeepSeekError } from "./deepseekErrors";
 import { aiTraceHeaders, createAiTraceId, responseTraceId } from "./aiTrace";
@@ -29,7 +29,7 @@ function stableHash(value: string): string {
 }
 
 export function buildCopilotRequest(
-  scenario: AftersalesCaseDefinition,
+  caseSpec: CaseSpec,
   profile: ShiftTicketProfile,
   playbook: readonly PlaybookPage[],
   revealedFacts: readonly CopilotFact[],
@@ -47,10 +47,12 @@ export function buildCopilotRequest(
   const clause = manualClause(profile.manualClauseId);
   const body = {
     case: {
-      id: scenario.id,
-      customer: scenario.customer,
-      title: scenario.title,
+      id: caseSpec.id,
+      customer: caseSpec.card.customer.split(/[，,]/)[0].trim(),
+      title: caseSpec.card.title,
       facts: revealedFacts,
+      scope: caseSpec.projections.oula.visible,
+      boundary: caseSpec.projections.oula.boundary,
     },
     turn: runtime,
     manual: {
@@ -67,7 +69,7 @@ export function buildCopilotRequest(
       manualClauseId: page.manualClauseId,
       autonomousSpendCap: page.autonomousSpendCap,
     })),
-    operations: standardOrderOperationContext(scenario).map((operation) => ({
+    operations: standardOrderOperationContext(caseSpec).map((operation) => ({
       id: operation.id,
       label: operation.label,
       description: operation.description,
@@ -90,7 +92,7 @@ function parseSuggestion(
   profile: ShiftTicketProfile,
   facts: readonly CopilotFact[],
   playbook: readonly PlaybookPage[],
-  scenario: AftersalesCaseDefinition,
+  caseSpec: CaseSpec,
 ): CopilotTurnSuggestion | null {
   if (!isRecord(value) || !isRecord(value.suggestion)) return null;
   const suggestion = value.suggestion;
@@ -107,7 +109,7 @@ function parseSuggestion(
   if (Object.keys(suggestion).length !== expectedKeys.length || expectedKeys.some((key) => !Object.hasOwn(suggestion, key))) return null;
   const factIds = new Set(facts.map((fact) => fact.id));
   const pageIds = new Set(playbook.map((page) => page.id));
-  const operation = standardOrderOperationContext(scenario)
+  const operation = standardOrderOperationContext(caseSpec)
     .find(({ id }) => id === suggestion.recommendedOperationId);
   if (
     !validText(suggestion.replyDraft, 500)
@@ -139,7 +141,7 @@ function parseSuggestion(
 }
 
 export async function requestCopilotSuggestion(
-  scenario: AftersalesCaseDefinition,
+  caseSpec: CaseSpec,
   profile: ShiftTicketProfile,
   playbook: readonly PlaybookPage[],
   revealedFacts: readonly CopilotFact[],
@@ -147,7 +149,7 @@ export async function requestCopilotSuggestion(
   fetcher: typeof fetch = fetch,
   runtime?: CopilotRuntimeContext,
 ): Promise<CopilotTurnSuggestion> {
-  const request = buildCopilotRequest(scenario, profile, playbook, revealedFacts, runtime);
+  const request = buildCopilotRequest(caseSpec, profile, playbook, revealedFacts, runtime);
   const traceId = createAiTraceId();
   try {
     const response = await fetcher(COPILOT_ENDPOINT, {
@@ -162,7 +164,7 @@ export async function requestCopilotSuggestion(
     if (!isRecord(payload) || payload.inputHash !== request.inputHash) {
       throw new DeepSeekError("invalid_model_output", undefined, resolvedTraceId);
     }
-    const suggestion = parseSuggestion(payload, profile, revealedFacts, playbook, scenario);
+    const suggestion = parseSuggestion(payload, profile, revealedFacts, playbook, caseSpec);
     if (!suggestion) throw new DeepSeekError("invalid_model_output", undefined, resolvedTraceId);
     return suggestion;
   } catch (error) {

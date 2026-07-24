@@ -38,6 +38,7 @@ export function DailySettlementView({ report, onContinue }: {
         <dl className="v05-review-metrics">
           <Metric label="来单数" value={`${report.arrivals} 笔`} />
           <Metric label="已完成" value={`${report.completed} 笔`} tone="good" />
+          <Metric label="待衡鉴" value={`${report.frozen} 笔`} />
           <Metric label="积压" value={`${report.backlog} 笔`} tone={report.backlog ? "risk" : "default"} />
           <Metric label="按时数" value={`${report.onTime} 笔`} />
           <Metric label="超时数" value={`${report.overdue} 笔`} tone={report.overdue ? "risk" : "default"} />

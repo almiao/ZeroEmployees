@@ -103,8 +103,56 @@ describe("V0.6 entry", () => {
     render(<V06App />);
     expect((await screen.findAllByText("许芸")).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("tab", { name: /服务记录/ }));
-    expect(screen.getByRole("button", { name: /维修检测报告/ })).toBeTruthy();
+    fireEvent.click(screen.getByText("C12-E02"));
+    expect(screen.getByRole("button", { name: /打开凌讯售后 · 配置化素材库/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /服务手册/ }));
-    expect(screen.getByRole("button", { name: /批次服务公告/ })).toBeTruthy();
+    fireEvent.click(await screen.findByText("C12-E04"));
+    expect(screen.getByRole("button", { name: /打开凌讯售后 · 配置化素材库/ })).toBeTruthy();
+  });
+
+  it("submits a frozen CaseSpec decision to Hengjian and closes with one outcome", async () => {
+    window.history.replaceState({}, "", "/?case=C13");
+    let submitted: Record<string, unknown> | null = null;
+    vi.stubGlobal("fetch", vi.fn(async (input, init) => {
+      if (String(input) === "/api/v05/deepseek-status") {
+        return new Response(JSON.stringify({ provider: "deepseek", model: "deepseek-test" }), { status: 200 });
+      }
+      if (String(input) === "/api/v05/copilot") return copilotResponse(init);
+      if (String(input) === "/api/v05/hengjian") {
+        const request = JSON.parse(String(init?.body));
+        submitted = request;
+        const outcome = request.case.outcomes[0];
+        return new Response(JSON.stringify({
+          inputHash: request.inputHash,
+          model: "deepseek-judge-test",
+          judgment: {
+            outcomeId: outcome.id,
+            redLineHit: null,
+            citedEvidenceIds: outcome.auditBasis,
+            auditNote: "冻结动作、出库证据与申诉路径命中唯一结算结果。",
+          },
+        }), { status: 200 });
+      }
+      throw new Error(`Unexpected request: ${String(input)}`);
+    }));
+    render(<V06App />);
+
+    await screen.findByRole("heading", { name: "X7 标准套装缺充电器申报" });
+    fireEvent.click(screen.getByRole("tab", { name: /订单操作/ }));
+    fireEvent.click(screen.getByRole("button", { name: /升级人工判断，甲方预算/ }));
+    fireEvent.click(screen.getByRole("button", { name: "确认并执行" }));
+    fireEvent.click(await screen.findByRole("button", { name: "提交衡鉴并收班" }));
+
+    expect(await screen.findByRole("heading", { name: "早班日结" })).toBeTruthy();
+    expect(submitted).not.toBeNull();
+    const submittedRequest = submitted as unknown as {
+      case: { id: string };
+      freeze: { action: string; openedEvidenceIds: string[] };
+    };
+    expect(submittedRequest.case.id).toBe("C13");
+    expect(submittedRequest.freeze.action).toBe("escalate");
+    expect(submittedRequest.freeze.openedEvidenceIds).toEqual(["C13-E01", "C13-E02"]);
+    expect(screen.getByText("已完成").parentElement?.textContent).toContain("1 笔");
+    expect(screen.getByText("待衡鉴").parentElement?.textContent).toContain("0 笔");
   });
 });

@@ -81,7 +81,20 @@
 .case-evidence-body dd { margin: 3px 0 0; color: #46534b; font-size: 10px; line-height: 1.5; }
 .case-evidence-body img { display: block; width: 100%; margin-top: 10px; }
 .case-evidence-body .case-order-section { margin-top: 10px; }
-.case-empty-evidence { margin: 0; padding: 24px 16px; color: var(--case-muted); font-size: 11px; text-align: center; }
+.case-empty-evidence { margin: 0; padding: 18px 16px; color: var(--case-muted); font-size: 11px; text-align: center; }
+
+.case-dossier { border: 1px solid #c7d0ca; background: #fff; }
+.case-dossier-section { border-top: 1px solid var(--case-line); }
+.case-dossier-section:first-of-type { border-top: 0; }
+.case-dossier-section > header { padding: 10px 16px; display: flex; align-items: center; gap: 9px; background: #f4f6f4; }
+.case-dossier-section > header svg { color: #537465; flex: 0 0 auto; }
+.case-dossier-section > header strong { font-size: 12px; color: #34453b; }
+.case-dossier-section > header > span { margin-left: auto; color: #7d8b82; font-size: 9px; font-weight: 800; letter-spacing: .06em; padding: 2px 9px; border: 1px solid var(--case-line); border-radius: 999px; }
+.case-dossier-section .case-order-section { border: 0; }
+.case-dossier-section .case-section-heading { display: none; }
+
+.v06-casespec-dossier { border: 1px solid var(--case-line); background: #fff; margin-bottom: 12px; }
+.v06-casespec-dossier .case-evidence-item summary { padding: 10px 13px; }
 
 .case-material > header { display: flex; align-items: center; gap: 10px; padding: 13px 16px; border-bottom: 1px solid var(--case-line); }
 .case-material header span { color: #7c8981; font-size: 9px; font-weight: 850; letter-spacing: .12em; }

@@ -1,5 +1,4 @@
-import type { AftersalesCaseDefinition, CustomerServiceLine } from "../shared/aftersales/types";
-import type { ShiftTicketProfile } from "./types";
+import type { CaseConversationLine, CaseSpec } from "../shared/caseSpec/types";
 import { DeepSeekError, deepSeekErrorFromResponse, normalizeDeepSeekError } from "./deepseekErrors";
 import { aiTraceHeaders, createAiTraceId, responseTraceId } from "./aiTrace";
 
@@ -21,20 +20,20 @@ function stableHash(value: string): string {
 }
 
 export function buildCustomerAiRequest(
-  scenario: AftersalesCaseDefinition,
-  profile: ShiftTicketProfile,
-  conversation: readonly CustomerServiceLine[],
+  caseSpec: CaseSpec,
+  conversation: readonly CaseConversationLine[],
 ) {
   const body = {
     environment: {
       service: "凌讯科技售后",
-      channel: "在线会话",
-      subject: scenario.title,
+      channel: caseSpec.card.channel,
+      subject: caseSpec.card.title,
     },
     customer: {
-      name: scenario.customer,
-      role: profile.customerRole,
-      goal: profile.customerGoal,
+      name: caseSpec.card.customer.split(/[，,]/)[0].trim(),
+      role: `${caseSpec.projections.qianmian.visible}。开场陈述：${caseSpec.opening.customerSays}`,
+      goal: caseSpec.card.publicSummary,
+      boundary: caseSpec.projections.qianmian.boundary,
     },
     conversation: conversation
       .filter((line) => line.speaker === "customer" || line.speaker === "owner")
@@ -48,13 +47,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export async function requestCustomerAiReply(
-  scenario: AftersalesCaseDefinition,
-  profile: ShiftTicketProfile,
-  conversation: readonly CustomerServiceLine[],
+  caseSpec: CaseSpec,
+  conversation: readonly CaseConversationLine[],
   signal: AbortSignal,
   fetcher: typeof fetch = fetch,
 ): Promise<CustomerAiReply> {
-  const request = buildCustomerAiRequest(scenario, profile, conversation);
+  const request = buildCustomerAiRequest(caseSpec, conversation);
   const traceId = createAiTraceId();
   try {
     const response = await fetcher(CUSTOMER_AI_ENDPOINT, {

@@ -42,6 +42,13 @@ export function defineCaseSpec<const T extends CaseSpec>(spec: T): T {
     if (!evidenceIds.has(id)) throw new Error(`${spec.id}.opening.evidenceIds 引用了不存在的证据：${id}`);
   });
 
+  if (!spec.operations.length) throw new Error(`${spec.id}.operations 至少需要一项业务动作`);
+  const operations = new Set<string>();
+  spec.operations.forEach((action) => {
+    if (operations.has(action)) throw new Error(`${spec.id}.operations 存在重复动作：${action}`);
+    operations.add(action);
+  });
+
   const materials = [
     ...spec.opening.materials,
     ...spec.evidence.flatMap(({ material }) => material ? [material] : []),

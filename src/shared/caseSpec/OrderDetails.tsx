@@ -1,8 +1,8 @@
-import { CreditCard, Package, UserCircle } from "@phosphor-icons/react";
+import { Package, UserCircle } from "@phosphor-icons/react";
 import type { CaseOrders, OrderDetail } from "./types";
 
 function formatPrice(price: number | null) {
-  if (price === null) return "源材料未提供";
+  if (price === null) return "以合同结算";
   return new Intl.NumberFormat("zh-CN", {
     style: "currency",
     currency: "CNY",
@@ -34,13 +34,13 @@ function OrderCard({ order, index, count }: {
           <h3>{order.productName}</h3>
           <p>{order.orderNo}</p>
         </div>
-        <strong>{order.status ?? "状态未标注"}</strong>
+        {order.status ? <strong>{order.status}</strong> : null}
       </header>
 
       <div className="case-order-price">
         <span>实付金额</span>
         <strong>{formatPrice(order.price)}</strong>
-        <small>{order.payment ?? "支付方式未标注"}</small>
+        {order.payment ? <small>{order.payment}</small> : null}
       </div>
 
       <dl className="case-order-facts">
@@ -64,17 +64,8 @@ function OrderCard({ order, index, count }: {
           <UserCircle size={16} aria-hidden="true" />
           <span>收件人</span>
           <strong>{order.recipientMasked}</strong>
-          <CreditCard size={16} aria-hidden="true" />
-          <span>产品引用</span>
-          <code>{order.productRef}</code>
         </footer>
-      ) : (
-        <footer>
-          <CreditCard size={16} aria-hidden="true" />
-          <span>产品引用</span>
-          <code>{order.productRef}</code>
-        </footer>
-      )}
+      ) : null}
     </article>
   );
 }
