@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { makePlaybookPage, SHIFT_CASES, SHIFT_PROFILES } from "./content";
+import { C01 } from "../shared/caseSpec/cases/C01";
+import { makePlaybookPage, profileForCaseSpec } from "./content";
 import { buildCopilotRequest, requestCopilotSuggestion } from "./copilot";
 import type { CopilotFact } from "./types";
 
 describe("V0.5 AI copilot client", () => {
-  const caseSpec = SHIFT_CASES[0];
-  const profile = SHIFT_PROFILES[0];
+  const caseSpec = C01;
+  const profile = profileForCaseSpec(C01);
   const revealedFacts: readonly CopilotFact[] = [{
     id: "C01-E01",
     source: "order",

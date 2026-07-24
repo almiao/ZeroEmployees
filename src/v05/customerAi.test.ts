@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { SHIFT_CASES } from "./content";
+import { C01 } from "../shared/caseSpec/cases/C01";
 import { buildCustomerAiRequest, requestCustomerAiReply } from "./customerAi";
 
 describe("V0.5 customer AI client", () => {
-  const caseSpec = SHIFT_CASES[0];
+  const caseSpec = C01;
   const conversation = [
     { speaker: "customer" as const, text: caseSpec.opening.customerSays },
     { speaker: "owner" as const, text: "包装上下两层都找过了吗？" },

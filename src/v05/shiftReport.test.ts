@@ -19,15 +19,15 @@ function endedFixture(): ShiftState {
           handledBy: "owner" as const,
           frozenAt: 12,
           conversation: [],
-          openedEvidenceIds: ["C01-E01"],
+          openedEvidenceIds: ["C05-E01"],
           citedClauseIds: ["3.1"],
         },
         settlement: {
-          outcomeId: "C01-O1",
+          outcomeId: "C05-O1",
           grade: "合格" as const,
           summary: "测试结算结果",
           redLineHit: null,
-          citedEvidenceIds: ["C01-E01"],
+          citedEvidenceIds: ["C05-E01"],
           judgeModel: "deepseek-test",
           satisfied: true,
           onTime: true,
@@ -41,11 +41,11 @@ function endedFixture(): ShiftState {
         ...ticket,
         status: "decision_frozen" as const,
         frozenDecision: {
-          action: "remote_guide" as const,
+          action: "verify" as const,
           handledBy: "euler" as const,
           frozenAt: 20,
           conversation: [],
-          openedEvidenceIds: ["C02-E01"],
+          openedEvidenceIds: ["C06-E01"],
           citedClauseIds: [],
         },
       };
@@ -58,10 +58,10 @@ describe("V0.5 shift reports", () => {
   it("separates frozen decisions from Hengjian-completed settlements", () => {
     const report = buildDailySettlement(endedFixture());
     expect(report).toMatchObject({
-      arrivals: 14,
+      arrivals: 4,
       completed: 1,
       frozen: 1,
-      backlog: 12,
+      backlog: 2,
       onTime: 1,
       satisfied: 1,
       autonomous: 1,
@@ -75,7 +75,7 @@ describe("V0.5 shift reports", () => {
     const items = buildPostShiftAnalysis(endedFixture());
     expect(items.length).toBeGreaterThan(0);
     expect(items.every((item) => Boolean(item.caseId || item.eventId))).toBe(true);
-    expect(items.some((item) => item.caseId === "C01" && item.title === "衡鉴 C01-O1 · 合格")).toBe(true);
-    expect(items.some((item) => item.caseId === "C02" && item.title.includes("等待衡鉴"))).toBe(true);
+    expect(items.some((item) => item.caseId === "C05" && item.title === "衡鉴 C05-O1 · 合格")).toBe(true);
+    expect(items.some((item) => item.caseId === "C06" && item.title.includes("等待衡鉴"))).toBe(true);
   });
 });

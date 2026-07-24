@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createInitialShift } from "./engine";
+import { C01 } from "../shared/caseSpec/cases/C01";
 import { copilotFactsFor, createOwnerWorkflow } from "./ownerWorkflow";
 
 describe("CaseSpec-native owner workflow", () => {
-  const caseSpec = createInitialShift().tickets[0].caseSpec;
+  const caseSpec = C01;
 
   it("starts from the CaseSpec opening turn", () => {
     const workflow = createOwnerWorkflow(caseSpec);

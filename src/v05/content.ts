@@ -41,7 +41,15 @@ export function profileForCaseSpec(caseSpec: CaseSpec, index = 0): ShiftTicketPr
   };
 }
 
-export const SHIFT_CASES: readonly CaseSpec[] = CASE_SPECS;
+const FIRST_DAY_CASE_IDS = ["C05", "C06", "C13", "C14"] as const;
+
+function requiredCaseSpec(caseId: string): CaseSpec {
+  const caseSpec = CASE_SPECS.find(({ id }) => id === caseId);
+  if (!caseSpec) throw new Error(`missing first-day case ${caseId}`);
+  return caseSpec;
+}
+
+export const SHIFT_CASES: readonly CaseSpec[] = FIRST_DAY_CASE_IDS.map(requiredCaseSpec);
 export const SHIFT_PROFILES: readonly ShiftTicketProfile[] = SHIFT_CASES.map(profileForCaseSpec);
 
 export function manualClause(clauseId: string) {

@@ -40,6 +40,7 @@ afterEach(() => {
 
 describe("V0.6 entry", () => {
   it("keeps the original service workbench and reads C01 structured order data", async () => {
+    window.history.replaceState({}, "", "/?case=C01");
     render(<V06App />);
 
     expect(await screen.findByRole("heading", { name: "凌讯售后 · 早班控制台" })).toBeTruthy();
@@ -56,6 +57,7 @@ describe("V0.6 entry", () => {
   });
 
   it("opens generated pages as case-aware templates without leaving the workbench", async () => {
+    window.history.replaceState({}, "", "/?case=C01");
     render(<V06App />);
 
     await screen.findByRole("heading", { name: "凌讯售后 · 早班控制台" });
