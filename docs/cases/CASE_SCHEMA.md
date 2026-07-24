@@ -80,10 +80,14 @@ interface CaseSpec {
 
 interface EvidenceItem {
   id: string;                    // "C01-E01"
-  source: string;                // 来源与出现时机
+  source: string;                // 来源名称；不承担资料归属/披露逻辑
   content: string;               // 确定性内容
   proves: string;                // 能证明
   cannotProve: string;           // 不能证明
+  kind: EvidenceKind;            // 固定资料分区
+  disclosure:
+    | { channel: "workbench" }
+    | { channel: "customer"; turn: number };
   material?: MaterialRef;        // 可选：指向通用素材组件（订单页/报告…）
   image?: string;                // 可选：照片文件路径；缺省 = 文字占位
 }
@@ -92,7 +96,7 @@ interface OrderDetail {         // 通用订单详情组件的唯一事实源
   orderNo: string;
   productRef: string;           // 引用产品圣经，如 "x7-256g-standard-obsidian"
   productName: string;
-  price: number;
+  price: number | null;
   sku?: string;
   color?: string;
   serial?: string;
@@ -108,10 +112,11 @@ interface OrderDetail {         // 通用订单详情组件的唯一事实源
 interface MaterialRef {          // 素材层：引用通用组件 + 传数据，不做定制页面
   component:
     | "order_detail" | "product_page" | "firmware_update"
-    | "reship_ticket" | "repair_report" | "logistics" | "account_devices";
+    | "reship_ticket" | "repair_report" | "logistics" | "account_devices"
+    | "device_screen" | "price_protection" | "telemetry"
+    | "diagnostic_report" | "enterprise_console" | "service_advisory"
+    | "livestream";
   data: Record<string, unknown>;
-  templateId?: "x7-product-page" | "aftersales-mobile"; // 可选：复用已经生成的 HTML 页面
-  initialView?: "order" | "fw" | "rs";                 // 多屏页面的默认屏
 }
 
 interface Outcome {
@@ -168,14 +173,14 @@ CaseSpec 数据（入口校验 orders 至少一笔，订单号不重复）
 
 一套引擎、一组通用组件读所有 case。加 case 只新增一份 `CaseSpec` 数据。
 
-已经生成的确定性 HTML 页面也按模板复用，不复制到每个 case：模板统一在
-`src/shared/caseSpec/artifactTemplates.ts` 注册，case 的 `MaterialRef` 只保存 `templateId`
-和可选默认屏。运行时会把当前 `orders` 中的订单号、商品、SKU、金额、收件人与支付方式
-注入模板，并从“订单信息”或“产品手册”在原客服工作台内打开。
+资料页面只使用三类无业务事实的通用 renderer：订单、商品、记录。renderer 由
+`MaterialRef.component` 固定映射，不允许 case 配置模板 ID、默认视图或 HTML。订单组件只读
+`CaseSpec.orders`；其他组件只读当前 `MaterialRef.data`，不从其他资料或其他 case 补字段。
 
-工作台**只认 case 的显式配置**：不会按 `C01`、产品名称、`productRef` 前缀或界面中的
-型号写特殊判断。多订单 case 可在 `material.data.orderNos` 指定模板对应哪几笔订单，商品页
-也可用 `material.data.productRef` 限定产品。没有 `templateId` 的 case 不显示模板入口。
+工作台**只认 case 的显式数据**：不会按 case ID、产品名称、`productRef` 前缀或来源文案
+推断页面。多订单 case 可在订单资料的 `material.data.orderNos` 显式限定订单范围；客户提交
+的照片、设备页或文档使用 `EvidenceItem.disclosure = { channel: "customer", turn }` 声明，
+由客户 AI 在指定回合主动发送。其他证据统一属于工作台资料。
 
 ## 5. 与现有运行时的关系
 

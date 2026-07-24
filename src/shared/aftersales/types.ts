@@ -139,6 +139,8 @@ export interface ChatAttachment {
   readonly kind: ChatAttachmentKind;
   readonly label: string;
   readonly detail: string;
+  readonly evidenceId?: string;
+  readonly image?: string;
 }
 
 export interface CustomerServiceLine {

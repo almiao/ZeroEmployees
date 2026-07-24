@@ -12,8 +12,8 @@ export interface CaseMaterialSection {
  */
 export const CASE_MATERIAL_SECTIONS: readonly CaseMaterialSection[] = [
   { id: "customer_info", label: "客户信息", kinds: ["customer"] },
-  { id: "service_history", label: "服务记录", kinds: ["account"] },
-  { id: "order_info", label: "订单信息", kinds: ["order", "photo", "device"] },
+  { id: "service_history", label: "服务记录", kinds: ["account", "device", "photo"] },
+  { id: "order_info", label: "订单信息", kinds: ["order"] },
   { id: "logistics_info", label: "物流信息", kinds: ["logistics"] },
   { id: "operations", label: "订单操作", kinds: [] },
   { id: "service_manual", label: "服务手册", kinds: ["policy"] },

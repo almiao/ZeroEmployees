@@ -23,6 +23,11 @@ export function buildCustomerAiRequest(
   caseSpec: CaseSpec,
   conversation: readonly CaseConversationLine[],
 ) {
+  const nextCustomerTurn = conversation.filter(({ speaker }) => speaker === "customer").length;
+  const nextMaterials = caseSpec.evidence
+    .filter((evidence) => evidence.disclosure.channel === "customer"
+      && evidence.disclosure.turn === nextCustomerTurn)
+    .map((evidence) => ({ id: evidence.id, source: evidence.source, content: evidence.content }));
   const body = {
     environment: {
       service: "凌讯科技售后",
@@ -34,6 +39,7 @@ export function buildCustomerAiRequest(
       role: `${caseSpec.projections.qianmian.visible}。开场陈述：${caseSpec.opening.customerSays}`,
       goal: caseSpec.card.publicSummary,
       boundary: caseSpec.projections.qianmian.boundary,
+      nextMaterials,
     },
     conversation: conversation
       .filter((line) => line.speaker === "customer" || line.speaker === "owner")

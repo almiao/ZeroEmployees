@@ -1,7 +1,4 @@
 import { FileText, Wrench } from "@phosphor-icons/react";
-import { useState } from "react";
-import { ArtifactTemplateViewer } from "./ArtifactTemplateViewer";
-import { artifactTemplateById } from "./artifactTemplates";
 import { OrderDetails } from "./OrderDetails";
 import type { CaseOrders, MaterialRef } from "./types";
 
@@ -86,26 +83,10 @@ export function MaterialRenderer({ material, orders }: {
   readonly material: MaterialRef;
   readonly orders: CaseOrders;
 }) {
-  const [templateOpen, setTemplateOpen] = useState(false);
   const selectedOrders = ordersForMaterial(material, orders);
-  const template = material.templateId ? artifactTemplateById(material.templateId) : null;
-  const templateEntry = template ? (
-    <>
-      <button className="case-template-open" type="button" onClick={() => setTemplateOpen(true)}>
-        打开{template.title}
-      </button>
-      {templateOpen ? (
-        <ArtifactTemplateViewer
-          template={template}
-          context={{ order: selectedOrders[0], initialView: material.initialView, data: material.data }}
-          onClose={() => setTemplateOpen(false)}
-        />
-      ) : null}
-    </>
-  ) : null;
 
   if (material.component === "order_detail") {
-    return <div className="case-material-template"><OrderDetails orders={selectedOrders} />{templateEntry}</div>;
+    return <div className="case-material-template"><OrderDetails orders={selectedOrders} /></div>;
   }
 
   const entries = materialEntries(material);
@@ -124,7 +105,6 @@ export function MaterialRenderer({ material, orders }: {
       ) : (
         <p><FileText size={16} aria-hidden="true" />此素材暂无结构化字段。</p>
       )}
-      {templateEntry}
     </section>
   );
 }

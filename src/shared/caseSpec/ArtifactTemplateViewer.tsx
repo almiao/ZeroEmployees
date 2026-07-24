@@ -43,7 +43,7 @@ export function ArtifactTemplateViewer({
         <iframe
           title={template.title}
           srcDoc={documentHtml}
-          sandbox="allow-scripts"
+          sandbox=""
           referrerPolicy="no-referrer"
         />
       </section>

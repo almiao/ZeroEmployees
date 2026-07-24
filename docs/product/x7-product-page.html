@@ -1,3 +1,4 @@
+<meta charset="UTF-8">
 <title>凌讯 X7 · 官方商城</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
@@ -59,27 +60,16 @@
   .icon:hover{background:var(--surface-2)}
   /* gallery */
   .gallery{
-    background:
-      radial-gradient(120% 90% at 50% 8%, color-mix(in srgb,var(--brand-soft) 70%,var(--surface)), var(--surface) 60%);
-    padding:26px 0 8px; text-align:center; position:relative;
+    background:var(--surface-2); padding:0 0 12px; text-align:center; position:relative;
   }
-  .stage{height:260px; display:grid; place-items:center}
-  /* CSS phone */
-  .dev{width:118px;height:238px;border-radius:22px;position:relative;
-    box-shadow:0 10px 30px rgba(17,20,24,.28),inset 0 0 0 2px rgba(255,255,255,.06);
-    transition:background .35s ease; background:#1b1f24;}
-  .dev::before{content:"";position:absolute;inset:5px;border-radius:17px;
-    background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,0) 42%);}
-  .dev .cam{position:absolute;top:12px;left:12px;width:38px;height:38px;border-radius:11px;
-    background:rgba(10,12,15,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);}
-  .dev .lens{position:absolute;width:13px;height:13px;border-radius:50%;background:#0a0c0f;
-    box-shadow:inset 0 0 0 2px rgba(255,255,255,.14)}
-  .dev .l1{top:17px;left:17px}.dev .l2{top:17px;left:31px}.dev .l3{top:31px;left:17px}
-  .dev .brand{position:absolute;bottom:16px;left:0;right:0;text-align:center;
-    font-weight:800;font-size:11px;color:rgba(255,255,255,.5);letter-spacing:.06em}
-  .thumbs{display:flex;gap:8px;justify-content:center;padding:6px 0 14px}
-  .thumbs span{width:9px;height:9px;border-radius:50%;background:var(--line);cursor:pointer}
-  .thumbs span.on{background:var(--brand);width:20px;border-radius:5px}
+  .stage{width:100%;aspect-ratio:4/3;max-height:322px;display:grid;place-items:center;overflow:hidden;background:#f4f4f3}
+  .stage img{width:100%;height:100%;display:block;object-fit:contain;transition:opacity .18s ease}
+  .thumbs{display:flex;gap:8px;justify-content:center;padding:10px 12px 0}
+  .thumbs button{width:62px;height:46px;padding:0;border:1.5px solid var(--line);border-radius:6px;overflow:hidden;
+    background:#f4f4f3;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+  .thumbs button:hover{border-color:var(--ink-2)}
+  .thumbs button[aria-pressed="true"]{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+  .thumbs img{width:100%;height:100%;display:block;object-fit:cover}
   /* body */
   .sec{padding:16px}
   .sec+.sec{border-top:8px solid var(--bg)}
@@ -139,12 +129,14 @@
 
   <div class="gallery">
     <div class="stage">
-      <div class="dev" id="dev">
-        <div class="cam"><i class="lens l1"></i><i class="lens l2"></i><i class="lens l3"></i></div>
-        <div class="brand">AeroLink</div>
-      </div>
+      <img id="product-image" src="../../public/product-assets/x7/x7-hero-dual.png" alt="AeroLink 凌讯 X7 曜石黑正反面">
     </div>
-    <div class="thumbs"><span class="on"></span><span></span><span></span><span></span></div>
+    <div class="thumbs" id="product-thumbs" aria-label="产品图片">
+      <button type="button" aria-label="查看正反面" aria-pressed="true" data-src="../../public/product-assets/x7/x7-hero-dual.png" data-alt="AeroLink 凌讯 X7 曜石黑正反面"><img src="../../public/product-assets/x7/x7-hero-dual.png" alt=""></button>
+      <button type="button" aria-label="查看正面" aria-pressed="false" data-src="../../public/product-assets/x7/x7-front.png" data-alt="AeroLink 凌讯 X7 曜石黑正面"><img src="../../public/product-assets/x7/x7-front.png" alt="" loading="lazy"></button>
+      <button type="button" aria-label="查看多角度外观" aria-pressed="false" data-src="../../public/product-assets/x7/x7-multi-angle.png" data-alt="AeroLink 凌讯 X7 多角度外观"><img src="../../public/product-assets/x7/x7-multi-angle.png" alt="" loading="lazy"></button>
+      <button type="button" aria-label="查看摄像头细节" aria-pressed="false" data-src="../../public/product-assets/x7/x7-camera-detail.png" data-alt="AeroLink 凌讯 X7 摄像头与背板细节"><img src="../../public/product-assets/x7/x7-camera-detail.png" alt="" loading="lazy"></button>
+    </div>
   </div>
 
   <div class="sec">
@@ -226,6 +218,17 @@
   tb.addEventListener('click',flip);
   tb.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip();}});
 
+  // product gallery
+  const productImage=document.getElementById('product-image');
+  const productThumbs=document.getElementById('product-thumbs');
+  productThumbs.addEventListener('click',e=>{
+    const button=e.target.closest('button[data-src]');
+    if(!button)return;
+    productThumbs.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',item===button?'true':'false'));
+    productImage.src=button.dataset.src;
+    productImage.alt=button.dataset.alt;
+  });
+
   // generic single-select radiogroup
   function group(id,on){
     const g=document.getElementById(id);
@@ -244,7 +247,6 @@
     document.getElementById('t-cap').textContent=el.textContent.trim().slice(0,4);
   });
   group('color',el=>{
-    document.getElementById('dev').style.background=el.dataset.c;
     document.getElementById('t-color').textContent=el.textContent.trim();
   });
   group('kit',el=>{

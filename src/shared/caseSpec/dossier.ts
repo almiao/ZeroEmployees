@@ -1,4 +1,4 @@
-import type { EvidenceKind } from "./types";
+import type { EvidenceItem, EvidenceKind } from "./types";
 
 /**
  * 公司级固定资料目录。所有客诉单都用同一顺序、同一分区；某单没有对应资料时留空槽，
@@ -14,9 +14,9 @@ export interface DossierSection {
 
 export const DOSSIER_SECTIONS: readonly DossierSection[] = [
   { id: "customer", label: "客户信息", origin: "customer", kinds: ["customer"] },
-  { id: "order", label: "订单信息", origin: "workbench", kinds: ["order", "photo", "device"] },
+  { id: "order", label: "订单信息", origin: "workbench", kinds: ["order"] },
   { id: "logistics", label: "物流信息", origin: "workbench", kinds: ["logistics"] },
-  { id: "account", label: "服务记录", origin: "workbench", kinds: ["account"] },
+  { id: "account", label: "服务记录", origin: "workbench", kinds: ["account", "device", "photo"] },
   { id: "policy", label: "服务手册", origin: "workbench", kinds: ["policy"] },
 ];
 
@@ -25,7 +25,7 @@ const KIND_RULES: readonly [RegExp, EvidenceKind][] = [
   [/物流|运单|揽收|快递|承运/, "logistics"],
   [/账号|补发历史|风控|挂售|检测报告|维修|服务记录|历史/, "account"],
   [/遥测|激活|序列号|IMEI|设备档案|关于本机|绑定/, "device"],
-  [/照片|显微|开箱照|查验照|截图|图$/, "photo"],
+  [/照片|近照|显微|开箱照|查验照|截图|视频关键帧|图$/, "photo"],
   [/出库|装箱|称重|订单|补件|价保|系统/, "order"],
   [/客户|陈述|留言|自述/, "customer"],
 ];
@@ -36,4 +36,13 @@ export function inferEvidenceKind(source: string): EvidenceKind {
     if (pattern.test(source)) return kind;
   }
   return "order";
+}
+
+/** 兼容照片场景的语义查询；资料归属只读取 CaseSpec.disclosure。 */
+export function isCustomerSubmittedPhoto(evidence: EvidenceItem): boolean {
+  return evidence.kind === "photo" && evidence.disclosure.channel === "customer";
+}
+
+export function isWorkbenchEvidence(evidence: EvidenceItem): boolean {
+  return evidence.disclosure.channel === "workbench";
 }

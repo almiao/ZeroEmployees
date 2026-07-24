@@ -25,7 +25,7 @@ import {
   teachFromCase,
 } from "./engine";
 import { requestHengjianJudgment } from "./hengjian";
-import { copilotFactsFor, createOwnerWorkflow } from "./ownerWorkflow";
+import { copilotFactsFor, createOwnerWorkflow, customerAttachmentsForNextTurn } from "./ownerWorkflow";
 import { OwnerWorkbench } from "./OwnerWorkbench";
 import { DailySettlementView, PostShiftAnalysisView, PostShiftTeachingView } from "./ShiftReview";
 import { buildDailySettlement, buildPostShiftAnalysis } from "./shiftReport";
@@ -219,11 +219,18 @@ export function V05App({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      setWorkflow(caseId, (current) => ({
-        ...current,
-        conversation: [...current.conversation, { speaker: "customer", text: reply.text }],
-        suggestion: null,
-      }));
+      setWorkflow(caseId, (current) => {
+        const attachments = customerAttachmentsForNextTurn(current, ticket.caseSpec);
+        return {
+          ...current,
+          conversation: [...current.conversation, {
+            speaker: "customer",
+            text: reply.text,
+            ...(attachments.length ? { attachments } : {}),
+          }],
+          suggestion: null,
+        };
+      });
     } catch (error) {
       if (!controller.signal.aborted) {
         setCustomerErrorByCase((current) => ({

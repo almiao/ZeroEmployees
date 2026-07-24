@@ -200,7 +200,18 @@ export function CustomerServiceChat({
                       const Icon = ATTACHMENT_ICONS[attachment.kind];
                       return (
                         <li key={`${attachment.kind}-${attachment.label}`}>
-                          <Icon size={17} weight="duotone" aria-hidden="true" />
+                          {attachment.kind === "image" ? (
+                            <span className="v04-service-attachment-preview">
+                              <span>素材待补</span>
+                              {attachment.image ? (
+                                <img
+                                  src={attachment.image}
+                                  alt={attachment.label}
+                                  onError={(event) => { event.currentTarget.style.display = "none"; }}
+                                />
+                              ) : null}
+                            </span>
+                          ) : <Icon size={17} weight="duotone" aria-hidden="true" />}
                           <span>
                             <strong>{attachment.label}</strong>
                             <small>{attachment.detail}</small>

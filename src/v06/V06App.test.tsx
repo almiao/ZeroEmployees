@@ -51,30 +51,45 @@ describe("V0.6 entry", () => {
     expect(within(order).getByText("LC-20260718-104728")).toBeTruthy();
     expect(within(order).getByText("凌讯 X7 256G 标准套装")).toBeTruthy();
     expect(within(order).getByText("¥5,699.00")).toBeTruthy();
-    expect(within(order).getByRole("button", { name: "查看商品页" })).toBeTruthy();
-    expect(within(order).getByRole("button", { name: "查看移动端订单" })).toBeTruthy();
+    expect(within(order).getByRole("button", { name: "查看商品资料" })).toBeTruthy();
+    expect(within(order).getByRole("button", { name: "查看订单资料" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: /订单操作/ })).toBeTruthy();
   });
 
-  it("opens generated pages as case-aware templates without leaving the workbench", async () => {
+  it("opens generic renderers using only the selected case material", async () => {
     window.history.replaceState({}, "", "/?case=C01");
     render(<V06App />);
 
     await screen.findByRole("heading", { name: "凌讯售后 · 早班控制台" });
     fireEvent.click(screen.getByRole("tab", { name: /订单信息/ }));
-    fireEvent.click(screen.getByRole("button", { name: "查看移动端订单" }));
+    fireEvent.click(screen.getByRole("button", { name: "查看订单资料" }));
 
-    const mobileDialog = screen.getByRole("dialog", { name: "凌讯售后 · 移动端素材" });
-    const mobileFrame = within(mobileDialog).getByTitle("凌讯售后 · 移动端素材");
+    const mobileDialog = screen.getByRole("dialog", { name: "订单资料" });
+    const mobileFrame = within(mobileDialog).getByTitle("订单资料");
     expect(mobileFrame.getAttribute("srcdoc")).toContain("LC-20260718-104728");
     expect(mobileFrame.getAttribute("srcdoc")).toContain("微信支付");
-    fireEvent.click(within(mobileDialog).getByRole("button", { name: "关闭凌讯售后 · 移动端素材" }));
+    fireEvent.click(within(mobileDialog).getByRole("button", { name: "关闭订单资料" }));
 
-    fireEvent.click(screen.getByRole("tab", { name: /产品手册/ }));
-    fireEvent.click(screen.getByRole("button", { name: "查看凌讯 X7 商品页" }));
-    const productDialog = screen.getByRole("dialog", { name: "凌讯 X7 商品页" });
-    expect(within(productDialog).getByTitle("凌讯 X7 商品页").getAttribute("srcdoc"))
-      .toContain("凌讯 X7 · 官方商城");
+    fireEvent.click(screen.getByRole("button", { name: "查看商品资料" }));
+    const productDialog = screen.getByRole("dialog", { name: "商品资料" });
+    const productDocument = within(productDialog).getByTitle("商品资料").getAttribute("srcdoc") ?? "";
+    expect(productDocument).toContain("标准套装应含手机、65W 充电器、USB-C 数据线、取卡针");
+    expect(productDocument).not.toContain("LC-20260718-104728");
+  });
+
+  it("offers the same three order entry points for a migrated fraud case", async () => {
+    window.history.replaceState({}, "", "/?case=C13");
+    render(<V06App />);
+
+    await screen.findByRole("heading", { name: "X7 标准套装缺充电器申报" });
+    fireEvent.click(screen.getByRole("tab", { name: /订单信息/ }));
+    const order = await screen.findByRole("region", { name: "电商订单摘要" });
+    const originalRecord = screen.getByText("C13-E01").closest("details");
+    expect(originalRecord?.open).toBe(false);
+    fireEvent.click(within(order).getByRole("button", { name: "打开原始订单" }));
+    expect(originalRecord?.open).toBe(true);
+    expect(within(order).getByRole("button", { name: "查看商品资料" })).toBeTruthy();
+    expect(within(order).getByRole("button", { name: "查看订单资料" })).toBeTruthy();
   });
 
   it("reports an unknown case without falling back to case-specific code", () => {
@@ -100,16 +115,17 @@ describe("V0.6 entry", () => {
     expect(screen.getByText("LC-20260512-105876")).toBeTruthy();
   });
 
-  it("opens a migrated case and its configured pages in the original workbench", async () => {
+  it("renders migrated case materials directly in the fixed workbench sections", async () => {
     window.history.replaceState({}, "", "/?case=C12");
     render(<V06App />);
     expect((await screen.findAllByText("许芸")).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("tab", { name: /服务记录/ }));
     fireEvent.click(screen.getByText("C12-E02"));
-    expect(screen.getByRole("button", { name: /打开凌讯售后 · 配置化素材库/ })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "维修报告" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /服务手册/ }));
     fireEvent.click(await screen.findByText("C12-E04"));
-    expect(screen.getByRole("button", { name: /打开凌讯售后 · 配置化素材库/ })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "服务公告" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /配置化素材库/ })).toBeNull();
   });
 
   it("submits a frozen CaseSpec decision to Hengjian and closes with one outcome", async () => {

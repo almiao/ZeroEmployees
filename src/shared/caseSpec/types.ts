@@ -30,6 +30,15 @@ export type AftersalesAction =
 export interface CaseConversationLine {
   readonly speaker: "customer" | "owner" | "system";
   readonly text: string;
+  readonly attachments?: readonly CaseConversationAttachment[];
+}
+
+export interface CaseConversationAttachment {
+  readonly kind: "order" | "image" | "video" | "document" | "device" | "logistics";
+  readonly label: string;
+  readonly detail: string;
+  readonly evidenceId?: string;
+  readonly image?: string;
 }
 
 export type RiskDim =
@@ -68,19 +77,6 @@ export type MaterialComponent =
   | "service_advisory"
   | "livestream";
 
-export type CaseTemplateId = "x7-product-page" | "aftersales-mobile" | "case-materials-library";
-
-export type TemplateViewId =
-  | "order" | "fw" | "rs"
-  | "pairing_error" | "accessories" | "connected"
-  | "device_power" | "firmware_log" | "firmware_success"
-  | "commerce_order" | "buds_product" | "price_protection"
-  | "account_activity" | "order_batch" | "battery_telemetry"
-  | "device_diagnostics" | "livestream_booking" | "stream_test"
-  | "inventory_error" | "mdm_compare" | "baseband_check" | "rollout_result"
-  | "multi_order" | "about_device" | "reship_confirm"
-  | "repair_report" | "service_advisory" | "quote_history";
-
 export interface Money {
   readonly amount: number;
   readonly purpose: string;
@@ -89,10 +85,6 @@ export interface Money {
 export interface MaterialRef {
   readonly component: MaterialComponent;
   readonly data: Readonly<Record<string, unknown>>;
-  /** 可选：使用已有 HTML 页面作为该素材的确定性模板。 */
-  readonly templateId?: CaseTemplateId;
-  /** 多屏模板的默认屏。 */
-  readonly initialView?: TemplateViewId;
 }
 
 /**
@@ -108,6 +100,10 @@ export type EvidenceKind =
   | "account"    // 账号、历史工单、补发历史、维修检测记录
   | "policy";    // 服务手册与政策条款
 
+export type EvidenceDisclosure =
+  | { readonly channel: "workbench" }
+  | { readonly channel: "customer"; readonly turn: number };
+
 export interface EvidenceItem {
   readonly id: string;
   readonly source: string;
@@ -116,6 +112,8 @@ export interface EvidenceItem {
   readonly cannotProve: string;
   /** 资料目录分区；由来源推断或作者显式声明。 */
   readonly kind: EvidenceKind;
+  /** 资料归属和披露时机；前端不得根据 source 文案猜测。 */
+  readonly disclosure: EvidenceDisclosure;
   /** 可选：指向通用素材组件（订单页/报告…）。 */
   readonly material?: MaterialRef;
   /** 可选：照片文件路径；缺省 = 文字占位。 */

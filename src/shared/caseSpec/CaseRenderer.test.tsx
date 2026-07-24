@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { C01 } from "./cases/C01";
 import { CaseRenderer } from "./CaseRenderer";
@@ -41,15 +41,26 @@ describe("generic case runtime", () => {
     expect(() => defineCaseSpec(invalid)).toThrow("BROKEN.orders 至少需要一笔订单");
   });
 
-  it("rejects a material view that does not belong to its configured template", () => {
+  it("rejects presentation routing embedded in case material data", () => {
     const invalid = {
       ...C01,
       opening: {
         ...C01.opening,
-        materials: [{ component: "telemetry", data: {}, templateId: "aftersales-mobile", initialView: "battery_telemetry" }],
+        materials: [{ component: "telemetry", data: { title: "遥测", templateId: "custom-page" } }],
       },
     } as unknown as CaseSpec;
-    expect(() => defineCaseSpec(invalid)).toThrow("battery_telemetry 不属于模板 aftersales-mobile");
+    expect(() => defineCaseSpec(invalid)).toThrow("不允许展示路由字段 templateId");
+  });
+
+  it("rejects a material that points at an order from another case", () => {
+    const invalid = {
+      ...C01,
+      opening: {
+        ...C01.opening,
+        materials: [{ component: "order_detail", data: { orderNos: ["LC-OTHER-CASE"] } }],
+      },
+    } as unknown as CaseSpec;
+    expect(() => defineCaseSpec(invalid)).toThrow("data.orderNos 必须只引用本 case 的订单");
   });
 
   it("renders non-order materials with business labels instead of raw keys or JSON", () => {
@@ -69,15 +80,11 @@ describe("generic case runtime", () => {
     expect(container.textContent).not.toContain("{\"");
   });
 
-  it("opens a registered HTML template directly from a case material reference", () => {
-    render(<MaterialRenderer
-      orders={C01.orders}
-      material={C01.evidence[0].material!}
-    />);
-
-    fireEvent.click(screen.getByRole("button", { name: "打开凌讯售后 · 移动端素材" }));
-    const frame = screen.getByTitle("凌讯售后 · 移动端素材");
-    expect(frame.getAttribute("srcdoc")).toContain("LC-20260718-104728");
-    expect(frame.getAttribute("srcdoc")).toContain('const view="order"');
+  it("does not expose presentation routing fields in material data", () => {
+    for (const evidence of C01.evidence) {
+      if (!evidence.material) continue;
+      expect(evidence.material).not.toHaveProperty("templateId");
+      expect(evidence.material).not.toHaveProperty("initialView");
+    }
   });
 });

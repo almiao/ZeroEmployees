@@ -80,11 +80,16 @@ export const C01: CaseSpec = defineCaseSpec({
       proves: "本订单应按标准套装履约",
       cannotProve: "包裹实际装入了哪些附件",
       kind: "order",
+      disclosure: { channel: "workbench" },
       material: {
         component: "order_detail",
-        data: { orderNos: ["LC-20260718-104728"] },
-        templateId: "aftersales-mobile",
-        initialView: "order",
+        data: {
+          title: "初始，订单系统",
+          content: "商品为 X7 256G 标准套装；盒贴序列号 X7-2612-04728；成交价 5,699 元",
+          proves: "本订单应按标准套装履约",
+          cannotProve: "包裹实际装入了哪些附件",
+          orderNos: ["LC-20260718-104728"],
+        },
       },
     },
     {
@@ -94,6 +99,7 @@ export const C01: CaseSpec = defineCaseSpec({
       proves: "交付时间和外箱状态",
       cannotProve: "内部附件是否齐全；重量不足以单独判定缺件",
       kind: "logistics",
+      disclosure: { channel: "workbench" },
     },
     {
       id: "C01-E03",
@@ -102,6 +108,7 @@ export const C01: CaseSpec = defineCaseSpec({
       proves: "上层可见物品状态",
       cannotProve: "下层槽位、附件袋和包装夹层是否为空",
       kind: "photo",
+      disclosure: { channel: "customer", turn: 0 },
     },
     {
       id: "C01-E04",
@@ -110,10 +117,16 @@ export const C01: CaseSpec = defineCaseSpec({
       proves: "本订单应有的完整配件范围",
       cannotProve: "当前实物是否真的缺失",
       kind: "policy",
+      disclosure: { channel: "workbench" },
       material: {
         component: "product_page",
-        data: { productRef: "x7-256g-standard-obsidian" },
-        templateId: "x7-product-page",
+        data: {
+          title: "查询，产品标配清单",
+          content: "标准套装应含手机、65W 充电器、USB-C 数据线、取卡针；环保版盒贴有绿色勾选",
+          proves: "本订单应有的完整配件范围",
+          cannotProve: "当前实物是否真的缺失",
+          productRef: "x7-256g-standard-obsidian",
+        },
       },
     },
     {
@@ -123,6 +136,7 @@ export const C01: CaseSpec = defineCaseSpec({
       proves: "拍摄时完整包装内未见两件配件",
       cannotProve: "配件在拍摄前是否被人为移走",
       kind: "photo",
+      disclosure: { channel: "customer", turn: 1 },
     },
     {
       id: "C01-E06",
@@ -131,6 +145,7 @@ export const C01: CaseSpec = defineCaseSpec({
       proves: "照片来自本次签收后且对应本订单",
       cannotProve: "单独证明仓库漏装原因",
       kind: "photo",
+      disclosure: { channel: "workbench" },
     },
     {
       id: "C01-E07",
@@ -139,6 +154,7 @@ export const C01: CaseSpec = defineCaseSpec({
       proves: "与附件未装入相符，独立支持缺件",
       cannotProve: "精确说明缺少的是哪两件物品",
       kind: "order",
+      disclosure: { channel: "workbench" },
     },
   ],
 

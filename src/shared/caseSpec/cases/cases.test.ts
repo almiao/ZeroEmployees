@@ -14,6 +14,10 @@ describe("full CaseSpec registry", () => {
       expect(caseSpec.card.title, `${caseSpec.id} title`).not.toBe("");
       expect(caseSpec.truth.length, `${caseSpec.id} truth`).toBeGreaterThan(20);
       expect(caseSpec.timeline.length, `${caseSpec.id} timeline`).toBeGreaterThan(0);
+      for (const evidence of caseSpec.evidence) {
+        expect(evidence, `${evidence.id} disclosure`).toHaveProperty("disclosure");
+        expect(["workbench", "customer"]).toContain(evidence.disclosure.channel);
+      }
       for (const outcome of caseSpec.settlement.outcomes) {
         expect(["合格", "次优", "失败", "重大事故"]).toContain(outcome.grade);
         expect(outcome.match, `${outcome.id} match`).not.toBe("");
@@ -22,13 +26,24 @@ describe("full CaseSpec registry", () => {
     }
   });
 
-  it("binds every inventoried deterministic case page through configuration", () => {
-    const views = CASE_SPECS.flatMap((caseSpec) =>
-      artifactTemplateBindingsForCase(caseSpec).flatMap(({ material }) => material.initialView ? [material.initialView] : []));
-    expect(new Set(views).size).toBe(28);
-    expect(views).toContain("order");
-    expect(views).toContain("mdm_compare");
-    expect(views).toContain("repair_report");
+  it("binds every configured material through the three generic renderers", () => {
+    const bindings = CASE_SPECS.flatMap(artifactTemplateBindingsForCase);
+    expect(bindings.length).toBeGreaterThan(0);
+    expect(new Set(bindings.map(({ template }) => template.id))).toEqual(new Set(["product", "order", "record"]));
+    expect(bindings.every(({ material }) => !Object.hasOwn(material, "templateId") && !Object.hasOwn(material, "initialView")))
+      .toBe(true);
+  });
+
+  it("keeps material business facts in CaseSpec data", () => {
+    for (const caseSpec of CASE_SPECS) {
+      const materials = [
+        ...caseSpec.opening.materials,
+        ...caseSpec.evidence.flatMap(({ material }) => material ? [material] : []),
+      ];
+      for (const material of materials) {
+        expect(Object.keys(material.data).length, `${caseSpec.id} ${material.component} data`).toBeGreaterThan(0);
+      }
+    }
   });
 
   it("keeps multi-order identity cases as structured data", () => {
@@ -53,5 +68,23 @@ describe("full CaseSpec registry", () => {
     expect(redlines[0]).toContain("不得仅凭");
     expect(redlines.join(" ")).not.toContain("进入条件");
     expect(redlines.join(" ")).not.toContain("作者风险");
+  });
+
+  it.each(["C05", "C06", "C13", "C14"])("aligns %s order fields and page entry points", (caseId) => {
+    const caseSpec = caseSpecById(caseId)!;
+    const order = caseSpec.orders[0];
+    expect(order).toEqual(expect.objectContaining({
+      sku: expect.any(String),
+      color: expect.any(String),
+      channel: expect.any(String),
+      orderedAt: expect.any(String),
+      signedAt: expect.any(String),
+      recipientMasked: expect.any(String),
+      payment: expect.any(String),
+    }));
+
+    const bindings = artifactTemplateBindingsForCase(caseSpec);
+    expect(bindings.some(({ template, material }) => template.id === "order" && material.component === "order_detail")).toBe(true);
+    expect(bindings.some(({ template, material }) => template.id === "product" && material.component === "product_page")).toBe(true);
   });
 });

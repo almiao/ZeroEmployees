@@ -18,6 +18,9 @@ describe("V0.5 customer AI client", () => {
       boundary: caseSpec.projections.qianmian.boundary,
     });
     expect(request.customer.role).toContain(caseSpec.projections.qianmian.visible);
+    expect(request.customer.nextMaterials).toEqual([
+      expect.objectContaining({ id: "C01-E05", source: expect.stringContaining("全箱照片") }),
+    ]);
     expect(JSON.stringify(request)).not.toContain(caseSpec.truth);
     expect(JSON.stringify(request)).not.toContain("C01-O1");
   });

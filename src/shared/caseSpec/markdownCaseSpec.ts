@@ -9,7 +9,11 @@ export interface MarkdownCaseConfig {
   readonly operations: readonly AftersalesAction[];
   readonly lessons?: readonly Lesson[];
   readonly materials: Readonly<Record<string, MaterialRef>>;
+  /** 证据图片的 public 路径；文件缺失时聊天界面显示待补素材占位。 */
+  readonly images?: Readonly<Record<string, string>>;
   readonly openingMaterials?: readonly MaterialRef[];
+  /** 客户主动提交的资料及其客户回复序号；未列出的证据固定属于工作台。 */
+  readonly customerDisclosures?: Readonly<Record<string, number>>;
 }
 
 function clean(value: string): string {
@@ -97,13 +101,36 @@ export function caseSpecFromMarkdown(markdown: string, config: MarkdownCaseConfi
     .filter((value) => ["舞弊与滥用", "产品与人身安全", "监管与消费者权益", "品牌与舆情", "批量与系统性", "隐私与身份", "合同与经营"].includes(value)) as RiskDim[];
   const stageText = bullet(metaBody, "适配阶段");
   const stageParts = stageText.split(/[–—至~]/).map(clean).filter(Boolean) as Stage[];
-  const evidence = evidenceRows.map((row) => ({
-    id: row[0], source: row[1], content: row[2], proves: row[3], cannotProve: row[4],
-    kind: inferEvidenceKind(row[1]), material: config.materials[row[0]],
-  }));
+  const evidence = evidenceRows.map((row) => {
+    const configuredMaterial = config.materials[row[0]];
+    return {
+      id: row[0], source: row[1], content: row[2], proves: row[3], cannotProve: row[4],
+      kind: inferEvidenceKind(row[1]),
+      disclosure: Object.hasOwn(config.customerDisclosures ?? {}, row[0])
+        ? { channel: "customer" as const, turn: config.customerDisclosures![row[0]] }
+        : { channel: "workbench" as const },
+      material: configuredMaterial ? {
+        ...configuredMaterial,
+        data: {
+          title: row[1],
+          content: row[2],
+          proves: row[3],
+          cannotProve: row[4],
+          ...configuredMaterial.data,
+        },
+      } : undefined,
+      image: config.images?.[row[0]],
+    };
+  });
   const evidenceIds = new Set(evidence.map(({ id }) => id));
   Object.keys(config.materials).forEach((id) => {
     if (!evidenceIds.has(id)) throw new Error(`${caseId}.materials 引用了不存在的证据：${id}`);
+  });
+  Object.keys(config.images ?? {}).forEach((id) => {
+    if (!evidenceIds.has(id)) throw new Error(`${caseId}.images 引用了不存在的证据：${id}`);
+  });
+  Object.keys(config.customerDisclosures ?? {}).forEach((id) => {
+    if (!evidenceIds.has(id)) throw new Error(`${caseId}.customerDisclosures 引用了不存在的证据：${id}`);
   });
   const initialIds = evidence.filter(({ source }) => source.startsWith("初始")).map(({ id }) => id);
   const outcomes = outcomeSections(markdown, caseId);

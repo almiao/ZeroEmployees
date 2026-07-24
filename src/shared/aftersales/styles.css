@@ -1073,6 +1073,56 @@ button.v04-service-message-bubble {
   color: var(--v04-ink-soft);
 }
 
+.v04-service-chat-messages li .v04-service-attachments li:has(.v04-service-attachment-preview) {
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.v04-service-attachment-preview {
+  position: relative;
+  width: 72px;
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid #d8ddda;
+  border-radius: 4px;
+  background: #eef1ef;
+  color: var(--v04-muted);
+  font-size: 0.56rem;
+}
+
+.v04-service-attachment-preview img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.v06-evidence-image {
+  position: relative;
+  width: min(360px, 100%);
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--v04-line);
+  border-radius: 6px;
+  background: var(--v04-surface-soft);
+  color: var(--v04-muted);
+  font-size: 0.64rem;
+}
+
+.v06-evidence-image img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--v04-surface-soft);
+}
+
 .v04-service-attachments span {
   min-width: 0;
   display: grid;
