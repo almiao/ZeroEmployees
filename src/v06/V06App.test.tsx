@@ -47,7 +47,7 @@ describe("V0.6 entry", () => {
     expect(screen.getByRole("region", { name: "客户会话" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "公司处理后台" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /订单信息/ }));
-    const order = screen.getByRole("region", { name: "电商订单摘要" });
+    const order = await screen.findByRole("region", { name: "电商订单摘要" });
     expect(within(order).getByText("LC-20260718-104728")).toBeTruthy();
     expect(within(order).getByText("凌讯 X7 256G 标准套装")).toBeTruthy();
     expect(within(order).getByText("¥5,699.00")).toBeTruthy();
