@@ -180,6 +180,16 @@ button:focus-visible { outline: 3px solid rgba(34, 102, 72, .28); outline-offset
 .v05-review-grid > .v05-review-section { width: 100%; }
 .v05-review-footer { max-width: 1180px; margin: 16px auto 0; display: flex; justify-content: flex-end; }
 .v05-review-footer button { min-height: 42px; padding: 10px 15px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid #1d583b; background: #216541; color: #fff; cursor: pointer; font-weight: 750; }
+.v05-teaching-list { max-width: 1180px; margin: 0 auto; display: grid; gap: 10px; }
+.v05-teaching-case { min-height: 150px; padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; border: 1px solid #c7d0ca; background: #fff; }
+.v05-teaching-copy { min-width: 0; }
+.v05-teaching-copy > span { color: #758179; font-size: 10px; font-weight: 750; }
+.v05-teaching-copy h2 { margin: 4px 0 14px; color: #26332d; font-size: 17px; }
+.v05-teaching-copy strong { color: #20573b; font-size: 13px; }
+.v05-teaching-copy p { margin: 6px 0 0; color: #56645c; font-size: 12px; line-height: 1.6; }
+.v05-teaching-case > button { min-height: 40px; padding: 9px 14px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #1d583b; background: #e3efe7; color: #20573b; cursor: pointer; font-weight: 750; }
+.v05-teaching-case > button:hover { background: #d7e9dd; }
+.v05-teaching-recorded { display: inline-flex; align-items: center; gap: 7px; color: #176b45; font-size: 12px; font-weight: 750; }
 .v05-analysis-list { max-width: 1180px; margin: 0 auto; display: grid; gap: 10px; }
 .v05-analysis-list article { padding: 15px 16px; border: 1px solid #c7d0ca; background: #fff; }
 .v05-analysis-list article > header { display: flex; align-items: flex-start; gap: 10px; }
@@ -220,6 +230,8 @@ button:focus-visible { outline: 3px solid rgba(34, 102, 72, .28); outline-offset
   .v05-review-grid { grid-template-columns: 1fr; }
   .v05-review-metrics, .v05-review-metrics.compact, .v05-review-metrics.finance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .v05-review-metric { border-bottom: 1px solid #e0e5e2; }
+  .v05-teaching-case { grid-template-columns: 1fr; gap: 14px; }
+  .v05-teaching-case > button { width: 100%; }
   .v05-review-footer button { width: 100%; justify-content: center; }
 }
 

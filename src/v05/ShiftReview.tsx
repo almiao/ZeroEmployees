@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  BookOpenText,
   ChartBar,
   CheckCircle,
   ClockCounterClockwise,
@@ -10,6 +11,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import type { AnalysisItem, DailySettlement } from "./shiftReport";
+import type { PlaybookPage, ShiftTicket } from "./types";
 
 function money(value: number): string {
   return `${value < 0 ? "-" : ""}¥${Math.abs(value).toLocaleString("zh-CN")}`;
@@ -30,7 +32,7 @@ export function DailySettlementView({ report, onContinue }: {
   return (
     <main className="v05-shell v04-shell v05-review-shell">
       <header className="v05-review-header">
-        <div><span className="eyebrow">SHIFT CLOSED · 10:30</span><h1>早班日结</h1><p>先看已经发生的结果，再进入原因分析。</p></div>
+        <div><span className="eyebrow">SHIFT CLOSED · 10:30</span><h1>早班日结</h1><p>先看已经发生的结果，再把亲自处理的经验教给欧拉。</p></div>
         <ChartBar size={34} weight="duotone" aria-hidden="true" />
       </header>
       <section className="v05-review-section" aria-labelledby="v05-daily-volume">
@@ -74,7 +76,50 @@ export function DailySettlementView({ report, onContinue }: {
           <Metric label="最终交付利润" value={money(report.deliveryProfit)} tone={report.deliveryProfit >= 0 ? "good" : "risk"} />
         </dl>
       </section>
-      <footer className="v05-review-footer"><button type="button" onClick={onContinue}>进入后置分析<ArrowRight size={17} aria-hidden="true" /></button></footer>
+      <footer className="v05-review-footer"><button type="button" onClick={onContinue}>进入班后教学<ArrowRight size={17} aria-hidden="true" /></button></footer>
+    </main>
+  );
+}
+
+export function PostShiftTeachingView({ tickets, playbook, onTeach, onContinue }: {
+  readonly tickets: readonly ShiftTicket[];
+  readonly playbook: readonly PlaybookPage[];
+  readonly onTeach: (caseId: string) => void;
+  readonly onContinue: () => void;
+}) {
+  const eligible = tickets.flatMap((ticket) => {
+    if (ticket.status !== "completed" || ticket.frozenDecision?.handledBy !== "owner") return [];
+    const lesson = ticket.caseSpec.lessons?.find(({ action }) => action === ticket.frozenDecision?.action);
+    return lesson ? [{ ticket, lesson }] : [];
+  });
+  const recordedCaseIds = new Set(playbook.map(({ sourceCaseId }) => sourceCaseId));
+  const remaining = eligible.filter(({ ticket }) => !recordedCaseIds.has(ticket.caseSpec.id)).length;
+
+  return (
+    <main className="v05-shell v04-shell v05-review-shell">
+      <header className="v05-review-header">
+        <div><span className="eyebrow">POST-SHIFT TEACHING</span><h1>班后教学</h1><p>从本班亲自处理的案件中沉淀边界，不占用班内处置时间。</p></div>
+        <BookOpenText size={34} weight="duotone" aria-hidden="true" />
+      </header>
+      <section className="v05-teaching-list" aria-label="可教学案件">
+        {eligible.length ? eligible.map(({ ticket, lesson }) => {
+          const recorded = recordedCaseIds.has(ticket.caseSpec.id);
+          return (
+            <article className="v05-teaching-case" key={ticket.caseSpec.id}>
+              <div className="v05-teaching-copy">
+                <span>CASE {ticket.caseSpec.id}</span>
+                <h2>{ticket.caseSpec.card.title}</h2>
+                <strong>{lesson.title}</strong>
+                <p>{lesson.sentence}</p>
+              </div>
+              {recorded
+                ? <div className="v05-teaching-recorded"><CheckCircle size={18} weight="fill" aria-hidden="true" />已写入小本本</div>
+                : <button type="button" onClick={() => onTeach(ticket.caseSpec.id)}><BookOpenText size={18} weight="bold" aria-hidden="true" />教会欧拉</button>}
+            </article>
+          );
+        }) : <div className="v05-analysis-empty">本班没有符合条件的教学案件。</div>}
+      </section>
+      <footer className="v05-review-footer"><button type="button" onClick={onContinue}>{remaining ? "跳过教学，进入后置分析" : "完成教学，进入后置分析"}<ArrowRight size={17} aria-hidden="true" /></button></footer>
     </main>
   );
 }
