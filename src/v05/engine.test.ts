@@ -65,12 +65,28 @@ describe("CaseSpec-native shift engine", () => {
     expect(() => ownerFreezeDecision(state, "C01", "repair")).toThrow("C01 不允许冻结业务动作");
   });
 
-  it("turns a matching authored lesson into a playbook page", () => {
-    let state = runEulerCycle(createC01Shift());
-    state = ownerFreezeDecision(state, "C01", "reship_part");
-    state = teachFromCase(state, "C01");
-    expect(state.playbook).toHaveLength(1);
-    expect(state.playbook[0]).toMatchObject({ sourceCaseId: "C01", action: "reship_part" });
+  it("records a matching owner lesson after settlement without using shift time", () => {
+    let state = ownerFreezeDecision(runEulerCycle(createC01Shift()), "C01", "reship_part");
+    state = closeShiftForSettlement(state);
+    const outcome = C01.settlement.outcomes[0];
+    state = applyHengjianJudgment(state, "C01", {
+      outcomeId: outcome.id,
+      redLineHit: null,
+      citedEvidenceIds: outcome.auditBasis,
+      auditNote: "结算完成。",
+      source: "deepseek",
+      model: "deepseek-test",
+    });
+    const minute = state.currentMinute;
+    const ownerMinutes = state.ownerMinutesSpent;
+
+    const taught = teachFromCase(state, "C01");
+
+    expect(taught.playbook).toHaveLength(1);
+    expect(taught.playbook[0]).toMatchObject({ sourceCaseId: "C01", action: "reship_part" });
+    expect(taught.currentMinute).toBe(minute);
+    expect(taught.ownerMinutesSpent).toBe(ownerMinutes);
+    expect(teachFromCase(taught, "C01")).toBe(taught);
   });
 
   it("does not allow free work after the shift has ended", () => {
@@ -78,6 +94,13 @@ describe("CaseSpec-native shift engine", () => {
     expect(runEulerCycle(ended)).toBe(ended);
     expect(ownerFreezeDecision(ended, "C01", "reship_part")).toBe(ended);
     expect(teachFromCase(ended, "C01")).toBe(ended);
+  });
+
+  it("does not teach an ended case before Hengjian settlement", () => {
+    let state = ownerFreezeDecision(runEulerCycle(createC01Shift()), "C01", "reship_part");
+    state = closeShiftForSettlement(state);
+
+    expect(teachFromCase(state, "C01")).toBe(state);
   });
 
   it("closes a fully frozen shift and applies one validated Hengjian outcome", () => {

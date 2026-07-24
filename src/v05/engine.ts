@@ -210,28 +210,19 @@ export function ownerFreezeDecision(
 }
 
 export function teachFromCase(state: ShiftState, caseId: string): ShiftState {
-  if (state.currentMinute >= state.endMinute) return state;
+  if (state.currentMinute < state.endMinute) return state;
   const ticket = state.tickets.find((item) => item.caseSpec.id === caseId);
   const lesson = ticket?.caseSpec.lessons?.find(({ action }) => action === ticket.frozenDecision?.action);
   const page = lesson && ticket ? makePlaybookPage(ticket.caseSpec.id, lesson) : null;
-  if (!ticket || ticket.status !== "decision_frozen" || ticket.frozenDecision?.handledBy !== "owner" || !page) return state;
+  if (!ticket || ticket.status !== "completed" || ticket.frozenDecision?.handledBy !== "owner" || !page) return state;
   if (state.playbook.some((candidate) => candidate.sourceCaseId === caseId)) return state;
-  const minute = state.currentMinute + 4;
-  let next: ShiftState = {
-    ...state,
-    currentMinute: minute,
-    ownerMinutesSpent: state.ownerMinutesSpent + 4,
-    playbook: [...state.playbook, page],
-  };
-  next = arriveTickets(next);
-  const unlocked = next.tickets.filter((item) =>
-    item.status !== "decision_frozen"
-    && item.status !== "completed"
-    && matchingPlaybook(item, [...state.playbook, page])).length;
-  next = event(next, "good", "欧拉学会一条可复用做法", unlocked > 0
-    ? `当前队列中已有 ${unlocked} 笔可按这页冻结处置。`
-    : "后续同类工单会先按这页核验，命中异常仍交还给你。");
-  return expireSla(next);
+  return event(
+    { ...state, playbook: [...state.playbook, page] },
+    "good",
+    "欧拉学会一条可复用做法",
+    "已写入小本本，下一班的同类工单可先按这页核验。",
+    state.endMinute,
+  );
 }
 
 export function closeShiftForSettlement(state: ShiftState): ShiftState {
