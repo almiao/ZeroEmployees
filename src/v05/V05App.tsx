@@ -27,7 +27,7 @@ import {
 import { requestHengjianJudgment } from "./hengjian";
 import { copilotFactsFor, createOwnerWorkflow } from "./ownerWorkflow";
 import { OwnerWorkbench } from "./OwnerWorkbench";
-import { DailySettlementView, PostShiftAnalysisView } from "./ShiftReview";
+import { DailySettlementView, PostShiftAnalysisView, PostShiftTeachingView } from "./ShiftReview";
 import { buildDailySettlement, buildPostShiftAnalysis } from "./shiftReport";
 import type { OwnerWorkflowState } from "./ownerWorkflow";
 import type { ShiftState, ShiftTicket } from "./types";
@@ -80,7 +80,7 @@ export function V05App({
   const [hengjianLoading, setHengjianLoading] = useState(false);
   const [hengjianError, setHengjianError] = useState<string | null>(null);
   const [hengjianRetry, setHengjianRetry] = useState(0);
-  const [reviewMode, setReviewMode] = useState<"settlement" | "analysis">("settlement");
+  const [reviewMode, setReviewMode] = useState<"settlement" | "teaching" | "analysis">("settlement");
   const abortRef = useRef<AbortController | null>(null);
   const customerAbortRef = useRef<AbortController | null>(null);
   const statusAbortRef = useRef<AbortController | null>(null);
@@ -130,10 +130,6 @@ export function V05App({
   const dailySettlement = useMemo(() => buildDailySettlement(shift), [shift]);
   const postShiftAnalysis = useMemo(() => buildPostShiftAnalysis(shift), [shift]);
   const pageRecorded = selected ? shift.playbook.some((page) => page.sourceCaseId === selected.caseSpec.id) : false;
-  const canTeach = Boolean(selected && selected.status === "decision_frozen"
-    && selected.caseSpec.lessons?.some(({ action }) => action === selected.frozenDecision?.action)
-    && !pageRecorded
-    && shift.currentMinute < shift.endMinute);
   const queued = visibleTickets.filter((ticket) => ticket.status === "queued").length;
   const openTickets = visibleTickets.filter((ticket) => !isClosed(ticket));
   const nearestDue = [...openTickets].sort((left, right) => left.profile.dueAt - right.profile.dueAt)[0] ?? null;
@@ -148,6 +144,11 @@ export function V05App({
   const canCloseShift = shift.currentMinute < shift.endMinute
     && shift.tickets.some((ticket) => ticket.status === "decision_frozen")
     && shift.tickets.every((ticket) => ticket.status === "decision_frozen" || ticket.status === "completed");
+
+  useEffect(() => {
+    if (!canCloseShift) return;
+    setShift((current) => closeShiftForSettlement(current));
+  }, [canCloseShift]);
 
   useEffect(() => {
     if (!hengjianRunKey || hengjianRunKeyRef.current === `${hengjianRetry}:${hengjianRunKey}`) return;
@@ -360,9 +361,20 @@ export function V05App({
         </main>
       );
     }
-    return reviewMode === "analysis"
-      ? <PostShiftAnalysisView items={postShiftAnalysis} onStartNextShift={resetShift} />
-      : <DailySettlementView report={dailySettlement} onContinue={() => setReviewMode("analysis")} />;
+    if (reviewMode === "analysis") {
+      return <PostShiftAnalysisView items={postShiftAnalysis} onStartNextShift={resetShift} />;
+    }
+    if (reviewMode === "teaching") {
+      return (
+        <PostShiftTeachingView
+          tickets={shift.tickets}
+          playbook={shift.playbook}
+          onTeach={(caseId) => setShift((current) => teachFromCase(current, caseId))}
+          onContinue={() => setReviewMode("analysis")}
+        />
+      );
+    }
+    return <DailySettlementView report={dailySettlement} onContinue={() => setReviewMode("teaching")} />;
   }
 
   if (deepseekStatusChecking || !deepseekStatus) {
@@ -468,7 +480,6 @@ export function V05App({
         <div className="playbook-panel panel">
           <div className="panel-heading"><div><span className="eyebrow">LONG-TERM BUILD</span><h2>欧拉的小本本</h2></div><span className="count-chip">{shift.playbook.length}</span></div>
           {shift.playbook.length ? <div className="playbook-list">{shift.playbook.map((page) => <article key={page.id}><span>{page.title}</span><p>{page.sentence}</p><small>来源 {page.sourceCaseId.toUpperCase()} · 手册 {page.manualClauseId} · 自主上限 ¥{page.autonomousSpendCap}</small></article>)}</div> : <div className="empty-playbook"><BookOpenText size={28} aria-hidden="true" /><p>亲自处理一笔代表性工单后，可把边界教给欧拉，改变后续队列。</p></div>}
-          {canTeach ? <button className="teach-button" onClick={() => setShift((current) => teachFromCase(current, selected.caseSpec.id))}><ShieldCheck size={18} weight="fill" aria-hidden="true" />教会欧拉这类判断<span>+4 分钟</span></button> : null}
           {pageRecorded ? <div className="recorded-note"><CheckCircle size={18} weight="fill" aria-hidden="true" />已写入小本本，后续命中边界的工单可自治。</div> : null}
         </div>
         <div className="event-panel panel">
@@ -477,9 +488,7 @@ export function V05App({
         </div>
       </section>
 
-      <footer className="shift-footer"><p><strong>{versionLabel} 原则：</strong>AI 根据当前事实、实时手册和小本本推荐回复、核验与订单动作；作者化世界仍负责结算真实结果。</p>{canCloseShift
-        ? <button onClick={() => setShift((current) => closeShiftForSettlement(current))}><ShieldCheck size={16} aria-hidden="true" />提交衡鉴并收班</button>
-        : <button onClick={resetShift}><ArrowClockwise size={16} aria-hidden="true" />重新开始早班</button>}</footer>
+      <footer className="shift-footer"><p><strong>{versionLabel} 原则：</strong>AI 根据当前事实、实时手册和小本本推荐回复、核验与订单动作；作者化世界仍负责结算真实结果。</p><button onClick={resetShift}><ArrowClockwise size={16} aria-hidden="true" />重新开始早班</button></footer>
     </main>
   );
 }

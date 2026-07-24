@@ -143,9 +143,9 @@ describe("V0.6 entry", () => {
     fireEvent.click(screen.getByRole("tab", { name: /订单操作/ }));
     fireEvent.click(screen.getByRole("button", { name: /升级人工判断，甲方预算/ }));
     fireEvent.click(screen.getByRole("button", { name: "确认并执行" }));
-    fireEvent.click(await screen.findByRole("button", { name: "提交衡鉴并收班" }));
 
     expect(await screen.findByRole("heading", { name: "早班日结" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "提交衡鉴并收班" })).toBeNull();
     expect(submitted).not.toBeNull();
     const submittedRequest = submitted as unknown as {
       case: { id: string };
@@ -156,5 +156,9 @@ describe("V0.6 entry", () => {
     expect(submittedRequest.freeze.openedEvidenceIds).toEqual(["C13-E01", "C13-E02"]);
     expect(screen.getByText("已完成").parentElement?.textContent).toContain("1 笔");
     expect(screen.getByText("待衡鉴").parentElement?.textContent).toContain("0 笔");
+    fireEvent.click(screen.getByRole("button", { name: "进入班后教学" }));
+    expect(screen.getByRole("heading", { name: "班后教学" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /进入后置分析/ }));
+    expect(screen.getByRole("heading", { name: "后置分析" })).toBeTruthy();
   });
 });
